@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OpenEngineRoot Condition="'$(OpenEngineRoot)' == ''">../../OpenEngine/dotnet</OpenEngineRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="FieldFrame.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../OrC-KSD.Godot/proto/assets/cardface/astral/*.png" Link="Astral/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="$(OpenEngineRoot)/OpenEngine.Windows/OpenEngine.Windows.csproj" />
+    <ProjectReference Include="bridge/Kards.Ui.OrcxBridge/Kards.Ui.OrcxBridge.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="bridge\**;studio\**" />
+    <None Remove="studio\**" />
+    <EmbeddedResource Remove="bridge\**;studio\**" />
+  </ItemGroup>
+</Project>

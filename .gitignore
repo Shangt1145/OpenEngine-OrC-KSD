@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+.godot/
+artifacts/
+*.user
+*.cs.uid
+TestResults/

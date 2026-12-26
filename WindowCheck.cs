@@ -1,0 +1,136 @@
+using System.Runtime.InteropServices;
+using Kards.Ui.OrcxBridge;
+using OpenEngine.Windows;
+
+internal static class WindowCheck
+{
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr handle, int message, IntPtr key, IntPtr position);
+
+    public static void Attach(GameWindow3D window, OrcxMatchFeed feed, DeploymentBoard board, bool mixed, BattleTimeline timeline,bool advance)
+    {
+        Environment.ExitCode = 1;
+        window.Shown += async (_,_) =>
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(100));
+            async Task Wait(Func<bool> ready)
+            {
+                while (!ready() || timeline.Busy) await Task.Delay(40,timeout.Token);
+                await Task.Delay(150,timeout.Token);
+            }
+            void Mouse(int message,int x,int y)
+            {
+                var p = board.ScreenPoint(x,y);
+                SendMessage(window.Handle,message,message == 0x202 ? 0 : 1,p.X | (p.Y << 16));
+            }
+            try
+            {
+                await Wait(() => window.Frames > 1 && !feed.IsSubmitting && feed.CurrentView?.SelfHand.Count == 4);
+                if (advance)
+                {
+                    bool seen=false;
+                    board.Announcing+=kind=>{
+                        if(kind!="intent.move" || seen) return;
+                        seen=true;
+                        window.BeginInvoke(async ()=>{
+                            await Task.Delay(210);
+                            if(!window.IsDisposed) window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"advance.png"));
+                        });
+                    };
+                    for(int turn=3;turn<=5;turn+=2)
+                    {
+                        Mouse(0x201,1160,350);
+                        Mouse(0x202,1160,350);
+                        await Wait(()=>feed.CurrentView!.Turn>=turn && feed.CurrentView.ActivePlayerSide=="self");
+                    }
+                    if(!seen || !feed.CurrentView!.EnemyLine.Any(c=>c.Zone=="frontline"))
+                        throw new Exception("AI advance not presented");
+                    Console.WriteLine("PASS AI advance preview and frontline");
+                    Environment.ExitCode=0;
+                    return;
+                }
+                if (mixed)
+                {
+                    board.Leave();
+                    await Task.Delay(250);
+                    foreach (var card in feed.CurrentView!.SelfHand)
+                    {
+                        if (!File.Exists(card.Definition.ArtPath)) throw new InvalidOperationException(card.CardId);
+                        Console.WriteLine($"PASS {card.CardId} playable={card.CanPlayCard}");
+                    }
+                    if (!window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"mixed.png")))
+                        throw new InvalidOperationException("Capture failed");
+                    // A hidden test window receives WM_MOUSELEAVE from Windows.
+                    board.Move(board.ScreenPoint(810,660));
+                    await Task.Delay(350);
+                    var artillery = feed.CurrentView.SelfHand[3];
+                    if (!window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"inspect.png"))
+                        || board.Inspected != artillery.Uid || string.IsNullOrWhiteSpace(artillery.Definition.Text))
+                        throw new InvalidOperationException("Hover preview failed");
+                    Console.WriteLine("PASS inspect effect");
+                    if (board.SpriteDraws < 1 || board.Uploads != 0)
+                        throw new InvalidOperationException("Unstable sprite cache");
+                    Console.WriteLine($"PASS GPU draws={board.SpriteDraws} steady uploads={board.Uploads}");
+                    Environment.ExitCode = 0;
+                    return;
+                }
+                Mouse(0x201,475,640);
+                Mouse(0x204,475,640);
+                Mouse(0x205,475,640);
+                Mouse(0x202,475,500);
+                if (window.MouseLook || feed.IsSubmitting || feed.CurrentView?.SelfHand.Count != 4)
+                    throw new InvalidOperationException("Right-click cancellation or cursor failed");
+                Console.WriteLine("PASS cursor and right-click cancel");
+                if (!window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"table.png")))
+                    throw new InvalidOperationException("D3D capture failed");
+                Mouse(0x201,475,640);
+                Mouse(0x202,100,400);
+                await Task.Delay(350);
+                if (feed.IsSubmitting || feed.CurrentView?.SelfHand.Count != 4) throw new InvalidOperationException("cancel failed");
+                Mouse(0x201,475,640);
+                Mouse(0x200,475,500);
+                await Task.Delay(140);
+                window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"drag.png"));
+                Mouse(0x202,475,500);
+                await Wait(() => !feed.IsSubmitting);
+                Program.CheckDeployment(feed);
+                Mouse(0x201,1160,350);
+                Mouse(0x202,1160,350);
+                await Wait(() => feed.CurrentView is { Turn: >= 3, ActivePlayerSide: "self" });
+                Console.WriteLine($"PASS AI turn, draws={window.LastVisible}, frame={window.FrameMs:F1} ms");
+                Mouse(0x201,585,500);
+                Mouse(0x202,800,350);
+                await Wait(() => !feed.IsSubmitting);
+                var view = feed.CurrentView!;
+                if (view.SelfLine.Single().Zone != "frontline")
+                    throw new InvalidOperationException(feed.LastRejectionReason ?? "Move failed");
+                Console.WriteLine("PASS move");
+                Mouse(0x201,1160,350);
+                Mouse(0x202,1160,350);
+                await Wait(() => feed.CurrentView is { Turn: >= 5, ActivePlayerSide: "self" });
+                view = feed.CurrentView!;
+                if (view.SelfLine.Any(c=>c.Zone=="frontline") && view.EnemyLine.Any(c=>c.Zone=="frontline"))
+                    throw new InvalidOperationException("Both sides occupied the frontline");
+                Console.WriteLine("PASS frontline exclusive during AI turn");
+                var enemyFront = view.EnemyLine.Count(c => c.Zone == "frontline");
+                var target = view.EnemyLine.FirstOrDefault(c => c.Zone == "frontline") ?? view.EnemyHq!;
+                Mouse(0x201,640+55*enemyFront,350);
+                board.Move(board.ScreenPoint(640+55*view.EnemyLine.Count,155));
+                window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"aim.png"));
+                if (enemyFront > 0) Mouse(0x202,640-55*enemyFront,350);
+                else Mouse(0x202,640+55*view.EnemyLine.Count,155);
+                await Wait(() => !feed.IsSubmitting);
+                var after = feed.CurrentView!;
+                var remaining = target.IsHq ? after.EnemyHq : after.EnemyLine.FirstOrDefault(c => c.Uid == target.Uid);
+                if (feed.LastRejectionReason != null || remaining?.Health == target.Health)
+                    throw new InvalidOperationException(feed.LastRejectionReason ?? "No attack damage");
+                Console.WriteLine($"PASS attack {target.Health} -> {remaining?.Health ?? 0}");
+                await Task.Delay(270);
+                window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"battle.png"));
+                Environment.ExitCode = 0;
+            }
+            catch (Exception ex) { Console.Error.WriteLine(ex); }
+            finally { window.Close(); }
+        };
+    }
+}

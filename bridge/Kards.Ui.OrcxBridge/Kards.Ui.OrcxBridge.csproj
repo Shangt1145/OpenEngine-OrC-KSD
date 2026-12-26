@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- 引擎仓库定位：与 Kards.Ui.OrcBridge.csproj 同一约定（环境变量 ORC_ENGINE_ROOT 或同级 OrC-KSD-github / OrC-KSD） -->
+  <PropertyGroup>
+    <OrcEngineRoot Condition="'$(OrcEngineRoot)' == '' and '$(ORC_ENGINE_ROOT)' != ''">$(ORC_ENGINE_ROOT)/src/Orc.Game</OrcEngineRoot>
+    <OrcEngineRoot Condition="'$(OrcEngineRoot)' == '' and Exists('$(MSBuildThisFileDirectory)../../../OrC-KSD-github/src/Orc.Game/Orc.Game.csproj')">$(MSBuildThisFileDirectory)../../../OrC-KSD-github/src/Orc.Game</OrcEngineRoot>
+    <OrcEngineRoot Condition="'$(OrcEngineRoot)' == '' and Exists('$(MSBuildThisFileDirectory)../../../OrC-KSD/src/Orc.Game/Orc.Game.csproj')">$(MSBuildThisFileDirectory)../../../OrC-KSD/src/Orc.Game</OrcEngineRoot>
+    <OrcEngineRoot Condition="'$(OrcEngineRoot)' == ''">$(MSBuildThisFileDirectory)../../../OrC-KSD/src/Orc.Game</OrcEngineRoot>
+  </PropertyGroup>
+
+  <Target Name="VerifyV5OrcEngineRoot" BeforeTargets="PrepareForBuild;ResolveProjectReferences">
+    <Error Condition="!Exists('$(OrcEngineRoot)/../Orc.Orcx/Orc.Orcx.csproj')" Code="ORC_V5_001" Text="找不到 v5 引擎工程：$(OrcEngineRoot)/../Orc.Orcx/Orc.Orcx.csproj。请设环境变量 ORC_ENGINE_ROOT 指向含 Orc.Orcx 的引擎仓库根目录。" />
+  </Target>
+
+  <ItemGroup>
+    <Using Include="Orc.UI.Contracts" />
+    <ProjectReference Include="../Kards.Ui.Contracts/Kards.Ui.Contracts.csproj" />
+    <ProjectReference Include="$(OrcEngineRoot)/../Orc.Orcx/Orc.Orcx.csproj" />
+    <ProjectReference Include="$(OrcEngineRoot)/../Orc.OrcToolchain/Orc.OrcToolchain.csproj" />
+  </ItemGroup>
+</Project>
