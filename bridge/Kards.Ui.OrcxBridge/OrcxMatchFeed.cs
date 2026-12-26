@@ -904,10 +904,20 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
         if (attackerType=="bomber" && Text(Kernel.GetField(target,"type"))!="fighter" &&
             row.Any(u=>Text(Kernel.GetField(u,"type"))=="fighter"))
         { reason="该阵线受到战斗机保护。"; return false; }
-        int index=row.IndexOf(target);
-        if (index>=0 && attackerType is not ("artillery" or "bomber") && !HasKeyword(target,"guard") &&
-            ((index>0 && HasKeyword(row[index-1],"guard")) || (index+1<row.Count && HasKeyword(row[index+1],"guard"))))
-        { reason="目标受到相邻守护单位保护。"; return false; }
+        if (targetIsHq)
+        {
+            // 总部：己方支援阵线（line.0）上任意守护单位守护总部（与规则 CombatIsGuarded 一致）
+            var supportRow = Kernel.Members(LineContainer(SeatEntity(1-attackerOwner), 0)).ToList();
+            if (attackerType is not ("artillery" or "bomber") && supportRow.Any(u=>HasKeyword(u,"guard")))
+            { reason="总部受到支援阵线守护单位保护。"; return false; }
+        }
+        else
+        {
+            int index=row.IndexOf(target);
+            if (index>=0 && attackerType is not ("artillery" or "bomber") && !HasKeyword(target,"guard") &&
+                ((index>0 && HasKeyword(row[index-1],"guard")) || (index+1<row.Count && HasKeyword(row[index+1],"guard"))))
+            { reason="目标受到相邻守护单位保护。"; return false; }
+        }
 
         // 陆军近战（步兵/坦克）：支援线只能打敌方前线；前线可打敌方前线，敌方前线清空后可打敌方支援线/总部
         if (attackerType is "infantry" or "tank")
@@ -951,8 +961,31 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
 
     private bool HasBlitz(EntityId unit) => HasKeyword(unit, "blitz");
 
+    private bool IsGuarded(EntityId target)
+    {
+        if (target == default || !Kernel.Exists(target)) { return false; }
+        if (Kernel.HasTag(target, "hq"))
+        {
+            var hqOwner = (int)Num(Kernel.GetField(target, "ownerSeat") ?? -1L);
+            if (hqOwner < 0) { return false; }
+            return Kernel.Members(LineContainer(SeatEntity(hqOwner), 0)).Any(u => HasKeyword(u, "guard"));
+        }
+        var lineRaw = Kernel.GetField(target, "lineIndex");
+        if (lineRaw is null || Num(lineRaw) < 0) { return false; }
+        if (HasKeyword(target, "guard")) { return false; }
+        var owner = (int)Num(Kernel.GetField(target, "ownerSeat") ?? -1L);
+        if (owner < 0) { return false; }
+        var members = Kernel.Members(LineContainer(SeatEntity(owner), (int)Num(lineRaw))).ToList();
+        var index = members.IndexOf(target);
+        if (index < 0) { return false; }
+        if (index > 0 && HasKeyword(members[index - 1], "guard")) { return true; }
+        if (index + 1 < members.Count && HasKeyword(members[index + 1], "guard")) { return true; }
+        return false;
+    }
+
     private bool HasKeyword(EntityId entity, string keyword)
     {
+        if (keyword.Equals("guarded", StringComparison.OrdinalIgnoreCase)) { return IsGuarded(entity); }
         if (BoolField(entity, "keyword." + keyword)) { return true; }
         if (Kernel.HasTag(entity, keyword)) { return true; }
         var tags = Kernel.GetTags(entity);
@@ -1088,7 +1121,8 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
         var kws = new List<string>(def.Keywords);
         if (isUnit && zone!="hand")
         {
-            foreach(var key in new[]{"ambush","fury","blitz","smokescreen","guard","heavyArmor1","heavyArmor2","heavyArmor3"})
+            foreach(var key in new[]{"ambush","fury","blitz","smokescreen","guard","guarded","heavyArmor1","heavyArmor2","heavyArmor3",
+                "covert","mobilize","pincer","salvage","bond","alpine","noSuppress","intel","intel1","intel2","intel3"})
             {
                 kws.RemoveAll(x=>x.Equals(key,StringComparison.OrdinalIgnoreCase));
                 if(HasKeyword(entity,key)) kws.Add(key);
