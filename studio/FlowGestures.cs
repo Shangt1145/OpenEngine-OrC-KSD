@@ -4,7 +4,7 @@ namespace OrC.Studio;
 internal sealed partial class FlowCanvas
 {
     internal Action LayoutEdited=()=>{};
-    readonly OrcxGraphHistory history=new(100);
+    OrcxGraphHistory history=new(100);
     readonly HashSet<string> selection=new();
     OrcxEffectGraph? clip;
     Point pan,anchor,previous,execSource;
@@ -30,13 +30,13 @@ internal sealed partial class FlowCanvas
     internal void Fit(){
         var nodes=Graph.Nodes.Where(n=>selection.Count==0||selection.Contains(n.Id)).ToArray();
         var bounds=nodes.Select(VisibleBox).DefaultIfEmpty(new Rectangle(0,0,540,280)).Aggregate(Rectangle.Union);
-        if(selection.Count==0)bounds=Rectangle.Union(bounds,EntryBox);
+        if(selection.Count==0)bounds=Rectangle.Union(bounds,BoundsOfChain());
         zoom=Math.Clamp(Math.Min((Width-50f)/bounds.Width,(Height-90f)/bounds.Height),.32f,1.35f);
         pan=new(Width/2-(int)((bounds.X+bounds.Width/2)*zoom),Height/2-12-(int)((bounds.Y+bounds.Height/2)*zoom));
         Invalidate();
     }
     internal void ZoomAt(Point p,int delta){
-        var world=Local(p);zoom=Math.Clamp(zoom*(delta>0?1.12f:1/1.12f),.3f,2.4f);
+        var world=Local(p);zoom=Math.Clamp(zoom*(delta>0?1.12f:1/1.12f),.12f,2.4f);
         pan=new(p.X-(int)(world.X*zoom),p.Y-(int)(world.Y*zoom));Invalidate();
     }
     protected override void OnMouseWheel(MouseEventArgs e)=>ZoomAt(e.Location,e.Delta);
@@ -63,6 +63,10 @@ internal sealed partial class FlowCanvas
         if(state==null)return;
         var entry=state.Nodes.Last();
         if(entry.Kind=="editor-entry"){
+            Gates.Clear();
+            foreach(var (id,pos) in entry.Args){
+                var parts=pos.Split(',');Gates[id]=new(int.Parse(parts[0]),int.Parse(parts[1]));
+            }
             EntryPosition=new((int)entry.X,(int)entry.Y);state.Nodes.Remove(entry);
         }
         Graph=state;ResetInteraction();LayoutNodes();Changed();
@@ -117,29 +121,53 @@ internal sealed partial class FlowCanvas
             case Keys.Control|Keys.Shift|Keys.G:Ungroup();break;
             case Keys.Delete:RemoveNode();break;
             case Keys.F:Fit();break;
+            case Keys.M:mapEnabled=!mapEnabled;Invalidate();break;
+            case Keys.Home:Overview();break;
             case Keys.Escape:
                 if(dragged)Commit(false);
-                wire=moving=source=null;reverse=null;draggingEvent=rightClick=boxing=executing=dragged=panning=Capture=false;
+                wire=moving=source=null;gateWire=null;movingLimit=false;movingGate=null;pulling=null;reverse=null;draggingEvent=rightClick=boxing=executing=dragged=panning=Capture=false;
                 Cursor=Cursors.Default;Pick(null);break;
             default:return base.ProcessCmdKey(ref msg,keys);
         }
         return true;
     }
-    static bool Hit(Point p,Point c)=>Math.Abs(p.X-c.X)<=13&&Math.Abs(p.Y-c.Y)<=12;
+    bool Hit(Point p,Point c)=>Math.Abs(p.X-c.X)<=Math.Clamp(11/zoom,9,19)&&Math.Abs(p.Y-c.Y)<=Math.Clamp(10/zoom,8,11);
     Point In(OrcxGraphNode n)=>new(Box(n).X+106,Box(n).Top);
     Point Out(OrcxGraphNode n)=>new(Box(n).X+106,Box(n).Bottom);
     internal void Press(Point screen,MouseButtons button,int clicks,bool multi){
         if(!FinishEdit())return;
+        if(button==MouseButtons.Left&&mapArea.Contains(screen)){
+            CloseOverlay();pan=new(Width/2-(int)((screen.X-mapOrigin.X)*zoom/mapScale),Height/2-(int)((screen.Y-mapOrigin.Y)*zoom/mapScale));
+            Invalidate();return;
+        }
+        if(button==MouseButtons.Left&&!ActivateAt(screen))return;
         CloseOverlay();reverse=null;startScreen=screen;rightClick=button==MouseButtons.Right;
         Focus();Capture=true;previous=screen;anchor=pointer=Local(screen);dragged=false;
         if(button is MouseButtons.Middle or MouseButtons.Right){panning=true;Cursor=Cursors.Hand;return;}
         if(!Graph.IsRepresentable){Capture=false;return;}
         var p=anchor;
+        movingLimit=Graph.OncePerTurn&&Limit.Contains(p);
+        if(movingLimit){Pick(null);return;}
+        pulling=SocketHit(p);
+        if(pulling!=null)return;
+        gateWire=Graph.Nodes.Find(n=>n.Condition!=null&&!Hidden(n)&&Hit(p,new(Gate(n).X+106,Gate(n).Bottom)));
+        if(gateWire!=null){executing=true;execSource=new(Gate(gateWire).X+106,Gate(gateWire).Bottom);return;}
+        movingGate=Graph.Nodes.LastOrDefault(n=>n.Condition!=null&&!Hidden(n)&&Gate(n).Contains(p));
+        if(movingGate!=null){Pick(movingGate);return;}
         if(Hit(p,Start)){source=null;executing=true;execSource=Start;return;}
         if(EntryBox.Contains(p)){Pick(null);draggingEvent=true;Cursor=Cursors.SizeAll;return;}
         if(!multi&&clicks==1)foreach(var pair in pins){
             if(Hit(pair.Value,p)&&!Hidden(lookup[pair.Key.id])&&lookup[pair.Key.id].Args.ContainsKey(pair.Key.key)){
-                reverse=(lookup[pair.Key.id],pair.Key.key);return;
+                var nodeAtPin=lookup[pair.Key.id];
+                if(ModifierKeys.HasFlag(Keys.Alt)){
+                    if(inputs.ContainsKey(pair.Key))Disconnect(nodeAtPin,pair.Key.key);
+                    else if(nodeAtPin.Args[pair.Key.key].StartsWith("$event.")){
+                        var pin=Info(nodeAtPin)?.Pins.FirstOrDefault(x=>x.Name==pair.Key.key);
+                        if(pin!=null){nodeAtPin.Args[pair.Key.key]=DefaultValue(pin);Commit();}
+                    }
+                    Capture=false;return;
+                }
+                reverse=(nodeAtPin,pair.Key.key);return;
             }
         }
         source=Graph.Nodes.LastOrDefault(n=>!Hidden(n)&&n.Kind=="action"&&Hit(p,Out(n)));
@@ -166,11 +194,23 @@ internal sealed partial class FlowCanvas
     internal void Drag(Point screen){
         if(panning){if(rightClick&&Math.Abs(screen.X-startScreen.X)+Math.Abs(screen.Y-startScreen.Y)<5)return;rightClick=false;pan.Offset(screen.X-previous.X,screen.Y-previous.Y);previous=screen;Invalidate();return;}
         var p=Local(screen);
+        if(movingLimit){
+            if(!dragged&&Math.Abs(screen.X-startScreen.X)+Math.Abs(screen.Y-startScreen.Y)<5)return;
+            Gates[LimitKey]=new(Limit.X+p.X-pointer.X,Limit.Y+p.Y-pointer.Y);
+            dragged=true;pointer=p;Invalidate();return;
+        }
+        if(movingGate!=null){
+            var box=Gate(movingGate);
+            if(!dragged&&Math.Abs(screen.X-startScreen.X)+Math.Abs(screen.Y-startScreen.Y)<5)return;
+            Gates[movingGate.Id]=new(box.X+p.X-pointer.X,box.Y+p.Y-pointer.Y);
+            pointer=p;dragged=true;Invalidate();return;
+        }
         if(draggingEvent){
             if(!dragged&&Math.Abs(screen.X-startScreen.X)+Math.Abs(screen.Y-startScreen.Y)<5)return;
             EntryPosition=new(EntryPosition.X+p.X-pointer.X,EntryPosition.Y+p.Y-pointer.Y);pointer=p;dragged=true;Invalidate();return;
         }
         if(Hit(pointer,Start)!=Hit(p,Start))Invalidate();
+        if(!Capture)Cursor=Hit(p,Start)||SocketHit(p)!=null||EntryBox.Contains(p)?Cursors.Hand:Cursors.Default;
         if(moving!=null&&p!=pointer){
             if(!dragged&&Math.Abs(p.X-anchor.X)+Math.Abs(p.Y-anchor.Y)<4)return;
             foreach(var n in Graph.Nodes.Where(n=>selection.Contains(n.Id))){
@@ -185,10 +225,11 @@ internal sealed partial class FlowCanvas
             Invalidate();
         }
         pointer=p;
-        if(boxing||wire!=null||executing||reverse!=null)Invalidate();
+        if(pulling!=null||boxing||wire!=null||executing||reverse!=null)Invalidate();
     }
     protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);Drag(e.Location);}
     internal void Release(Point screen){
+        if(rightClick&&!ActivateAt(screen)){Capture=false;panning=rightClick=false;Cursor=Cursors.Default;return;}
         var p=Local(screen);
         if(boxing){
             pointer=p;
@@ -196,7 +237,19 @@ internal sealed partial class FlowCanvas
             Selected=Graph.Nodes.Find(n=>selection.Contains(n.Id));
         }
         Action? popup=null;
-        if((draggingEvent&&!dragged)||(rightClick&&EntryBox.Contains(p)&&Graph.IsRepresentable))
+        if(movingLimit){if(!dragged)popup=()=>FlowMenu(screen);}
+        else if(pulling is {} value){
+            var pin=pins.FirstOrDefault(x=>Hit(x.Value,p)&&!Hidden(lookup[x.Key.id]));
+            var gate=Graph.Nodes.Find(n=>n.Condition!=null&&Gate(n).Contains(p));
+            if(pin.Key.id!=null)LinkContext(value,lookup[pin.Key.id],pin.Key.key);
+            else if(gate?.Condition is {} c){
+                if(Compatible(ValueTypeOf(c.Rhs),value)){c.Lhs=value;Commit();}
+                else Message("请连接与比较值类型一致的事件数据");
+            }
+            else popup=()=>OpenMenu(screen,new OrcxGraphNode{Op=value});
+        }
+        else if(movingGate is {} gateNode){if(!dragged)popup=()=>ConditionMenu(gateNode,screen);}
+        else if((draggingEvent&&!dragged)||(rightClick&&EntryBox.Contains(p)&&Graph.IsRepresentable))
             popup=()=>EventMenu(screen,false);
         else if(rightClick&&Graph.IsRepresentable){
             var hit=Graph.Nodes.LastOrDefault(n=>!Hidden(n)&&Box(n).Contains(p));
@@ -206,12 +259,14 @@ internal sealed partial class FlowCanvas
         if(executing){
             var to=Graph.Nodes.Find(n=>n.Kind=="action"&&!Hidden(n)&&Hit(p,In(n)));
             var origin=source;
-            if(to!=null)Rewire(origin,to);
+            if(gateWire!=null)ReassignGate(gateWire,to);
+            else if(to!=null)Rewire(origin,to);
             else if(!Hit(p,execSource))popup=()=>OpenMenu(screen,null,origin,true);
         }
         if(reverse is {} rev){
             var src=Graph.Nodes.Find(n=>n.Kind!="action"&&!Hidden(n)&&Hit(p,new(Box(n).Right,Box(n).Y+32)));
-            if(src!=null)Connect(src,rev.Node,rev.Key);
+            if(SocketHit(p) is {} context)LinkContext(context,rev.Node,rev.Key);
+            else if(src!=null)Connect(src,rev.Node,rev.Key);
             else popup=()=>Sources(screen,rev.Node,rev.Key,InputType(rev.Node,rev.Key));
         }
         if(wire is {} data){
@@ -219,8 +274,20 @@ internal sealed partial class FlowCanvas
             if(hit.Key.id!=null)Connect(data,lookup[hit.Key.id],hit.Key.key);
             else popup=()=>OpenMenu(screen,data);
         }
-        reverse=null;draggingEvent=rightClick=false;
-        if(dragged)Commit(false);
+        gateWire=null;movingLimit=false;movingGate=null;pulling=null;reverse=null;draggingEvent=rightClick=false;
+        if(dragged){
+            if(!ModifierKeys.HasFlag(Keys.Shift)){
+                int Snap(int v)=>(int)Math.Round(v/8d)*8;
+                if(moving!=null){
+                    var pos=positions[moving.Id];var dx=Snap(pos.X)-pos.X;var dy=Snap(pos.Y)-pos.Y;
+                    foreach(var id in selection){
+                        var pt=positions[id];pt.Offset(dx,dy);positions[id]=pt;
+                        lookup[id].X=pt.X;lookup[id].Y=pt.Y;
+                    }
+                }
+            }
+            Commit(false);
+        }
         moving=wire=source=null;boxing=executing=panning=dragged=false;
         Capture=false;Cursor=Cursors.Default;Invalidate();popup?.Invoke();
     }

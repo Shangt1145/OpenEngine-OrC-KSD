@@ -516,7 +516,8 @@ internal sealed partial class CollectionWebPrototype
                     async Task Shot(string id)
                     {
                         await Task.Delay(350);
-                        await CaptureAsync(webView,Path.Combine(AppContext.BaseDirectory,id+".png"));
+                        if(menu.Selected==-2)return; // Studio checks the saved deck, not browser screenshots.
+                        await CaptureAsync(webView,Path.Combine(AppContext.BaseDirectory,id+".png")).WaitAsync(TimeSpan.FromSeconds(8));
                     }
                     if(menu.Report==null && menu.Selected==-1)
                     {

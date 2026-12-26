@@ -25,13 +25,14 @@ internal sealed partial class FlowCanvas
         Orc.OrcToolchain.OrcDiyBridge.ResolveTrigger(on,"unit")==null?"card.drawn":on;
     internal Action<string> AddEvent = _=>{};
     internal Point EntryPosition {get;private set;} = new(303,-12);
-    Rectangle EntryBox => new(EntryPosition,new Size(212,68));
+    Rectangle EntryBox => new(EntryPosition,new Size(212,68+23*sockets.Length));
     Point Start => new(EntryBox.X+106,EntryBox.Bottom);
     bool draggingEvent;
     // Only the editor's undo snapshot carries the entrance position. The compiler
     // receives a clean event body with On and OncePerTurn on its owning graph.
     bool Snapshot(bool reset){
         var marker=new OrcxGraphNode{Kind="editor-entry",Id="entry",X=EntryPosition.X,Y=EntryPosition.Y};
+        foreach(var (id,p) in Gates)marker.Args[id]=$"{p.X},{p.Y}";
         Graph.Nodes.Add(marker);
         try{
             if(!reset)return history.Record(Graph);
@@ -41,20 +42,22 @@ internal sealed partial class FlowCanvas
     void DrawEntry(Graphics g,Action<string,int,int,int,Color> text){
         var r=EntryBox;
         using var panel=new SolidBrush(Color.FromArgb(50,35,43));
-        using var band=new SolidBrush(Color.FromArgb(143,51,64));
+        using var band=new SolidBrush(Color.FromArgb(202,54,82));
         using var border=new Pen(Color.FromArgb(234,111,111),1.5f);
         g.FillRectangle(panel,r);g.FillRectangle(band,r.X,r.Y,r.Width,33);
         g.DrawRectangle(border,r);
         text("◆  "+TriggerName(Graph.On),r.X+9,r.Y+6,179,Color.White);
         text("▾",r.Right-21,r.Y+6,20,Color.White);
-        text(Graph.OncePerTurn?"每回合一次":"事件入口",r.X+10,r.Y+39,128,Color.MistyRose);
-        text("执行",r.Right-48,r.Y+39,45,Gold);
+        text("事件入口",r.X+10,r.Y+39,128,Color.MistyRose);
+        text("执行",r.Right-48,r.Bottom-23,45,Gold);
+        DrawContext(g,text);
         using var pin=new SolidBrush(Hit(pointer,Start)?Color.White:Gold);
         g.FillPolygon(pin,new Point[]{new(Start.X-9,Start.Y-5),new(Start.X+9,Start.Y-5),new(Start.X,Start.Y+8)});
     }
     internal static void VerifyCatalog(){
         foreach(var t in triggers){
             var key=WireName(t.Value);
+            if(Payload(key).Length==0)throw new Exception("缺少事件载荷 "+key);
             if(Orc.OrcToolchain.OrcDiyBridge.ResolveTrigger(key,"unit")!=t.Value)
                 throw new Exception("无法解析事件 "+t.Value);
         }
@@ -69,6 +72,12 @@ internal sealed partial class FlowCanvas
         search.Text="std.damage";Choose();
         if(Graph.Nodes.Single().Op!="std.damage")throw new Exception("入口未接入动作");
         Graph.Nodes.Single().Args["target"]="$enemyHq";Commit();
+        if(on=="friendly_drawn"){
+            var socket=SocketAt(Array.FindIndex(sockets,s=>s.Id=="count"));
+            var destPin=pins[(Graph.Nodes.Single().Id,"amount")];
+            Press(At(socket),MouseButtons.Left,1,false);Drag(At(destPin));Release(At(destPin));
+            if(Graph.Nodes.Single().Args["amount"]!="$event.count")throw new Exception("事件数据未连接");
+        }
         var before=EntryPosition;
         var grab=At(new(before.X+22,before.Y+18));
         var drop=new Point(grab.X-35,grab.Y+10);
@@ -94,12 +103,23 @@ internal sealed partial class FlowCanvas
         if(!add && (Graph.On=="static"||Graph.Static?.Count>0)){Message("常驻效果请在代码中编辑");return;}
         var list=new List<Choice>();
         if(!add)list.Add(new(Graph.OncePerTurn?"解除每回合一次限制":"限制每回合一次",()=>{
-            Graph.OncePerTurn=!Graph.OncePerTurn;Commit();
+            ToggleLimit();
         }));
         foreach(var t in triggers)
             list.Add(new(TriggerName(t.Value),()=>{
                 if(add)AddEvent(WireName(t.Value));
-                else {Graph.On=WireName(t.Value);Commit();}
+                else {
+                    var next=WireName(t.Value);
+                    var available=Payload(next);
+                    if(Graph.Nodes.SelectMany(n=>n.Args.Values.Append(n.Condition?.Lhs??"").Append(n.Condition?.Rhs??""))
+                        .Any(v=>v.StartsWith("$event.")&&!available.Any(s=>s.Reference==v))){
+                        Message("请先断开新事件不提供的数据引脚");return;
+                    }
+                    var oldHeight=ExtraHeight(Graph);
+                    Graph.On=next;
+                    EntryPosition=new(EntryPosition.X,EntryPosition.Y+oldHeight-ExtraHeight(Graph));
+                    Commit();
+                }
             },t.Value+" "+t.Label,t.Value.StartsWith("friendly_")?"友方监听":t.Value.StartsWith("enemy_")?"敌方监听":t.Group));
         ShowList(screen,add?$"新增事件   /   {triggers.Count} 种":"更换事件 · 保留动作",list);
     }
@@ -126,14 +146,8 @@ public sealed partial class StudioMainForm
     void AddEvent(string on){
         if(_editor.ReadOnly||!Flush()||!TryGetDiyDocument(out var doc,out _)||doc==null)return;
         int index=doc.GetEffects().Count;
-        _sync=true;
-        try{
-            if(index==0)eventNames.Clear();
-            eventNames.Add($"{index+1} · {FlowCanvas.TriggerName(on)}");
-            _effect=index;
-            _canvas.LoadGraph(new OrcxEffectGraph{On=on});
-            _canvas.Fit();_graphDirty=true;Dirty();RefreshEvents();
-            Note("新事件已建立 · 从金色执行引脚拖出第一步");
-        }finally{_sync=false;}
+        LoadGraph(index,on);
+        _graphDirty=true;Dirty();
+        Note("新事件已建立 · 从金色执行引脚拖出第一步");
     }
 }

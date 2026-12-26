@@ -9,7 +9,11 @@ public sealed partial class StudioMainForm
     readonly FlowCanvas _canvas=new();
     readonly List<string> eventNames=new();
     void SwitchEvent(int index){
-        if(index>=0&&index<eventNames.Count&&Flush())LoadGraph(index);
+        FocusEvent(index,false);
+    }
+    bool FocusEvent(int index,bool keepView){
+        if(index<0||index>=eventNames.Count||!Flush())return false;
+        _canvas.FocusLayer(index,keepView);_effect=index;RefreshEvents();return true;
     }
     readonly StudioCombo _trials=new(){Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};
     readonly PictureBox _preview=new(){Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom};
@@ -18,11 +22,11 @@ public sealed partial class StudioMainForm
     bool _sync,_graphDirty,_formDirty;
     int _effect;
     // Compilation folds constants into arguments. Keep the editor topology outside the runtime JSON.
-    readonly Dictionary<int,(JsonObject Effect,OrcxEffectGraph Graph,Point Entry)> _graphs=new();
+    readonly Dictionary<int,(JsonObject Effect,OrcxEffectGraph Graph,Point Entry,Dictionary<string,Point> Gates)> _graphs=new();
     void RememberGraph(OrcxDiyDocument doc)
     {
         if(doc.GetEffectJson(_effect) is {} token)
-            _graphs[_effect]=(token,_canvas.Graph,_canvas.EntryPosition);
+            _graphs[_effect]=(token,_canvas.Graph,_canvas.EntryPosition,new(_canvas.Gates));
     }
     void Note(string text)=>_statusLabel.Text=text;
     Button Tool(string title, Action click)
@@ -35,8 +39,10 @@ public sealed partial class StudioMainForm
         var tab=new TabPage("节点图"){BackColor=Bg};
         var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=46,WrapContents=false,AutoScroll=true,Padding=new Padding(4,4,0,0)};
         _canvas.AddEvent=on=>SafeRun(()=>AddEvent(on));
+        _canvas.ActivateChain=i=>FocusEvent(i,true);
+        bar.Controls.Add(Tool("全图",_canvas.Overview));
         bar.Controls.Add(Tool("＋ 节点",_canvas.SearchHere));
-        bar.Controls.Add(Tool("◇ 条件",_canvas.EditBranch));
+        bar.Controls.Add(Tool("◇ 流程",_canvas.OpenFlow));
         bar.Controls.Add(Tool("撤销",()=>_canvas.History(false)));
         bar.Controls.Add(Tool("重做",()=>_canvas.History(true)));
         bar.Controls.Add(Tool("整理",_canvas.Arrange));
@@ -162,7 +168,7 @@ public sealed partial class StudioMainForm
         }
         return graph;
     }
-    void LoadGraph(int index)
+    void LoadGraph(int index,string? append=null)
     {
         _sync=true;
         try{
@@ -170,14 +176,21 @@ public sealed partial class StudioMainForm
             eventNames.Clear();
             var effects=d.GetEffects();
             foreach(var e in effects)eventNames.Add($"{eventNames.Count+1} · {FlowCanvas.TriggerName(e["on"]?.ToString())}");
-            if(effects.Count==0)eventNames.Add("1 · 部署时");
-            _effect=effects.Count==0?0:index;
-            var cached=_graphs.TryGetValue(_effect,out var last)&&JsonNode.DeepEquals(last.Effect,d.GetEffectAt(_effect));
-            var graph=cached?last.Graph:ReadGraph(d,_effect);
-            _canvas.LoadGraph(OrcxEffectGraphSerializer.Clone(graph),cached?last.Entry:null);_canvas.Fit();RefreshEvents();_graphDirty=false;
+            if(append!=null)eventNames.Add($"{index+1} · {FlowCanvas.TriggerName(append)}");
+            if(eventNames.Count==0)eventNames.Add("1 · 部署时");
+            _effect=Math.Clamp(index,0,eventNames.Count-1);
+            var models=new List<(int,OrcxEffectGraph,Point?,Dictionary<string,Point>?)>();
+            for(int i=0;i<eventNames.Count;i++){
+                bool cached=_graphs.TryGetValue(i,out var last)&&JsonNode.DeepEquals(last.Effect,d.GetEffectAt(i));
+                var graph=append!=null&&i==index?new OrcxEffectGraph{On=append}:cached?last.Graph:ReadGraph(d,i);
+                models.Add((i,OrcxEffectGraphSerializer.Clone(graph),cached?last.Entry:null,cached?last.Gates:null));
+            }
+            _canvas.SetLayers(_effect,models);
+            if(append==null&&index==0)_canvas.Overview();
+            RefreshEvents();_graphDirty=false;
             if(_canvas.Parent is TabPage page)foreach(var graphBar in page.Controls.OfType<FlowLayoutPanel>())graphBar.Enabled=!_editor.ReadOnly;
 
-            Note(graph.IsRepresentable?"金色输出拖到动作顶部插入下一步 · 蓝线传值 · 双击组标题折叠 · Ctrl+C/V 复制粘贴":graph.UnrepresentableReason??"仅代码可编辑");
+            Note(_canvas.Graph.IsRepresentable?"金色输出拖到动作顶部插入下一步 · 蓝线传值 · 双击组标题折叠 · Ctrl+C/V 复制粘贴":_canvas.Graph.UnrepresentableReason??"仅代码可编辑");
         }finally{_sync=false;}
     }
     void ImportArt()
@@ -239,7 +252,13 @@ public sealed partial class StudioMainForm
             var kw=d.Head["keywords"] is JsonArray a?string.Join(" · ",a.Select(x=>x?.ToString() switch{
                 "guard"=>"守护","heavyArmor1"=>"重甲 1","heavyArmor2"=>"重甲 2","heavyArmor3"=>"重甲 3",
                 "blitz"=>"闪击","fury"=>"狂怒","ambush"=>"伏击","smokescreen"=>"烟幕",var k=>k})):"";
-            Print((kw+" "+Get("text")).Trim(),18,556,464,128,23,Brushes.Black);
+            var description=(kw+" "+Get("text")).Trim();
+            int textSize=23;
+            for(;textSize>14;textSize--){
+                using var test=new Font("Microsoft YaHei",textSize,FontStyle.Bold,GraphicsUnit.Pixel);
+                if(g.MeasureString(description,test,462).Height<=128)break;
+            }
+            Print(description,18,556,464,128,textSize,Brushes.Black);
             _preview.Image?.Dispose();_preview.Image=bmp;lastFace=stamp;
         }catch(Exception ex){Note("预览保留上次有效版本 · "+ex.Message);}
     }

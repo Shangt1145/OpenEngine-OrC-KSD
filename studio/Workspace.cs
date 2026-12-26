@@ -38,7 +38,7 @@ public sealed partial class StudioMainForm
         ItemHeight=29,ShowLines=false,ShowPlusMinus=false,ShowRootLines=false,FullRowSelect=true,HideSelection=false,ShowNodeToolTips=true};
     readonly FlowLayoutPanel docBar=new(){Dock=DockStyle.Top,Height=43,WrapContents=false,AutoScroll=true,BackColor=EditorBg};
     readonly FlowLayoutPanel inspector=new(){Dock=DockStyle.Bottom,Height=138,AutoScroll=true,Padding=new Padding(6),Visible=false,BackColor=EditorBg};
-    record DraftTab(string Source,int View,int Effect,Dictionary<int,(JsonObject Effect,OrcxEffectGraph Graph,Point Entry)> Layout);
+    record DraftTab(string Source,int View,int Effect,Dictionary<int,(JsonObject Effect,OrcxEffectGraph Graph,Point Entry,Dictionary<string,Point> Gates)> Layout);
     readonly Dictionary<string,DraftTab> drafts=new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string,OrcxProjectInfo?> projects=new(StringComparer.OrdinalIgnoreCase);
     OrcxProjectInfo? activeProject;

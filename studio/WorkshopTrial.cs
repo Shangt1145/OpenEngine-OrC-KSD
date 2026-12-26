@@ -15,6 +15,7 @@ public sealed partial class StudioMainForm
     {
         EnsureSaved();
         var start=new ProcessStartInfo(OrcxTrialLauncher.LocateClientExe(),verify?"--verify-studio-builder":"--collection-web"){UseShellExecute=false,CreateNoWindow=true};
+        if(verify)start.Environment["WEBVIEW2_USER_DATA_FOLDER"]=Path.Combine(_service.WorkspaceRoot,"builder-webview");
         var p=Process.Start(start)??throw new IOException("无法打开组牌器");
         if(!verify){
             p.Exited+=(_,_)=>{if(!IsDisposed&&IsHandleCreated)BeginInvoke(()=>{ReloadDecks();Note("牌组已刷新");});p.Dispose();};
@@ -113,7 +114,7 @@ public sealed partial class StudioMainForm
         }
         """;
         _centerTabs.SelectedIndex=1;
-        SetFormValue("cost","1");SetFormValue("name","协同火力组");SetFormValue("keywords","guard, heavyArmor1");SetFormValue("text","部署：造成4点伤害，敌我不同席时追加16点。回合开始抽1张。");
+        SetFormValue("cost","1");SetFormValue("name","协同火力组");SetFormValue("keywords","guard, heavyArmor1");SetFormValue("text","部署：对敌方总部造成4点伤害，敌我不同席时追加16点。回合开始抽1张。亡计或友方单位被消灭时对敌方总部造成1点伤害。友方抽牌时对敌方总部造成等同抽牌数量的伤害。");
         await Task.Delay(300);Shot("form");
         var header=JsonNode.Parse(lastFace.Item2!);
         if(header?["type"]?.ToString()!="unit"||header["opCost"]?.ToString()!="1")throw new Exception("预览卡种或行动费错误");
@@ -187,10 +188,22 @@ public sealed partial class StudioMainForm
         }
         SwitchEvent(0);
         Console.WriteLine("EVENTS OK deploy turn_start destruction friendly_destroyed friendly_drawn");
+        if(!OrcxOrcDocument.Parse(_editor.Text).GetEffectBody(4).Contains("$event.count"))throw new Exception("抽牌数量引用丢失");
+        _canvas.CheckWorld();
+        _canvas.Fit();await Task.Delay(120);Shot("branch");
+        SwitchEvent(4);await Task.Delay(120);Shot("payload");
+        SwitchEvent(0);
+        _canvas.Overview();
         await Task.Delay(300);Shot("reopen");
+        _centerTabs.SelectedIndex=1;
+        _centerTabs.SelectedIndex=0;
+        if(_editor.Text!=source)throw new Exception("重开后三视图切换破坏源码");
+        _centerTabs.SelectedIndex=2;
         await Wait(OpenBuilder(true));
-        ReloadDecks();_trials.SelectedIndex=1;
-        if(_service.ListV5Decks().Single().CardIds.Count!=12)throw new Exception("组牌失败");
+        ReloadDecks();
+        if(_trials.Items.Count<2||_service.ListV5Decks().Single().CardIds.Count!=12)
+            throw new Exception("组牌器未完成 12 张牌保存，请检查组牌窗口是否提前关闭");
+        _trials.SelectedIndex=1;
         await Wait(StartTrial(true));
         Console.WriteLine("WORKSHOP HEADLESS OK");
         await Wait(StartTrial(true,true));

@@ -23,6 +23,7 @@ internal sealed partial class FlowCanvas
     OrcxActionInfo? Info(OrcxGraphNode n)=>Catalog.FirstOrDefault(a=>a.Op==n.Op);
     string InputType(OrcxGraphNode node,string key)=>PinType(Info(node)?.Pins.FirstOrDefault(p=>p.Name==key));
     static string ValueTypeOf(string value){
+        if(value.StartsWith("$event."))return fields.FirstOrDefault(f=>f.Reference==value).Type??"any";
         if(value is "$enemySeat" or "$ownerSeat")return "seat";
         if(value is "$self" or "$enemyHq" or "$ownerHq"||value.StartsWith("$select("))return "entity";
         if(value.StartsWith('$'))return "any";
@@ -46,6 +47,7 @@ internal sealed partial class FlowCanvas
     static string Compare(string op)=>comparisons.FirstOrDefault(p=>p.Code==op).Text??op;
     static string Pretty(string value)=>value switch{
         "$enemyHq"=>"敌方总部","$ownerHq"=>"我方总部","$self"=>"自身","$ownerSeat"=>"我方","$enemySeat"=>"敌方","true"=>"是","false"=>"否",
+        _ when value.StartsWith("$event.")=>fields.FirstOrDefault(f=>f.Reference==value).Name??"事件值",
         _ when value.StartsWith('$')=>targets.FirstOrDefault(t=>t.Value==value).Label??"自定义引用",_=>value};
     void SetupPalette(){
         Controls.Add(palette);Controls.Add(editor);
@@ -141,11 +143,14 @@ internal sealed partial class FlowCanvas
     void OpenMenu(Point screen,OrcxGraphNode? data=null,OrcxGraphNode? after=null,bool exec=false){
         var p=Local(screen);
         var options=new List<Choice>();
+        if(exec&&after!=null)
+            options.Add(new("◇ 条件分支 · 当前动作",()=>ConditionMenu(after,screen)));
         if(!exec&&data==null){
 
             foreach(var t in triggers)
                 options.Add(new("事件 · "+TriggerName(t.Value),()=>AddEvent(WireName(t.Value)),t.Value+" "+t.Label,"事件入口"));
             options.Add(new($"＋ 事件库    {triggers.Count} 种",()=>EventMenu(screen,true)));
+            options.Add(new("◇ 流程控制",()=>FlowMenu(screen)));
             options.Add(new("＋ 常量    数值 / 文本",()=>CreateAt("const","1",p)));
             options.Add(new("◎ 目标选择器",()=>Sources(screen,null,"","entity")));
             if(Selected is {Kind:"action"} n){
@@ -172,7 +177,8 @@ internal sealed partial class FlowCanvas
         var n=new OrcxGraphNode{Id=Guid.NewGuid().ToString("N"),Kind=kind,Op=op,X=p.X,Y=p.Y};
         if(kind=="action"&&Info(n) is {} info)foreach(var pin in info.Pins.Where(x=>x.Required))n.Args[pin.Name]=DefaultValue(pin);
         if(from!=null){
-            n.Args.TryAdd(key,from.Op);
+            n.Args[key]=from.Op;
+            if(from.Id.Length>0)
             Graph.Edges.Add(new(){FromNodeId=from.Id,ToNodeId=n.Id,ToPort=key});
         }
         if(exec)Graph.Nodes.Insert(after==null?0:Graph.Nodes.IndexOf(after)+1,n);
@@ -194,6 +200,8 @@ internal sealed partial class FlowCanvas
             if(dest!=null)Connect(n,dest,key);else Commit();
             Reveal(n);
         }
+        if(dest!=null)foreach(var s in sockets.Where(s=>Compatible(type,s.Reference)))
+            options.Add(new("事件 · "+s.Name,()=>LinkContext(s.Reference,dest,key)));
         foreach(var t in targets.Where(x=>Compatible(type,x.Value)))options.Add(new(t.Label,()=>Supply(t.Value),t.Value));
         foreach(var value in new[]{"1","true","false","文本"}.Where(v=>Compatible(type,v)))
             options.Add(new("常量 · "+LabelOf(ValueTypeOf(value))+"    "+Pretty(value),()=>Supply(value)));
@@ -225,6 +233,13 @@ internal sealed partial class FlowCanvas
         }
         options.Add(new("编辑条件",()=>Branch(n)));
         Preset("我方与敌方席位不同","!=");
+        foreach(var s in sockets.Where(x=>x.Type is "number" or "bool" or "seat")){
+            string rhs=s.Type switch{"seat"=>"$ownerSeat","number"=>"0",_=>"true"};
+            string op=s.Type=="number"?">":"==";
+            options.Add(new($"{s.Name} {Compare(op)} {Pretty(rhs)}",()=>{
+                n.Condition=new(){Lhs=s.Reference,Op=op,Rhs=rhs};Commit();
+            }));
+        }
         if(n.Condition is {} c){
             var inverse=c.Op switch{"=="=>"!=", "!="=>"==",">"=>"<=","<"=>">=",">="=>"<","<="=>">",_=>""};
             if(inverse.Length>0)options.Add(new("反转判断    "+Compare(inverse),()=>{c.Op=inverse;Commit();}));
@@ -239,6 +254,7 @@ internal sealed partial class FlowCanvas
         if(node.RawCondition!=null){Message("复合条件请在代码中修改");return;}
         var r=Box(node);
         var c=node.Condition;
+        if(c!=null)r=Gate(node);
         if(c!=null&&(Pretty(c.Lhs).Contains(' ')||Pretty(c.Rhs).Contains(' '))){Message("复合目标条件请在源码页编辑");return;}
         Inline(new(r.X,r.Bottom-26),c==null?"我方 不等于 敌方":$"{Pretty(c.Lhs)} {Compare(c.Op)} {Pretty(c.Rhs)}",value=>{
             if(value.Length==0){node.Condition=null;Commit();return true;}
