@@ -24,20 +24,7 @@ internal static class Program
         var dll = Path.Combine(AppContext.BaseDirectory, "Client.dll");
         if (!File.Exists(dll)) return false;
 
-        try
-        {
-            var root = OrcxV5ContentService.DefaultWorkspaceRoot();
-            Directory.CreateDirectory(root);
-            var probe = Path.Combine(root, ".write-probe-" + Guid.NewGuid().ToString("N"));
-            File.WriteAllText(probe, "ok");
-            File.Delete(probe);
-            return false;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // 继续尝试通过 dotnet 宿主重启
-        }
-        catch (IOException)
+        if (OrcxV5ContentService.IsDirectoryWritable(OrcxV5ContentService.AppDataWorkspaceRoot()))
         {
             return false;
         }
@@ -295,7 +282,7 @@ internal static class Program
                     finishing=true;
                     bool ok=mv.SelfHq?.Health==0;
                     if(ok) Console.WriteLine($"MINIGAME_SMOKE OK card=octagon_cage selfHq={mv.SelfHq?.Health} winner=ai");
-                    else Console.Error.WriteLine($"MINIGAME_SMOKE FAIL phase={mv.Phase} selfHq={mv.SelfHq?.Health}");
+                    else Console.Error.WriteLine($"MINIGAME_SMOKE FAIL phase={mv.Phase} selfHq={mv.SelfHq?.Health} enemyHq={mv.EnemyHq?.Health} turn={mv.Turn} played={miniPlayed} host={feed.Runtime.MiniGameHost?.GetType().Name} err={Volatile.Read(ref error) ?? pending.Exception?.GetBaseException().Message ?? feed.LastRejectionReason}");
                     navigation=ok?0:1;
                     window.BeginInvoke(window.Close);
                 }

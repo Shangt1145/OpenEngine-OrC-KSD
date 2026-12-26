@@ -96,12 +96,40 @@ public sealed partial class OrcxV5ContentService
         }
     }
 
-    /// <summary>默认玩家数据根：%LOCALAPPDATA%\OrC-KSD\v5；可用环境变量 ORC_WORKSPACE_ROOT 重定向（自动化/端到端测试隔离用）。</summary>
+    /// <summary>标准玩家数据根：%LOCALAPPDATA%\OrC-KSD\v5（不探测可写性）。</summary>
+    public static string AppDataWorkspaceRoot()
+        => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OrC-KSD", "v5");
+
+    /// <summary>
+    /// 默认玩家数据根：优先 ORC_WORKSPACE_ROOT；其次 %LOCALAPPDATA%\OrC-KSD\v5；
+    /// 若 AppData 不可写则退回安装目录下的 data 目录（便携/受限环境无需启动脚本）。
+    /// </summary>
     public static string DefaultWorkspaceRoot()
     {
         var overrideRoot = Environment.GetEnvironmentVariable("ORC_WORKSPACE_ROOT");
         if (!string.IsNullOrWhiteSpace(overrideRoot)) { return Path.GetFullPath(overrideRoot); }
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OrC-KSD", "v5");
+
+        var appData = AppDataWorkspaceRoot();
+        if (IsDirectoryWritable(appData)) { return appData; }
+
+        var portable = Path.Combine(AppContext.BaseDirectory, "data");
+        if (IsDirectoryWritable(portable)) { return portable; }
+
+        return appData;
+    }
+
+    public static bool IsDirectoryWritable(string directory)
+    {
+        try
+        {
+            Directory.CreateDirectory(directory);
+            var probe = Path.Combine(directory, ".write-probe-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            return true;
+        }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (IOException) { return false; }
     }
 
     /// <summary>定位引擎仓库 packages/kards.core：显式参数 → 环境变量 → 从起始目录向上搜索同级 OrC-KSD-github。</summary>
