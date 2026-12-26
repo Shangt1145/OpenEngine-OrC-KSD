@@ -484,7 +484,18 @@ public sealed partial class OrcxV5ContentService
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-            File.WriteAllText(full, content, Utf8NoBom);
+            try
+            {
+                AtomicWriteText(full, content);
+            }
+            catch (UnauthorizedAccessException) when (File.Exists(full))
+            {
+                // 目标文件若被标为只读，清掉只读位后重试一次。
+                var attributes = File.GetAttributes(full);
+                if ((attributes & FileAttributes.ReadOnly) == 0) { throw; }
+                File.SetAttributes(full, attributes & ~FileAttributes.ReadOnly);
+                AtomicWriteText(full, content);
+            }
         }
     }
 
@@ -499,6 +510,7 @@ public sealed partial class OrcxV5ContentService
             Directory.CreateDirectory(targetDir);
             var fileName = SafeFileName(cardId.Trim()) + ".orcard";
             var dest = Path.Combine(targetDir, fileName);
+            if (Directory.Exists(dest)) { throw new IOException($"同名路径已被文件夹占用：{dest}（请先移除该文件夹或换一个新 id）。"); }
             if (File.Exists(dest)) { throw new IOException($"同名卡牌文件已存在：{dest}（可在列表中直接打开编辑，或换一个新 id）。"); }
 
             string content;

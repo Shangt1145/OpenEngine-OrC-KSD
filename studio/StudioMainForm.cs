@@ -69,6 +69,7 @@ public sealed partial class StudioMainForm : Form
         BackColor = Bg;
         ForeColor = Fg;
 
+        Font=new Font("Microsoft YaHei UI",9.25f);
         BuildLayout();
         StyleInputs(Controls);
         ApplyTheme(Controls);
@@ -101,35 +102,11 @@ public sealed partial class StudioMainForm : Form
     private void BuildLayout()
     {
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         Controls.Add(root);
 
-        // 顶部工具栏
-        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = PanelBg, Padding = new Padding(6, 7, 0, 0) };
-        root.Controls.Add(toolbar, 0, 0);
-        void AddBtn(string text, Action onClick, int width = 0)
-        {
-            var b = new Button { Text = text, AutoSize = width == 0, Width = width, Height = 31, Margin = new Padding(3, 1, 3, 1), BackColor = Color.FromArgb(45, 54, 62), ForeColor = Fg, FlatStyle = FlatStyle.Flat };
-            b.FlatAppearance.BorderColor = Color.FromArgb(68, 79, 87);
-            b.Click += (_, _) => SafeRun(onClick);
-            toolbar.Controls.Add(b);
-        }
-        AddBtn("▶ 试打", RunTrial,86);
-        AddBtn("新建工程…", NewProjectDialog);
-        AddBtn("打开工程目录…", OpenProjectDirDialog);
-        AddBtn("新建卡", NewCardInCurrent);
-        AddBtn("转为 Orc 源码", ConvertCurrentJsonToOrc);
-        AddBtn("查找替换", ShowFindReplace);
-        AddBtn("新建 Mod…", NewModInCurrent);
-        AddBtn("保存 (Ctrl+S)", SaveCurrent, 104);
-        AddBtn("校验", ValidateCurrent, 66);
-        AddBtn("整包校验", CheckWholeProject, 82);
-        AddBtn("打包 .orcpak…", PackCurrentDialog);
-        AddBtn("安装 .orcpak…", InstallOrcpackDialog);
-        AddBtn("解包为工程…", UnpackToProjectDialog);
-        AddBtn("高级试打", LaunchTrialDialog);
-        toolbar.AutoScroll=true;
+        root.Controls.Add(CommandBar(),0,0);
 
         // 三栏主体：TableLayoutPanel 固定左右列宽，避免 WinForms SplitContainer 初始化宽度陷阱
         var columns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, BackColor = Bg, Margin = new Padding(0) };
@@ -139,12 +116,12 @@ public sealed partial class StudioMainForm : Form
         root.Controls.Add(columns, 0, 1);
 
         var leftTop = new Panel { Dock = DockStyle.Top, Height = 74, BackColor = Bg };
-        var sourceTitle = new Label { Text = "来源（散卡 / 工程 / 已装包 / 官方模板）", Dock = DockStyle.Top, Height = 24, ForeColor = Dim };
+        var sourceTitle = new Label { Text = "  资源库", Dock = DockStyle.Top, Height = 36, ForeColor = Accent,TextAlign=ContentAlignment.MiddleLeft };
         _sourceBox.Width = 250;
         _sourceBox.Top = 28;
         leftTop.Controls.Add(_sourceBox);
         leftTop.Controls.Add(sourceTitle);
-        var leftPanel = new Panel { Dock = DockStyle.Fill };
+        var leftPanel = new Panel { Dock = DockStyle.Fill,Padding=new Padding(10),BackColor=EditorBg };
         leftPanel.Controls.Add(_fileList);
         leftPanel.Controls.Add(_projectLabel);
         leftPanel.Controls.Add(leftTop);
@@ -210,7 +187,7 @@ public sealed partial class StudioMainForm : Form
 
     private TabPage BuildCodeTab()
     {
-        var tab = new TabPage("代码输入（.orcard / .orcx 源码）") { BackColor = Bg };
+        var tab = new TabPage("源码") { BackColor = Bg };
         var hint = new Label
         {
             Dock = DockStyle.Top, Height = 24, ForeColor = Dim, Padding = new Padding(8, 5, 0, 0),
@@ -230,7 +207,7 @@ public sealed partial class StudioMainForm : Form
 
     private TabPage BuildFormTab()
     {
-        var tab = new TabPage("简易表单（无损回写）") { BackColor = Bg };
+        var tab = new TabPage("属性") { BackColor = Bg };
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 6, Padding = new Padding(10) };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 96));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -252,13 +229,15 @@ public sealed partial class StudioMainForm : Form
             var (key, label, choices) = specs[i];
             var col = (i % 2) * 2;
             var row = i / 2;
-            var lbl = new Label { Text = label, Dock = DockStyle.Fill, TextAlign = ContentAlignment.TopLeft, ForeColor = Dim };
+            var lbl = new Label { Text = label, Padding=new Padding(0,10,0,0),Dock = DockStyle.Fill, TextAlign = ContentAlignment.TopLeft, ForeColor = Dim };
             Control input = choices is null
                 ? new TextBox { Dock = DockStyle.Fill }
                 : new StudioCombo { Dock = DockStyle.Fill, DropDownStyle = choices[0] is "unit" or "Standard" ? ComboBoxStyle.DropDownList : ComboBoxStyle.DropDown };
             if (input is ComboBox cb) { cb.Items.AddRange(choices!); }
             layout.Controls.Add(lbl, col, row);
-            layout.Controls.Add(input, col + 1, row);
+            var field=new Panel{Dock=DockStyle.Top,Height=40,Padding=new Padding(8,7,8,4),BackColor=EditorBg};
+            field.Controls.Add(input);
+            layout.Controls.Add(field,col+1,row);
             _formFields[key] = input;
         }
 
@@ -269,7 +248,8 @@ public sealed partial class StudioMainForm : Form
         bodyPanel.Controls.Add(_formBody);
         bodyPanel.Controls.Add(bodyLbl);
 
-        var applyBtn = new Button { Text = "把表单无损应用回代码视图（保留注释/其它方法/未知字段）", Dock = DockStyle.Bottom, Height = 42, BackColor = Color.FromArgb(47, 66, 72), ForeColor = Fg, FlatStyle = FlatStyle.Flat };
+        var applyBtn = new CommandButton { Text = "把表单无损应用回代码视图（保留注释/其它方法/未知字段）", Dock = DockStyle.Bottom, Height = 42, BackColor = Color.FromArgb(47, 66, 72), ForeColor = Fg, FlatStyle = FlatStyle.Flat };
+        applyBtn.Text="应用并查看源码";
         applyBtn.Click += (_, _) => SafeRun(ApplyFormToCode);
 
         tab.Controls.Add(layout);
@@ -280,7 +260,7 @@ public sealed partial class StudioMainForm : Form
 
     private TabPage BuildStructureTab()
     {
-        var tab = new TabPage("效果结构（节点图预演）") { BackColor = Bg };
+        var tab = new TabPage("结构") { BackColor = Bg };
         var note = new Label
         {
             Dock = DockStyle.Top, Height = 46, ForeColor = Gold, Padding = new Padding(8, 8, 8, 0),
@@ -420,15 +400,36 @@ public sealed partial class StudioMainForm : Form
             _graphs.Clear();_graphDirty=_formDirty=false;
             _centerTabs.SelectedIndex=0;
             _currentFilePath = path;
-            _editor.Text = File.ReadAllText(path);
+            var raw = File.ReadAllText(path);
+            var autoConverted = false;
+            var convertWarnings = 0;
+            if (raw.TrimStart('\uFEFF', ' ', '\t', '\r', '\n').StartsWith("{")
+                && path.EndsWith(".orcard", StringComparison.OrdinalIgnoreCase))
+            {
+                // 旧版 JSON .orcard 在打开时自动转成 Orc 源码视图，不再要求用户先修 JSON 才能用表单/节点图。
+                try
+                {
+                    var converted = _service.ConvertJsonToOrcSource(raw, out var convertDiags, _currentProject?.RootPath);
+                    if (!string.IsNullOrWhiteSpace(converted) && OrcxOrcDocument.IsOrcSource(converted))
+                    {
+                        raw = converted;
+                        autoConverted = true;
+                        convertWarnings = convertDiags.Count(d => d.Severity == "warning");
+                    }
+                }
+                catch { /* 无法转换时保留原 JSON 兼容编辑 */ }
+            }
+            _editor.Text = raw;
             RestoreLayout(path);
             _editor.SelectionStart = 0;
             _errorList.Items.Clear();
             var readOnly = _service.IsReadOnlySourcePath(path);
             _editor.ReadOnly = readOnly;
             _canvas.Enabled=!readOnly;
-            _dirty = false;
-            var mode = IsOrcMode ? "新版 Orc 源码" : "旧版 JSON .orcard（可点「转为 Orc 源码」）";
+            _dirty = autoConverted && !readOnly;
+            var mode = autoConverted
+                ? "旧版 JSON 已自动转为 Orc 源码（保存后写为 Orc）" + (convertWarnings > 0 ? $"，{convertWarnings} 条转换警告" : "")
+                : IsOrcMode ? "新版 Orc 源码" : "旧版 JSON .orcard（可点「转为 Orc 源码」）";
             _statusLabel.Text = readOnly ? $"只读来源（{mode}）：修改后请「新建工程」并粘贴或另存到散卡。" : $"已打开（{mode}）：{path}";
         }
         catch (Exception ex) { Warn("打开文件失败", ex); }
@@ -689,14 +690,19 @@ public sealed partial class StudioMainForm : Form
         if (id.Length == 0) { WarnText("新卡 ID 不能为空。"); return; }
         var template = tplBox.SelectedItem as OrcxCardTemplateInfo ?? templates.FirstOrDefault();
         var root = _currentProject?.RootPath ?? _service.UserCardsDir;
+        string path;
         try
         {
             var source = _service.BuildCardTemplateSource(id, template?.Key);
-            var path = _service.CreateCardInSource(root, id, source);
-            RefreshFileList();
-            OpenFile(path);
+            path = _service.CreateCardInSource(root, id, source);
         }
-        catch (Exception ex) { Warn("新建卡失败", ex); }
+        catch (Exception ex)
+        {
+            Warn("新建卡失败", ex);
+            return;
+        }
+        RefreshFileList();
+        OpenFile(path);
     }
 
     private void NewModInCurrent()

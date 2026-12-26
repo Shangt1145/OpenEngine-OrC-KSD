@@ -8,7 +8,15 @@ public sealed partial class StudioMainForm
 {
     private string? _pendingOrcSource;
 
-    private bool IsOrcMode => OrcxOrcDocument.IsOrcSource(_editor.Text);
+    private bool IsOrcMode
+    {
+        get
+        {
+            // 空文件/纯空白也按新版 Orc 处理，避免被旧 JSON 校验拦住而无法打开表单和节点图。
+            var trimmed = _editor.Text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+            return trimmed.Length == 0 || trimmed[0] != '{';
+        }
+    }
 
     private bool TryGetDiyDocument(out OrcxDiyDocument? doc, out string error)
     {
