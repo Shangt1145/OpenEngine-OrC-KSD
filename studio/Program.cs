@@ -21,6 +21,24 @@ internal static class Program
             }
         }
 
+        if (args.Contains("--verify-new-card-write"))
+        {
+            try
+            {
+                var svc = new OrcxV5ContentService(OrcxV5ContentService.ResolveBasePackRoot());
+                var id = "zz_write_probe_" + Guid.NewGuid().ToString("N")[..6];
+                var path = svc.CreateCardInSource(svc.UserCardsDir, id, svc.BuildCardTemplateSource(id, "unit"));
+                Console.WriteLine("NEW_CARD_WRITE OK " + path);
+                File.Delete(path);
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("NEW_CARD_WRITE FAIL: " + ex);
+                return 1;
+            }
+        }
+
         ApplicationConfiguration.Initialize();
         if(args.Contains("--verify-workshop"))return StudioMainForm.VerifyWorkshop();
         if (args.Contains("--verify-ui-init"))

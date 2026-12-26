@@ -30,7 +30,7 @@ public sealed partial class StudioMainForm : Form
     private readonly List<OrcxActionInfo> _actions = new();
 
     private readonly StudioCombo _sourceBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
-    private readonly ListBox _fileList = new() { Dock = DockStyle.Fill };
+
     private readonly Label _projectLabel = new() { Dock = DockStyle.Top, Height = 44, ForeColor = Gold, Padding = new Padding(4) };
     private readonly RichTextBox _editor = new()
     {
@@ -79,11 +79,10 @@ public sealed partial class StudioMainForm : Form
         _editor.TextChanged += (_, _) => { if (!_loading && !_highlighting) { _dirty = true; UpdateTitle(); } };
         _editor.SelectionChanged += (_, _) =>
         {
-            if (_loading) { return; }
-            var pos = _editor.GetPositionFromCharIndex(_editor.SelectionStart);
+            if (_loading || _highlighting || !_editor.Visible) { return; }
             var line = _editor.GetLineFromCharIndex(_editor.SelectionStart) + 1;
             _statusLabel.Text = $"行 {line}  |  {(_currentFilePath is null ? "未打开文件" : Path.GetFileName(_currentFilePath))}  |  {(_dirty ? "未保存" : "已同步")}";
-            _ = pos;
+
         };
         _errorList.DoubleClick += (_, _) => JumpFromSelectedError();
         _actionList.DoubleClick += (_, _) => InsertSelectedAction();
@@ -92,7 +91,7 @@ public sealed partial class StudioMainForm : Form
         Shown += (_, _) => InitializeSources();
         FormClosing += (_, e) =>
         {
-            if (_dirty && MessageBox.Show(this, "当前文件有未保存修改，确定关闭吗？", "未保存修改", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            if ((_dirty || drafts.Count>0) && MessageBox.Show(this, "存在未保存标签页，确定放弃所有修改并退出吗？", "未保存修改", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             {
                 e.Cancel = true;
             }
@@ -109,7 +108,7 @@ public sealed partial class StudioMainForm : Form
         root.Controls.Add(CommandBar(),0,0);
 
         // 三栏主体：TableLayoutPanel 固定左右列宽，避免 WinForms SplitContainer 初始化宽度陷阱
-        var columns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, BackColor = Bg, Margin = new Padding(0) };
+        columns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, BackColor = Bg, Margin = new Padding(0) };
         columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
         columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 306));
@@ -122,19 +121,12 @@ public sealed partial class StudioMainForm : Form
         leftTop.Controls.Add(_sourceBox);
         leftTop.Controls.Add(sourceTitle);
         var leftPanel = new Panel { Dock = DockStyle.Fill,Padding=new Padding(10),BackColor=EditorBg };
-        leftPanel.Controls.Add(_fileList);
+        leftPanel.Controls.Add(tree);
         leftPanel.Controls.Add(_projectLabel);
         leftPanel.Controls.Add(leftTop);
         columns.Controls.Add(leftPanel, 0, 0);
 
         _sourceBox.SelectedIndexChanged += (_, _) => SafeRun(RefreshFileList);
-        _fileList.SelectedIndexChanged += (_, _) =>
-        {
-            var idx = _fileList.SelectedIndex;
-            if (_loading || idx < 0 || idx >= _sourceItems.Count) { return; }
-            OpenFile(_sourceItems[idx].FullPath);
-        };
-
         // 中栏：代码 / 表单 / 结构 三视图
         _centerTabs.TabPages.Add(BuildCodeTab());
         _centerTabs.TabPages.Add(BuildFormTab());
@@ -146,7 +138,9 @@ public sealed partial class StudioMainForm : Form
             else if (_centerTabs.SelectedIndex == 2) { LoadGraph(0); }
             else if (_centerTabs.SelectedIndex == 3) { RefreshStructurePreview(); }
         };
-        columns.Controls.Add(_centerTabs, 1, 0);
+        var workspace=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};
+        workspace.Controls.Add(_centerTabs);workspace.Controls.Add(docBar);
+        columns.Controls.Add(workspace, 1, 0);
 
         // 右栏：动作目录与触发时机
         var rightTabs = new StudioTabs { Dock = DockStyle.Fill };
@@ -160,7 +154,10 @@ public sealed partial class StudioMainForm : Form
         var trigTab = new TabPage("触发时机") { BackColor = Bg };
         trigTab.Controls.Add(_triggerList);
         rightTabs.TabPages.Add(trigTab);
-        columns.Controls.Add(rightTabs, 2, 0);
+        var side=new Panel{Dock=DockStyle.Fill};
+        side.Controls.Add(rightTabs);side.Controls.Add(inspector);
+        columns.Controls.Add(side,2,0);
+        SetupWorkspace();
 
         // 触发时机初始化（静态目录）
         _triggerList.DataSource = OrcxV5ContentService.GetTriggerCatalog().ToList();
@@ -340,7 +337,7 @@ public sealed partial class StudioMainForm : Form
         try
         {
             _sourceItems.Clear();
-            _fileList.Items.Clear();
+
             var sel = _sourceBox.SelectedItem;
             if (sel is string s && s == "我的散卡")
             {
@@ -367,12 +364,12 @@ public sealed partial class StudioMainForm : Form
                 {
                     var item = new OrcxSourceFileItem(Path.GetFileName(f), f, "orcard", "官方");
                     _sourceItems.Add(item);
-                    _fileList.Items.Add(Path.GetFileName(f));
+
                 }
                 _projectLabel.Text = "官方卡模板（只读；可用代码另存或复制到工程后改）";
             }
         }
-        finally { _loading = false; }
+        finally { _loading = false; RebuildTree(); }
     }
 
     private void AddItems(IReadOnlyList<OrcxSourceFileItem> items)
@@ -380,7 +377,7 @@ public sealed partial class StudioMainForm : Form
         foreach (var item in items.OrderBy(i => i.RelativePath, StringComparer.Ordinal))
         {
             _sourceItems.Add(item);
-            _fileList.Items.Add(item.RelativePath);
+
         }
     }
 
@@ -393,23 +390,29 @@ public sealed partial class StudioMainForm : Form
 
     private void OpenFile(string path)
     {
-        if (_dirty && MessageBox.Show(this, "当前文件未保存，放弃未保存修改并打开其它文件？", "未保存", MessageBoxButtons.YesNo) != DialogResult.Yes) { return; }
+        if(!File.Exists(path)){Note("文件已移动或删除");return;}
+        if(_currentFilePath==path && _dirty)return;
+        var pending=drafts.GetValueOrDefault(path);
+        var raw=pending?.Source??File.ReadAllText(path);
+        if(!Stash())return;
         _loading = true;
         try
         {
             _graphs.Clear();_graphDirty=_formDirty=false;
             _centerTabs.SelectedIndex=0;
             _currentFilePath = path;
-            var raw = File.ReadAllText(path);
+            var previous=activeProject;
+            activeProject=projects.TryGetValue(path,out var owner)?owner:_currentProject;
+            if(previous?.RootPath!=activeProject?.RootPath)RefreshActionCatalog();
             var autoConverted = false;
             var convertWarnings = 0;
-            if (raw.TrimStart('\uFEFF', ' ', '\t', '\r', '\n').StartsWith("{")
+            if (pending==null && raw.TrimStart('\uFEFF', ' ', '\t', '\r', '\n').StartsWith("{")
                 && path.EndsWith(".orcard", StringComparison.OrdinalIgnoreCase))
             {
                 // 旧版 JSON .orcard 在打开时自动转成 Orc 源码视图，不再要求用户先修 JSON 才能用表单/节点图。
                 try
                 {
-                    var converted = _service.ConvertJsonToOrcSource(raw, out var convertDiags, _currentProject?.RootPath);
+                    var converted = _service.ConvertJsonToOrcSource(raw, out var convertDiags, activeProject?.RootPath);
                     if (!string.IsNullOrWhiteSpace(converted) && OrcxOrcDocument.IsOrcSource(converted))
                     {
                         raw = converted;
@@ -420,13 +423,15 @@ public sealed partial class StudioMainForm : Form
                 catch { /* 无法转换时保留原 JSON 兼容编辑 */ }
             }
             _editor.Text = raw;
-            RestoreLayout(path);
+            if(pending==null)RestoreLayout(path);
+            else foreach(var pair in pending.Layout)_graphs[pair.Key]=pair.Value;
             _editor.SelectionStart = 0;
-            _errorList.Items.Clear();
+            _errorList.Items.Clear();_errorList.Visible=false;
             var readOnly = _service.IsReadOnlySourcePath(path);
             _editor.ReadOnly = readOnly;
             _canvas.Enabled=!readOnly;
-            _dirty = autoConverted && !readOnly;
+            _dirty = pending!=null || autoConverted && !readOnly;
+            drafts.Remove(path);projects[path]=activeProject;
             var mode = autoConverted
                 ? "旧版 JSON 已自动转为 Orc 源码（保存后写为 Orc）" + (convertWarnings > 0 ? $"，{convertWarnings} 条转换警告" : "")
                 : IsOrcMode ? "新版 Orc 源码" : "旧版 JSON .orcard（可点「转为 Orc 源码」）";
@@ -435,6 +440,12 @@ public sealed partial class StudioMainForm : Form
         catch (Exception ex) { Warn("打开文件失败", ex); }
         finally { _loading = false; }
         UpdateTitle();
+        RenderTabs();
+        if(pending!=null){
+            _centerTabs.SelectedIndex=pending.View;
+            if(pending.View==2 && pending.Effect>0)LoadGraph(pending.Effect);
+        }
+        _highlightTimer.Stop();_highlightTimer.Start();
     }
 
     private void ValidateCurrent()
@@ -453,10 +464,11 @@ public sealed partial class StudioMainForm : Form
         }
         try
         {
-            _service.SaveSourceText(_currentFilePath, _editor.Text, allowDraftOnError: false, projectDirHint: _currentProject?.RootPath);
+            _service.SaveSourceText(_currentFilePath, _editor.Text, allowDraftOnError: false, projectDirHint: activeProject?.RootPath);
             SaveLayout(_currentFilePath);
             _dirty = false;
-            ValidateCurrent();
+            ShowErrors(Array.Empty<string>());
+            Note("已通过保存校验 · "+Path.GetFileName(_currentFilePath));
             UpdateTitle();
         }
         catch (Exception ex)
@@ -470,6 +482,7 @@ public sealed partial class StudioMainForm : Form
     {
         _errorList.Items.Clear();
         foreach (var e in errors) { _errorList.Items.Add(e); }
+        _errorList.Visible=errors.Count>0;
     }
 
     private void JumpFromSelectedError()
@@ -477,13 +490,13 @@ public sealed partial class StudioMainForm : Form
         if (_errorList.SelectedItem is not string msg) { return; }
         var m = Regex.Match(msg, @"第\s*(\d+)\s*行");
         var line = m.Success ? int.Parse(m.Groups[1].Value) - 1 : 0;
-        if (line < 0) { return; }
+        if (line < 0 || !m.Success) { return; }
         var lines = _editor.Lines;
         line = Math.Min(line, Math.Max(0, lines.Length - 1));
-        var start = 0;
-        for (var i = 0; i < line; i++) { start += lines[i].Length + 1; }
+        _centerTabs.SelectedIndex=0;
+        var start = Math.Max(0,_editor.GetFirstCharIndexFromLine(line));
         _editor.SelectionStart = Math.Min(start, _editor.TextLength);
-        _editor.SelectionLength = 0;
+        _editor.SelectionLength = lines.Length>line?lines[line].Length:0;
         _editor.Focus();
         _editor.ScrollToCaret();
     }
@@ -558,7 +571,7 @@ public sealed partial class StudioMainForm : Form
     private void RefreshActionCatalog()
     {
         _actions.Clear();
-        _actions.AddRange(_service.GetActionCatalog(_currentProject?.RootPath));
+        _actions.AddRange(_service.GetActionCatalog((_currentFilePath==null?_currentProject:activeProject)?.RootPath));
         RenderActionList();
     }
 
@@ -698,7 +711,23 @@ public sealed partial class StudioMainForm : Form
         }
         catch (Exception ex)
         {
-            Warn("新建卡失败", ex);
+            try
+            {
+                var log = Path.Combine(Path.GetTempPath(), "OrC-Studio-newcard.log");
+                File.AppendAllText(log, $"[{DateTime.Now:O}] root={root} id={id} user={Environment.UserName} cwd={Environment.CurrentDirectory}\n{ex}\n\n");
+            }
+            catch { }
+            if (ex is UnauthorizedAccessException)
+            {
+                WarnText("新建卡失败：当前进程无法写入\n" + root
+                    + "\n\n当前环境可能对工作区内的 OrC.Studio.exe 施加了写入沙箱限制。\n"
+                    + "请关闭本窗口，改用工作区根目录的「启动Studio.cmd」启动 Studio（通过 dotnet 宿主运行，可正常写入）。\n\n原始错误："
+                    + ex.Message);
+            }
+            else
+            {
+                Warn("新建卡失败", ex);
+            }
             return;
         }
         RefreshFileList();
@@ -822,6 +851,7 @@ public sealed partial class StudioMainForm : Form
 
     private void UpdateTitle()
     {
+        UpdateTabMark();
         Text = $"OrC DIY Studio{(_dirty ? " *" : "")} — " + (_currentFilePath is null ? "OpenEngine 创作工作台" : Path.GetFileName(_currentFilePath));
     }
 }
