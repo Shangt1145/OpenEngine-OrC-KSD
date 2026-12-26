@@ -1,0 +1,542 @@
+(() => {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const searchInput = $('search');
+  const clearBtn = $('clearSearch');
+  const typeTabs = $('typeTabs');
+  const factionFilter = $('factionFilter');
+  const sortSelect = $('sortSelect');
+  const gridWrap = $('gridWrap');
+  const gridInner = $('grid');
+  const emptyEl = $('empty');
+  const countsEl = $('counts');
+  const detailEl = $('detail');
+  const deckListEl = $('deckList');
+  const deckCountEl = $('deckCount');
+  const deckNameInput = $('deckName');
+  const saveDeckBtn = $('saveDeck');
+  const savedDecksEl = $('savedDecks');
+  const toastEl = $('toast');
+
+  let allCards = [];
+  let cardMap = new Map();
+  let filtered = [];
+  let typeFilter = 'all';
+  let factionValue = '';
+  let sortMode = 'default';
+  let query = '';
+  let composing = false;
+  let selectedId = null;
+  let deck = [];
+  let savedDecks = [];
+  let cols = 1, cardW = 132, cardH = 188, gap = 12, rowH = 200, padX = 12, padY = 10;
+  let lastRenderMs = 0;
+  let lastIndex = -1;
+  let sampling = false;
+  let toastTimer = 0;
+  const renderedEls = new Map();
+
+  const typeLabel = { unit: '单位', order: '指令', counter: '反制' };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+
+  function toast(msg, isErr) {
+    toastEl.textContent = msg;
+    toastEl.className = 'toast' + (isErr ? ' err' : '');
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2200);
+  }
+
+  function computeLayout() {
+    const compact = window.innerWidth <= 760;
+    document.body.dataset.layout = compact ? 'compact' : 'wide';
+    gap = compact ? 8 : 12;
+    padX = compact ? 8 : 12;
+    padY = compact ? 6 : 10;
+    const avail = Math.max(80, gridWrap.clientWidth - padX * 2);
+    const targetW = compact ? 108 : 132;
+    cols = Math.max(1, Math.floor((avail + gap) / (targetW + gap)));
+    cardW = Math.max(64, Math.floor((avail - gap * (cols - 1)) / cols));
+    cardH = Math.round(cardW * 1.42);
+    rowH = cardH + gap;
+  }
+
+  function updateCounts(rendered, total, renderMs) {
+    countsEl.textContent = `${total} 张 · 已渲染 ${rendered} · ${renderMs.toFixed(1)}ms`;
+  }
+
+  function applyFilter(resetScroll = true) {
+    const q = query.trim().toLowerCase();
+    let list = allCards.filter(c => {
+      if (typeFilter !== 'all' && c.type !== typeFilter) return false;
+      if (factionValue && c.faction !== factionValue) return false;
+      if (q.length && !`${c.name} ${c.text} ${c.id}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (sortMode === 'cost') {
+      list = list.slice().sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name, 'zh-Hans-CN'));
+    } else if (sortMode === 'name') {
+      list = list.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'));
+    } else if (sortMode === 'attack') {
+      list = list.slice().sort((a, b) => (b.attack ?? -1) - (a.attack ?? -1) || a.cost - b.cost);
+    }
+    filtered = list;
+    if (resetScroll) { gridWrap.scrollTop = 0; }
+    if (!selectedId || !filtered.some(c => c.id === selectedId)) {
+      selectedId = filtered.length ? filtered[0].id : null;
+    }
+    emptyEl.hidden = filtered.length > 0;
+    renderVisible();
+    renderDetail();
+  }
+
+  function createCardEl(c) {
+    const el = document.createElement('article');
+    el.className = 'card';
+    el.dataset.id = c.id;
+    const art = c.art
+      ? `<img loading="lazy" decoding="async" alt="" src="/api/art/${encodeURIComponent(c.id)}" onerror="this.remove()">`
+      : '';
+    el.innerHTML = `
+      <div class="card-art">
+        <div class="art-fallback">${esc(c.name.slice(0, 4))}</div>
+        ${art}
+      </div>
+      <div class="card-top">
+        <span class="card-cost">${c.cost}</span>
+        <span class="card-name">${esc(c.name)}</span>
+      </div>
+      <div class="card-text">${esc(c.text || '（无效果文本）')}</div>
+      <span class="card-type-dot">${esc(typeLabel[c.type] || c.type)}</span>`;
+    return el;
+  }
+
+  function renderVisible() {
+    const t0 = performance.now();
+    computeLayout();
+    const total = filtered.length;
+    if (!total) {
+      for (const el of renderedEls.values()) { el.remove(); }
+      renderedEls.clear();
+      gridInner.style.height = '0px';
+      lastIndex = -1;
+      lastRenderMs = performance.now() - t0;
+      updateCounts(0, 0, lastRenderMs);
+      return;
+    }
+    const rows = Math.ceil(total / cols);
+    gridInner.style.height = `${rows * rowH + padY * 2}px`;
+    const scrollTop = gridWrap.scrollTop;
+    const viewH = gridWrap.clientHeight || 600;
+    const firstRow = Math.max(0, Math.floor((scrollTop - padY) / rowH) - 1);
+    const lastRow = Math.min(rows - 1, Math.floor((scrollTop - padY + viewH) / rowH) + 1);
+    const start = firstRow * cols;
+    const end = Math.min(total, (lastRow + 1) * cols);
+    const keep = new Set();
+    for (let i = start; i < end; i++) {
+      const c = filtered[i];
+      keep.add(c.id);
+      let el = renderedEls.get(c.id);
+      if (!el) {
+        el = createCardEl(c);
+        gridInner.appendChild(el);
+        renderedEls.set(c.id, el);
+      }
+      el.dataset.index = String(i);
+      el.dataset.type = c.type;
+      el.style.left = `${padX + (i % cols) * (cardW + gap)}px`;
+      el.style.top = `${padY + Math.floor(i / cols) * rowH}px`;
+      el.style.width = `${cardW}px`;
+      el.style.height = `${cardH}px`;
+      el.classList.toggle('selected', c.id === selectedId);
+    }
+    for (const [id, el] of renderedEls) {
+      if (!keep.has(id)) { el.remove(); renderedEls.delete(id); }
+    }
+    lastIndex = end - 1;
+    lastRenderMs = performance.now() - t0;
+    updateCounts(end - start, total, lastRenderMs);
+  }
+
+  function selectCard(id) {
+    selectedId = id;
+    for (const [cid, el] of renderedEls) {
+      el.classList.toggle('selected', cid === id);
+    }
+    renderDetail();
+  }
+
+  function renderDetail() {
+    const c = selectedId ? cardMap.get(selectedId) : null;
+    if (!c) {
+      detailEl.innerHTML = '<div class="placeholder">选择一张卡牌查看详情</div>';
+      return;
+    }
+    const art = c.art
+      ? `<img alt="" src="/api/art/${encodeURIComponent(c.id)}" onerror="this.remove()">`
+      : '';
+    const stats = c.type === 'unit'
+      ? `<div class="detail-stats"><span>攻击 <b>${c.attack ?? '-'}</b></span><span>防御 <b>${c.defense ?? '-'}</b></span><span>费用 <b>${c.cost}</b></span></div>`
+      : `<div class="detail-stats"><span>费用 <b>${c.cost}</b></span></div>`;
+    detailEl.innerHTML = `
+      <div class="detail-card">
+        <div class="detail-face">
+          <div class="face-art">
+            <div class="art-fallback">${esc(c.name.slice(0, 4))}</div>
+            ${art}
+          </div>
+          <div class="face-band">${esc(c.name)}</div>
+          <span class="face-cost">${c.cost}</span>
+        </div>
+        <div class="detail-info">
+          <h3 class="detail-name">${esc(c.name)}</h3>
+          <div class="detail-meta">
+            <span class="badge gold">${esc(typeLabel[c.type] || c.type)}</span>
+            ${c.faction ? `<span class="badge">${esc(c.faction)}</span>` : ''}
+            ${c.origin ? `<span class="badge">${esc(c.origin)}</span>` : ''}
+            ${c.set ? `<span class="badge">${esc(c.set)}</span>` : ''}
+          </div>
+          ${stats}
+          <div class="detail-id">${esc(c.id)}</div>
+        </div>
+      </div>
+      <div class="detail-text">${esc(c.text || '（无效果文本）')}</div>
+      <div class="detail-actions">
+        <button id="addToDeck" class="btn-primary" type="button">加入牌组 +</button>
+        <button id="removeFromDeck" class="btn-ghost" type="button">移除一张</button>
+      </div>`;
+    $('addToDeck').addEventListener('click', () => addToDeck(c.id));
+    $('removeFromDeck').addEventListener('click', () => removeFromDeck(c.id));
+  }
+
+  function addToDeck(id) {
+    const c = cardMap.get(id);
+    if (!c) { return; }
+    deck.push(id);
+    renderDeck();
+    toast(`已加入：${c.name}（共 ${deck.length} 张）`);
+  }
+
+  function removeFromDeck(id) {
+    const idx = deck.lastIndexOf(id);
+    if (idx >= 0) {
+      deck.splice(idx, 1);
+      renderDeck();
+    }
+  }
+
+  function renderDeck() {
+    deckCountEl.textContent = `${deck.length} 张`;
+    if (!deck.length) {
+      deckListEl.innerHTML = '<div class="deck-empty">牌组为空：单击卡牌后点「加入牌组」或双击卡牌</div>';
+      return;
+    }
+    const counts = new Map();
+    for (const id of deck) { counts.set(id, (counts.get(id) || 0) + 1); }
+    const rows = [];
+    for (const [id, n] of counts) {
+      const c = cardMap.get(id);
+      rows.push(`
+        <div class="deck-row" data-id="${esc(id)}">
+          <span class="d-name">${esc(c ? c.name : id)}</span>
+          <span class="d-count">×${n}</span>
+          <button type="button" title="移除一张" aria-label="移除一张">−</button>
+        </div>`);
+    }
+    deckListEl.innerHTML = rows.join('');
+    deckListEl.querySelectorAll('.deck-row button').forEach(btn => {
+      btn.addEventListener('click', () => removeFromDeck(btn.closest('.deck-row').dataset.id));
+    });
+  }
+
+  function renderSavedDecks() {
+    if (!savedDecks.length) {
+      savedDecksEl.innerHTML = '<div class="deck-empty">暂无已保存牌组</div>';
+      return;
+    }
+    savedDecksEl.innerHTML = savedDecks.map((d, i) => `
+      <div class="saved-deck" data-name="${esc(d.name)}" data-index="${i}">
+        <span class="s-name">${esc(d.name)}</span>
+        <span class="s-count">${(d.cardIds || []).length} 张</span>
+        <button type="button" class="deck-load">载入</button>
+        <button type="button" class="deck-del">删除</button>
+      </div>`).join('');
+    savedDecksEl.querySelectorAll('.saved-deck').forEach(row => {
+      const d = savedDecks[Number(row.dataset.index)];
+      row.querySelector('.deck-load').addEventListener('click', () => {
+        deck = (d.cardIds || []).slice();
+        renderDeck();
+        toast(`已载入牌组：${d.name}`);
+      });
+      row.querySelector('.deck-del').addEventListener('click', () => deleteDeck(d.filePath));
+    });
+  }
+
+  async function saveDeck() {
+    window.__orcLastOp = { type: 'save', done: false, ok: false, error: '' };
+    try {
+      const name = deckNameInput.value.trim();
+      if (!name) { throw new Error('请先填写牌组名称'); }
+      if (!deck.length) { throw new Error('牌组至少需要 1 张卡'); }
+      const url = `/api/deck/save?name=${encodeURIComponent(name)}&cards=${encodeURIComponent(deck.join(','))}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      const data = await res.json();
+      if (!data.ok) { throw new Error(data.error || '保存失败'); }
+      savedDecks = data.decks || [];
+      renderSavedDecks();
+      window.__orcLastOp = { type: 'save', done: true, ok: true, error: '' };
+      toast(`已保存牌组：${name}`);
+    } catch (e) {
+      window.__orcLastOp = { type: 'save', done: true, ok: false, error: e.message || String(e) };
+      toast(e.message || String(e), true);
+    }
+  }
+
+  async function deleteDeck(filePath) {
+    window.__orcLastOp = { type: 'delete', done: false, ok: false, error: '' };
+    try {
+      const res = await fetch(`/api/deck/delete?file=${encodeURIComponent(filePath)}`, { cache: 'no-store' });
+      const data = await res.json();
+      if (!data.ok) { throw new Error(data.error || '删除失败'); }
+      savedDecks = data.decks || [];
+      renderSavedDecks();
+      window.__orcLastOp = { type: 'delete', done: true, ok: true, error: '' };
+      toast('已删除牌组');
+    } catch (e) {
+      window.__orcLastOp = { type: 'delete', done: true, ok: false, error: e.message || String(e) };
+      toast(e.message || String(e), true);
+    }
+  }
+
+  function ensureIndexVisible(i) {
+    const row = Math.floor(i / cols);
+    const top = padY + row * rowH;
+    const bottom = top + cardH;
+    if (top < gridWrap.scrollTop) {
+      gridWrap.scrollTop = Math.max(0, top - padY);
+    } else if (bottom > gridWrap.scrollTop + gridWrap.clientHeight) {
+      gridWrap.scrollTop = bottom - gridWrap.clientHeight + padY;
+    }
+  }
+
+  // ── 事件绑定 ────────────────────────────────────────
+  gridInner.addEventListener('click', e => {
+    const el = e.target.closest('.card');
+    if (!el) { return; }
+    const c = filtered[Number(el.dataset.index)];
+    if (c) { selectCard(c.id); }
+  });
+
+  gridInner.addEventListener('dblclick', e => {
+    const el = e.target.closest('.card');
+    if (!el) { return; }
+    const c = filtered[Number(el.dataset.index)];
+    if (c) {
+      selectCard(c.id);
+      addToDeck(c.id);
+    }
+  });
+
+  let scrollScheduled = false;
+  gridWrap.addEventListener('scroll', () => {
+    if (sampling || scrollScheduled) { return; }
+    scrollScheduled = true;
+    requestAnimationFrame(() => {
+      scrollScheduled = false;
+      renderVisible();
+    });
+  });
+
+  searchInput.addEventListener('compositionstart', () => { composing = true; });
+  searchInput.addEventListener('compositionend', () => {
+    composing = false;
+    query = searchInput.value;
+    applyFilter();
+  });
+  searchInput.addEventListener('input', e => {
+    if (composing || e.isComposing) { return; }
+    query = searchInput.value;
+    applyFilter();
+  });
+  clearBtn.addEventListener('click', () => {
+    searchInput.value = '';
+    query = '';
+    applyFilter();
+    searchInput.focus();
+  });
+
+  typeTabs.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-type]');
+    if (!btn) { return; }
+    typeFilter = btn.dataset.type;
+    typeTabs.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+    applyFilter();
+  });
+
+  factionFilter.addEventListener('change', () => {
+    factionValue = factionFilter.value;
+    applyFilter();
+  });
+
+  sortSelect.addEventListener('change', () => {
+    sortMode = sortSelect.value;
+    applyFilter();
+  });
+
+  saveDeckBtn.addEventListener('click', saveDeck);
+  deckNameInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { saveDeck(); }
+  });
+
+  document.addEventListener('keydown', e => {
+    const tag = (e.target && e.target.tagName || '').toLowerCase();
+    const typing = tag === 'input' || tag === 'select' || tag === 'textarea';
+    if (e.key === 'Escape') {
+      if (typing) {
+        if (e.target === searchInput) {
+          searchInput.value = '';
+          query = '';
+          applyFilter();
+        }
+        e.target.blur();
+        e.preventDefault();
+      }
+      return;
+    }
+    if (typing) { return; }
+    if (e.key === '/') {
+      searchInput.focus();
+      e.preventDefault();
+      return;
+    }
+    if (!filtered.length) { return; }
+    const cur = Math.max(0, filtered.findIndex(c => c.id === selectedId));
+    let next = cur;
+    if (e.key === 'ArrowRight') { next = cur + 1; }
+    else if (e.key === 'ArrowLeft') { next = cur - 1; }
+    else if (e.key === 'ArrowDown') { next = cur + cols; }
+    else if (e.key === 'ArrowUp') { next = cur - cols; }
+    else if (e.key === 'Enter') {
+      if (selectedId) { addToDeck(selectedId); }
+      e.preventDefault();
+      return;
+    } else {
+      return;
+    }
+    e.preventDefault();
+    next = Math.max(0, Math.min(filtered.length - 1, next));
+    selectedId = filtered[next].id;
+    ensureIndexVisible(next);
+    renderVisible();
+    renderDetail();
+  });
+
+  const scheduleResize = () => {
+    if (scrollScheduled) { return; }
+    scrollScheduled = true;
+    requestAnimationFrame(() => {
+      scrollScheduled = false;
+      renderVisible();
+    });
+  };
+  window.addEventListener('resize', scheduleResize);
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(scheduleResize).observe(gridWrap);
+  }
+
+  // ── 验证 / 调试钩子 ─────────────────────────────────
+  window.__orcDebug = () => ({
+    total: allCards.length,
+    filtered: filtered.length,
+    rendered: renderedEls.size,
+    lastIndex,
+    selected: selectedId,
+    deck: deck.slice(),
+    composing,
+    query: searchInput.value,
+    savedDecks: savedDecks.length,
+    layout: document.body.dataset.layout,
+    cols,
+    lastRenderMs: Math.round(lastRenderMs * 100) / 100,
+    heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576 * 10) / 10 : 0,
+  });
+
+  window.__orcSelectFirstWithArt = () => {
+    if (!filtered.length) { return; }
+    const found = filtered.findIndex(c => c.art);
+    const idx = found >= 0 ? found : 0;
+    selectedId = filtered[idx].id;
+    gridWrap.scrollTop = Math.max(0, Math.floor(idx / cols) * rowH);
+    renderVisible();
+    renderDetail();
+  };
+
+  window.__orcStartScrollSample = (duration = 700) => {
+    window.__orcScrollPerf = null;
+    const max = Math.max(0, gridWrap.scrollHeight - gridWrap.clientHeight);
+    const start = performance.now();
+    const deltas = [];
+    const renders = [];
+    let prev = start;
+    let frames = 0;
+    sampling = true;
+    const step = now => {
+      if (frames > 0) { deltas.push(now - prev); }
+      prev = now;
+      frames++;
+      const p = Math.min(1, (now - start) / Math.max(1, duration));
+      gridWrap.scrollTop = max * p;
+      const r0 = performance.now();
+      renderVisible();
+      renders.push(performance.now() - r0);
+      if (p < 1) {
+        requestAnimationFrame(step);
+        return;
+      }
+      sampling = false;
+      const sorted = deltas.slice().sort((a, b) => a - b);
+      const avg = deltas.reduce((s, x) => s + x, 0) / Math.max(1, deltas.length);
+      const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] || 0;
+      const renderAvg = renders.reduce((s, x) => s + x, 0) / Math.max(1, renders.length);
+      window.__orcScrollPerf = {
+        frames: deltas.length,
+        avgMs: Math.round(avg * 100) / 100,
+        p95Ms: Math.round(p95 * 100) / 100,
+        maxMs: Math.round((sorted[sorted.length - 1] || 0) * 100) / 100,
+        renderAvgMs: Math.round(renderAvg * 100) / 100,
+      };
+    };
+    requestAnimationFrame(step);
+  };
+
+  // ── 初始化 ──────────────────────────────────────────
+  async function init() {
+    try {
+      const [cardsRes, decksRes] = await Promise.all([
+        fetch('/api/cards', { cache: 'no-store' }).then(r => r.json()),
+        fetch('/api/decks', { cache: 'no-store' }).then(r => r.json()),
+      ]);
+      allCards = cardsRes.cards || [];
+      cardMap = new Map(allCards.map(c => [c.id, c]));
+      savedDecks = decksRes.decks || [];
+      const factions = Array.from(new Set(allCards.map(c => c.faction).filter(Boolean)))
+        .sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
+      factionFilter.innerHTML = '<option value="">全部阵营</option>' +
+        factions.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('');
+      renderSavedDecks();
+      renderDeck();
+      applyFilter();
+      window.__orcReady = true;
+    } catch (e) {
+      countsEl.textContent = '加载失败：' + (e.message || e);
+      emptyEl.hidden = false;
+      emptyEl.textContent = '加载失败：' + (e.message || e);
+      console.error(e);
+    }
+  }
+
+  init();
+})();

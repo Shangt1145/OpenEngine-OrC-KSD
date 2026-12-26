@@ -29,6 +29,8 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             if(args.Contains("--collection-prototype") || args.Contains("--verify-collection"))
                 return CollectionPrototype.Run(args.Contains("--verify-collection"));
+            if(args.Contains("--collection-web") || args.Contains("--verify-collection-web"))
+                return CollectionWebPrototype.Run(args.Contains("--verify-collection-web"));
             if(args.Contains("--verify-entry")) return EntryCheck.Run();
             return args.Length==0 ? Lobby(args,null,null) : Play(args,null);
         }

@@ -7,12 +7,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <OpenEngineRoot Condition="'$(OpenEngineRoot)' == ''">../../OpenEngine/dotnet</OpenEngineRoot>
+    <!-- Microsoft.Web.WebView2 包无条件引用其 WPF 程序集，WinForms 项目会报 WindowsBase 版本冲突警告（MSB3277），对 WinForms 无影响。 -->
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="../OrC-KSD.Godot/proto/assets/battle/card-back-v2.png;../OrC-KSD.Godot/proto/assets/battle/hq-map-v2.png" Link="Battle/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../OrC-KSD.Godot/proto/art/original-cosmetics/native/T_nui-board-render-default-2048.png;../OrC-KSD.Godot/proto/art/original-cosmetics/models/BritishBroadieHelmetMK1-*.model.bin;../OrC-KSD.Godot/proto/art/original-cosmetics/models/USA_Kabar_Knife-*.model.bin;../OrC-KSD.Godot/proto/assets/cardface/fonts/SourceHanSansCN-*.otf;../OrC-KSD.Godot/proto/assets/cardface/fonts/Roboto-Black.ttf" Link="Battle/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="FieldFrame.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../OrC-KSD.Godot/proto/assets/cardface/astral/*.png" Link="Astral/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="web\collection\**\*" Link="web\collection\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
     <ProjectReference Include="$(OpenEngineRoot)/OpenEngine.Windows/OpenEngine.Windows.csproj" />
     <ProjectReference Include="bridge/Kards.Ui.OrcxBridge/Kards.Ui.OrcxBridge.csproj" />
   </ItemGroup>

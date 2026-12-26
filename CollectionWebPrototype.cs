@@ -1,0 +1,631 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
+using Kards.Ui.OrcxBridge;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+/// <summary>
+/// 局外 UI Web 技术栈验证原型（Windows：WinForms + WebView2；同一套静态 Web 资源后续可由移动端 WebView/MAUI 复用）。
+/// 页面资源在 web/collection/，通过虚拟主机 https://orc.local 提供；数据/卡图/牌组读写经 /api/* 走 OrcxV5ContentService。
+/// 入口：--collection-web（交互查看） / --verify-collection-web（隔离工作区自动验收 + 截图）。
+/// </summary>
+internal sealed class CollectionWebPrototype
+{
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        WriteIndented = false,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
+    };
+
+    private readonly OrcxV5ContentService service;
+    private readonly IReadOnlyDictionary<string, string> artMap;
+    private readonly string webRoot;
+    private readonly List<OrcxPoolCard> pool;
+    private readonly Dictionary<string, string> resolvedArt = new(StringComparer.Ordinal);
+    private readonly string cardsJson;
+
+    private CollectionWebPrototype(OrcxV5ContentService service)
+    {
+        this.service = service;
+        artMap = service.BuildArtMap();
+        webRoot = Path.Combine(AppContext.BaseDirectory, "web", "collection");
+        if (!File.Exists(Path.Combine(webRoot, "index.html")))
+        {
+            throw new DirectoryNotFoundException($"找不到 Web 原型资源目录：{webRoot}（请确认 Client.csproj 已复制 web\\collection）。");
+        }
+        pool = service.GetCardPool()
+            .OrderByDescending(c => ResolveArt(c) is not null)
+            .ThenBy(c => c.Cost)
+            .ThenBy(c => c.Name, StringComparer.Ordinal)
+            .ToList();
+        foreach (var c in pool)
+        {
+            var p = ResolveArt(c);
+            if (p is not null) { resolvedArt[c.CardId] = p; }
+        }
+        cardsJson = BuildCardsJson();
+    }
+
+    private string? ResolveArt(OrcxPoolCard c)
+    {
+        if (artMap.TryGetValue(c.CardId, out var custom) && !string.IsNullOrWhiteSpace(custom) && File.Exists(custom))
+        {
+            return custom;
+        }
+        if (!string.IsNullOrWhiteSpace(c.ArtFilePath) && File.Exists(c.ArtFilePath))
+        {
+            return c.ArtFilePath;
+        }
+        var official = CardFaces.FindArt(c.CardId);
+        return !string.IsNullOrWhiteSpace(official) && File.Exists(official) ? official : null;
+    }
+
+    private string BuildCardsJson()
+    {
+        var arr = new JsonArray();
+        foreach (var c in pool)
+        {
+            arr.Add(new JsonObject
+            {
+                ["id"] = c.CardId,
+                ["name"] = c.Name,
+                ["type"] = c.Type,
+                ["faction"] = c.Faction,
+                ["cost"] = c.Cost,
+                ["attack"] = c.Attack is int a ? JsonValue.Create(a) : null,
+                ["defense"] = c.Defense is int d ? JsonValue.Create(d) : null,
+                ["text"] = c.Text,
+                ["set"] = c.Set,
+                ["origin"] = c.Origin,
+                ["art"] = resolvedArt.ContainsKey(c.CardId),
+            });
+        }
+        return new JsonObject { ["total"] = pool.Count, ["cards"] = arr }.ToJsonString(JsonOpts);
+    }
+
+    private JsonArray BuildDecksArray()
+    {
+        var arr = new JsonArray();
+        foreach (var deck in service.ListV5Decks())
+        {
+            var ids = new JsonArray();
+            foreach (var id in deck.CardIds) { ids.Add(id); }
+            arr.Add(new JsonObject
+            {
+                ["name"] = deck.Name,
+                ["filePath"] = deck.FilePath,
+                ["cardIds"] = ids,
+            });
+        }
+        return arr;
+    }
+
+    private string BuildDecksJson() => new JsonObject { ["decks"] = BuildDecksArray() }.ToJsonString(JsonOpts);
+
+    private static string ErrorJson(string message)
+        => new JsonObject { ["ok"] = false, ["error"] = message }.ToJsonString(JsonOpts);
+
+    private static Dictionary<string, string> ParseQuery(Uri uri)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        var q = uri.Query;
+        if (q.StartsWith('?')) { q = q[1..]; }
+        if (q.Length == 0) { return map; }
+        foreach (var pair in q.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var idx = pair.IndexOf('=');
+            var key = idx < 0 ? pair : pair[..idx];
+            var val = idx < 0 ? "" : pair[(idx + 1)..];
+            map[Uri.UnescapeDataString(key.Replace('+', ' '))] = Uri.UnescapeDataString(val.Replace('+', ' '));
+        }
+        return map;
+    }
+
+    private CoreWebView2WebResourceResponse HandleRequest(Uri uri, CoreWebView2Environment env)
+    {
+        var path = uri.AbsolutePath;
+        if (path.StartsWith("/api/", StringComparison.Ordinal))
+        {
+            return HandleApi(uri, env);
+        }
+        return HandleStaticFile(path, env);
+    }
+
+    private CoreWebView2WebResourceResponse HandleStaticFile(string path, CoreWebView2Environment env)
+    {
+        try
+        {
+            var rel = path.TrimStart('/');
+            if (rel.Length == 0) { rel = "index.html"; }
+            var full = Path.GetFullPath(Path.Combine(webRoot, rel.Replace('/', Path.DirectorySeparatorChar)));
+            var rootFull = Path.GetFullPath(webRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
+            {
+                return BytesResponse(env, 404, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("not found"), noStore: true);
+            }
+            var ext = Path.GetExtension(full).ToLowerInvariant();
+            var mime = ext switch
+            {
+                ".html" => "text/html; charset=utf-8",
+                ".js" => "application/javascript; charset=utf-8",
+                ".css" => "text/css; charset=utf-8",
+                ".png" => "image/png",
+                ".svg" => "image/svg+xml",
+                ".ico" => "image/x-icon",
+                _ => "application/octet-stream",
+            };
+            return BytesResponse(env, 200, mime, File.ReadAllBytes(full), noStore: false);
+        }
+        catch (Exception ex)
+        {
+            return BytesResponse(env, 500, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(ex.Message), noStore: true);
+        }
+    }
+
+    private CoreWebView2WebResourceResponse HandleApi(Uri uri, CoreWebView2Environment env)
+    {
+        try
+        {
+            var path = uri.AbsolutePath;
+            if (path == "/api/cards")
+            {
+                return BytesResponse(env, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(cardsJson), noStore: true);
+            }
+            if (path == "/api/decks")
+            {
+                return BytesResponse(env, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(BuildDecksJson()), noStore: true);
+            }
+            if (path == "/api/deck/save")
+            {
+                var query = ParseQuery(uri);
+                var name = query.GetValueOrDefault("name", "");
+                var cards = query.GetValueOrDefault("cards", "")
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                try
+                {
+                    var savedPath = service.SaveV5Deck(name, cards);
+                    var payload = new JsonObject
+                    {
+                        ["ok"] = true,
+                        ["path"] = savedPath,
+                        ["decks"] = BuildDecksArray(),
+                    }.ToJsonString(JsonOpts);
+                    return BytesResponse(env, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(payload), noStore: true);
+                }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    return BytesResponse(env, 400, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson(ex.Message)), noStore: true);
+                }
+            }
+            if (path == "/api/deck/delete")
+            {
+                var query = ParseQuery(uri);
+                var file = query.GetValueOrDefault("file", "");
+                try
+                {
+                    service.DeleteV5Deck(file);
+                    var payload = new JsonObject { ["ok"] = true, ["decks"] = BuildDecksArray() }.ToJsonString(JsonOpts);
+                    return BytesResponse(env, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(payload), noStore: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    return BytesResponse(env, 400, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson(ex.Message)), noStore: true);
+                }
+            }
+            if (path.StartsWith("/api/art/", StringComparison.Ordinal))
+            {
+                var id = Uri.UnescapeDataString(path["/api/art/".Length..]);
+                if (!resolvedArt.TryGetValue(id, out var file) || !File.Exists(file))
+                {
+                    return BytesResponse(env, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("art not found")), noStore: true);
+                }
+                var ext = Path.GetExtension(file).ToLowerInvariant();
+                var mime = ext switch
+                {
+                    ".png" => "image/png",
+                    ".jpg" or ".jpeg" => "image/jpeg",
+                    ".webp" => "image/webp",
+                    ".bmp" => "image/bmp",
+                    _ => "application/octet-stream",
+                };
+                return BytesResponse(env, 200, mime, File.ReadAllBytes(file), noStore: false);
+            }
+            if (path.StartsWith("/api/font/", StringComparison.Ordinal))
+            {
+                var name = Uri.UnescapeDataString(path["/api/font/".Length..]);
+                if (name is not ("SourceHanSansCN-Normal.otf" or "SourceHanSansCN-Bold.otf" or "Roboto-Black.ttf"))
+                {
+                    return BytesResponse(env, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("font not found")), noStore: true);
+                }
+                var fontFile = Path.Combine(AppContext.BaseDirectory, "Battle", name);
+                if (!File.Exists(fontFile))
+                {
+                    return BytesResponse(env, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("font file missing")), noStore: true);
+                }
+                var mime = name.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase) ? "font/ttf" : "font/otf";
+                return BytesResponse(env, 200, mime, File.ReadAllBytes(fontFile), noStore: false);
+            }
+            return BytesResponse(env, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("not found")), noStore: true);
+        }
+        catch (Exception ex)
+        {
+            return BytesResponse(env, 500, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson(ex.Message)), noStore: true);
+        }
+    }
+
+    private static CoreWebView2WebResourceResponse BytesResponse(
+        CoreWebView2Environment env, int status, string contentType, byte[] bytes, bool noStore)
+    {
+        var headers = $"Content-Type: {contentType}\r\nCache-Control: {(noStore ? "no-store" : "public, max-age=3600")}\r\n";
+        return env.CreateWebResourceResponse(new MemoryStream(bytes), status, status == 200 ? "OK" : "Error", headers);
+    }
+
+    internal static int Run(bool check)
+    {
+        var basePack = OrcxV5ContentService.ResolveBasePackRoot();
+        string? verifyWorkspace = null;
+        string? verifyUserData = null;
+        OrcxV5ContentService service;
+        if (check)
+        {
+            verifyWorkspace = Path.Combine(AppContext.BaseDirectory, "collection-web-verify-ws");
+            verifyUserData = Path.Combine(AppContext.BaseDirectory, "collection-web-verify-data");
+            TryDeleteDir(verifyWorkspace);
+            TryDeleteDir(verifyUserData);
+            service = new OrcxV5ContentService(basePack, verifyWorkspace);
+        }
+        else
+        {
+            service = new OrcxV5ContentService(basePack);
+        }
+
+        var app = new CollectionWebPrototype(service);
+        var exitCode = 0;
+        using var form = new Form
+        {
+            Text = "OrC-KSD / 卡牌收藏 WebView2 验证",
+            ClientSize = new Size(1280, 820),
+            MinimumSize = new Size(360, 560),
+            StartPosition = FormStartPosition.CenterScreen,
+            BackColor = Color.FromArgb(15, 25, 27),
+            KeyPreview = true,
+        };
+        var webView = new WebView2
+        {
+            Dock = DockStyle.Fill,
+            DefaultBackgroundColor = Color.FromArgb(15, 25, 27),
+        };
+        form.Controls.Add(webView);
+
+        form.Load += async (_, _) =>
+        {
+            try
+            {
+                var userData = verifyUserData ?? Path.Combine(AppContext.BaseDirectory, "collection-web-data");
+                Directory.CreateDirectory(userData);
+                var env = await CoreWebView2Environment.CreateAsync(null, userData);
+                await webView.EnsureCoreWebView2Async(env);
+                var core = webView.CoreWebView2;
+                core.Settings.IsStatusBarEnabled = false;
+                core.Settings.AreDevToolsEnabled = true;
+                core.Settings.AreDefaultContextMenusEnabled = true;
+                core.Settings.IsZoomControlEnabled = true;
+                core.Settings.AreBrowserAcceleratorKeysEnabled = true;
+                core.AddWebResourceRequestedFilter("https://orc.local/*", CoreWebView2WebResourceContext.All);
+                core.WebResourceRequested += (_, e) =>
+                {
+                    if (e.Request.Uri.StartsWith("https://orc.local/", StringComparison.Ordinal))
+                    {
+                        e.Response = app.HandleRequest(new Uri(e.Request.Uri), env);
+                    }
+                };
+
+                var nav = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnNav(object? s, CoreWebView2NavigationCompletedEventArgs e)
+                {
+                    core.NavigationCompleted -= OnNav;
+                    nav.TrySetResult(e.IsSuccess);
+                }
+                core.NavigationCompleted += OnNav;
+                core.Navigate("https://orc.local/index.html");
+                var navOk = await nav.Task.WaitAsync(TimeSpan.FromSeconds(20));
+                if (!navOk)
+                {
+                    throw new InvalidOperationException("卡牌收藏 Web 页面导航失败。");
+                }
+                if (!await WaitUntilAsync(webView, "window.__orcReady === true", 30000))
+                {
+                    var diag = await EvalAsync(webView, "JSON.stringify({href:location.href,readyState:document.readyState,title:document.title,body:(document.body?document.body.innerText.slice(0,300):''),errors:window.__orcErrors||[]})");
+                    throw new InvalidOperationException("卡牌收藏 Web 页面初始化超时：" + diag);
+                }
+
+                if (check)
+                {
+                    exitCode = await RunVerifyAsync(form, webView, app).ConfigureAwait(true) ? 0 : 1;
+                    form.Close();
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+                exitCode = 1;
+                if (form.IsHandleCreated) { form.BeginInvoke(form.Close); }
+            }
+        };
+
+        Application.Run(form);
+        if (verifyWorkspace is not null) { TryDeleteDir(verifyWorkspace); }
+        if (verifyUserData is not null) { TryDeleteDir(verifyUserData); }
+        return check ? exitCode : 0;
+    }
+
+    private static void TryDeleteDir(string dir)
+    {
+        try { if (Directory.Exists(dir)) { Directory.Delete(dir, true); } } catch { }
+    }
+
+    private static async Task<string> EvalAsync(WebView2 webView, string script)
+        => await webView.CoreWebView2.ExecuteScriptAsync(script);
+
+    private static async Task<bool> WaitUntilAsync(WebView2 webView, string jsBoolExpr, int timeoutMs)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < timeoutMs)
+        {
+            var r = await EvalAsync(webView, $"Boolean({jsBoolExpr})");
+            if (string.Equals(r.Trim(), "true", StringComparison.Ordinal)) { return true; }
+            await Task.Delay(100);
+        }
+        return false;
+    }
+
+    private static async Task<JsonObject> DebugAsync(WebView2 webView)
+    {
+        var raw = await EvalAsync(webView, "JSON.stringify(window.__orcDebug())");
+        var json = JsonNode.Parse(JsonSerializer.Deserialize<string>(raw) ?? "{}") as JsonObject;
+        return json ?? new JsonObject();
+    }
+
+    private static int IntOf(JsonObject obj, string key, int fallback = -1)
+        => obj[key] is JsonValue v && v.TryGetValue<int>(out var i) ? i : fallback;
+
+    private static double DoubleOf(JsonObject obj, string key)
+        => obj[key] is JsonValue v && v.TryGetValue<double>(out var d) ? d : 0;
+
+    private static string StrOf(JsonObject obj, string key, string fallback = "")
+        => obj[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : fallback;
+
+    private static async Task CaptureAsync(WebView2 webView, string path)
+    {
+        await using var fs = File.Create(path);
+        await webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
+    }
+
+    private static async Task<bool> RunVerifyAsync(Form form, WebView2 webView, CollectionWebPrototype app)
+    {
+        // 1) 初始加载：卡池数量与虚拟化渲染数量
+        var d0 = await DebugAsync(webView);
+        var total = IntOf(d0, "total");
+        var rendered0 = IntOf(d0, "rendered");
+        if (total != app.pool.Count) { throw new InvalidOperationException($"卡池数量不一致：页面 {total} / 后端 {app.pool.Count}"); }
+        if (rendered0 <= 0) { throw new InvalidOperationException("初始没有渲染任何卡牌。"); }
+        if (rendered0 >= total) { throw new InvalidOperationException($"未启用虚拟化：DOM 卡牌数 {rendered0} / 总卡池 {total}"); }
+
+        // 2) 中文 IME 组合输入：组合期间不筛选，compositionend 后才筛选
+        await EvalAsync(webView, """
+            (() => {
+              const input = document.getElementById('search');
+              input.focus();
+              input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+              input.value = 'shang';
+              input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, data: 'shang' }));
+            })();
+            """);
+        await Task.Delay(120);
+        var composing = await DebugAsync(webView);
+        if (!(composing["composing"] is JsonValue cv && cv.TryGetValue<bool>(out var isComp) && isComp))
+        {
+            throw new InvalidOperationException("IME 组合状态未生效。");
+        }
+        if (IntOf(composing, "filtered") != total)
+        {
+            throw new InvalidOperationException($"IME 组合期间不应触发筛选：filtered={IntOf(composing, "filtered")} total={total}");
+        }
+        await EvalAsync(webView, """
+            (() => {
+              const input = document.getElementById('search');
+              input.value = '伤害';
+              input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '伤害' }));
+            })();
+            """);
+        await Task.Delay(150);
+        var afterIme = await DebugAsync(webView);
+        var imeFiltered = IntOf(afterIme, "filtered");
+        if (imeFiltered <= 0 || imeFiltered >= total)
+        {
+            throw new InvalidOperationException($"IME 组合结束后筛选结果异常：filtered={imeFiltered} total={total}");
+        }
+        // 清空搜索
+        await EvalAsync(webView, """
+            (() => {
+              const input = document.getElementById('search');
+              input.value = '';
+              input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: false }));
+            })();
+            """);
+        await Task.Delay(120);
+        if (IntOf(await DebugAsync(webView), "filtered") != total)
+        {
+            throw new InvalidOperationException("清空搜索后未恢复完整卡池。");
+        }
+
+        // 3) 类型筛选
+        await EvalAsync(webView, "document.querySelector('[data-type=\"unit\"]').click()");
+        await Task.Delay(150);
+        var unitDebug = await DebugAsync(webView);
+        var unitFiltered = IntOf(unitDebug, "filtered");
+        if (unitFiltered <= 0 || unitFiltered >= total) { throw new InvalidOperationException($"类型筛选结果异常：{unitFiltered}"); }
+        var allUnit = await EvalAsync(webView, "Array.from(document.querySelectorAll('.card')).every(el => el.dataset.type === 'unit')");
+        if (!string.Equals(allUnit.Trim(), "true", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("类型筛选后仍渲染了非单位卡。");
+        }
+        await EvalAsync(webView, "document.querySelector('[data-type=\"all\"]').click()");
+        await Task.Delay(120);
+
+        // 4) 虚拟化连续滚动：滚到底部 DOM 仍保持少量节点，且渲染到最后一批
+        var beforeScroll = await DebugAsync(webView);
+        await EvalAsync(webView, """
+            (() => {
+              const wrap = document.getElementById('gridWrap');
+              wrap.scrollTop = wrap.scrollHeight;
+              wrap.dispatchEvent(new Event('scroll'));
+            })();
+            """);
+        await Task.Delay(250);
+        var bottom = await DebugAsync(webView);
+        var renderedBottom = IntOf(bottom, "rendered");
+        var lastIndex = IntOf(bottom, "lastIndex");
+        if (renderedBottom >= total || renderedBottom > 160)
+        {
+            throw new InvalidOperationException($"滚到底部后 DOM 节点未受限：rendered={renderedBottom} total={total}");
+        }
+        if (lastIndex < total - 80)
+        {
+            throw new InvalidOperationException($"滚到底部后未渲染尾部卡牌：lastIndex={lastIndex} total={total}");
+        }
+        await EvalAsync(webView, """
+            (() => {
+              const wrap = document.getElementById('gridWrap');
+              wrap.scrollTop = 0;
+              wrap.dispatchEvent(new Event('scroll'));
+            })();
+            """);
+        await Task.Delay(150);
+
+        // 5) 滚动性能采样（rAF 驱动连续滚动）
+        await EvalAsync(webView, "window.__orcStartScrollSample(700)");
+        if (!await WaitUntilAsync(webView, "window.__orcScrollPerf !== null", 15000))
+        {
+            throw new InvalidOperationException("滚动性能采样超时。");
+        }
+        var perfRaw = await EvalAsync(webView, "JSON.stringify(window.__orcScrollPerf)");
+        var perf = JsonNode.Parse(JsonSerializer.Deserialize<string>(perfRaw) ?? "{}") as JsonObject ?? new JsonObject();
+        await EvalAsync(webView, """
+            (() => {
+              const wrap = document.getElementById('gridWrap');
+              wrap.scrollTop = 0;
+              wrap.dispatchEvent(new Event('scroll'));
+            })();
+            """);
+        await Task.Delay(150);
+
+        // 6) 选牌 / 双击加入 / 保存牌组 / 删除牌组（走真实 bridge 持久化）
+        await EvalAsync(webView, """
+            (() => {
+              const cards = document.querySelectorAll('.card');
+              cards[0].click();
+              document.getElementById('addToDeck').click();
+              cards[1].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+            })();
+            """);
+        await Task.Delay(200);
+        var deckDebug = await DebugAsync(webView);
+        var deckCount = (deckDebug["deck"] as JsonArray)?.Count ?? 0;
+        if (deckCount != 2) { throw new InvalidOperationException($"加入牌组失败：deck={deckCount}"); }
+        var savedBefore = (await DebugAsync(webView))["savedDecks"] is JsonValue sv && sv.TryGetValue<int>(out var sb) ? sb : 0;
+        await EvalAsync(webView, """
+            (() => {
+              document.getElementById('deckName').value = 'WebVerifyDeck';
+              document.getElementById('saveDeck').click();
+            })();
+            """);
+        if (!await WaitUntilAsync(webView, "window.__orcLastOp && window.__orcLastOp.type === 'save' && window.__orcLastOp.done === true", 10000))
+        {
+            throw new InvalidOperationException("保存牌组超时。");
+        }
+        var saveOp = JsonNode.Parse(JsonSerializer.Deserialize<string>(await EvalAsync(webView, "JSON.stringify(window.__orcLastOp)")) ?? "{}") as JsonObject ?? new JsonObject();
+        if (!(saveOp["ok"] is JsonValue okv && okv.TryGetValue<bool>(out var saveOk) && saveOk))
+        {
+            throw new InvalidOperationException("保存牌组失败：" + StrOf(saveOp, "error"));
+        }
+        var persisted = app.service.ListV5Decks().FirstOrDefault(d => d.Name == "WebVerifyDeck");
+        if (persisted is null || persisted.CardIds.Count != 2)
+        {
+            throw new InvalidOperationException("保存牌组未落盘到 bridge 工作区。");
+        }
+        var savedAfter = (await DebugAsync(webView))["savedDecks"] is JsonValue sa && sa.TryGetValue<int>(out var s2) ? s2 : 0;
+        if (savedAfter != savedBefore + 1)
+        {
+            throw new InvalidOperationException($"保存后已保存牌组数量未增加：{savedBefore} -> {savedAfter}");
+        }
+        await EvalAsync(webView, """
+            (() => {
+              const rows = Array.from(document.querySelectorAll('.saved-deck'));
+              const row = rows.find(r => r.dataset.name === 'WebVerifyDeck');
+              if (row) { row.querySelector('.deck-del').click(); }
+            })();
+            """);
+        if (!await WaitUntilAsync(webView, "window.__orcLastOp && window.__orcLastOp.type === 'delete' && window.__orcLastOp.done === true", 10000))
+        {
+            throw new InvalidOperationException("删除牌组超时。");
+        }
+        var delOp = JsonNode.Parse(JsonSerializer.Deserialize<string>(await EvalAsync(webView, "JSON.stringify(window.__orcLastOp)")) ?? "{}") as JsonObject ?? new JsonObject();
+        if (!(delOp["ok"] is JsonValue dok && dok.TryGetValue<bool>(out var delOk) && delOk))
+        {
+            throw new InvalidOperationException("删除牌组失败：" + StrOf(delOp, "error"));
+        }
+        if (app.service.ListV5Decks().Any(d => d.Name == "WebVerifyDeck"))
+        {
+            throw new InvalidOperationException("删除牌组后仍存在于 bridge 工作区。");
+        }
+
+        // 7) 桌面截图（选中一张有插画的卡）
+        await EvalAsync(webView, "document.getElementById('toast').hidden = true; window.__orcSelectFirstWithArt && window.__orcSelectFirstWithArt()");
+        await Task.Delay(350);
+        var desktopPng = Path.Combine(AppContext.BaseDirectory, "collection-web.png");
+        await CaptureAsync(webView, desktopPng);
+
+        // 8) 窄屏（移动端布局）适配验证
+        form.ClientSize = new Size(420, 820);
+        await Task.Delay(450);
+        var compact = await DebugAsync(webView);
+        var layout = StrOf(compact, "layout");
+        var cols = IntOf(compact, "cols");
+        if (layout != "compact") { throw new InvalidOperationException($"窄屏未切到 compact 布局：{layout}"); }
+        if (cols < 1 || cols > 3) { throw new InvalidOperationException($"窄屏列数异常：{cols}"); }
+        await EvalAsync(webView, "document.getElementById('toast').hidden = true");
+        await Task.Delay(120);
+        var mobilePng = Path.Combine(AppContext.BaseDirectory, "collection-web-mobile.png");
+        await CaptureAsync(webView, mobilePng);
+        form.ClientSize = new Size(1280, 820);
+        await Task.Delay(350);
+        if (StrOf(await DebugAsync(webView), "layout") != "wide")
+        {
+            throw new InvalidOperationException("恢复宽屏后布局未恢复。");
+        }
+
+        // 9) 内存与指标
+        var finalDebug = await DebugAsync(webView);
+        var jsHeapMb = DoubleOf(finalDebug, "heapMB");
+        double browserMb = 0;
+        try
+        {
+            var pid = (int)webView.CoreWebView2.BrowserProcessId;
+            using var proc = Process.GetProcessById(pid);
+            browserMb = Math.Round(proc.WorkingSet64 / 1024.0 / 1024.0, 1);
+        }
+        catch (Exception) { }
+
+        Console.WriteLine(
+            $"COLLECTION_WEB OK pool={total} rendered={rendered0} bottomRendered={renderedBottom} lastIndex={lastIndex} " +
+            $"scrollFrames={IntOf(perf, "frames")} scrollAvgMs={DoubleOf(perf, "avgMs"):F2} scrollP95Ms={DoubleOf(perf, "p95Ms"):F2} " +
+            $"renderAvgMs={DoubleOf(perf, "renderAvgMs"):F2} jsHeapMB={jsHeapMb:F1} browserMB={browserMb:F1} " +
+            $"compactCols={cols} savedDeck=1 screenshot={desktopPng} mobileScreenshot={mobilePng}");
+        return true;
+    }
+}

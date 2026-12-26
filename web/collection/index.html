@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>OrC-KSD · 卡牌收藏</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-layout="wide">
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">OrC <span>/ KSD</span></div>
+      <div class="title">卡牌收藏 <em>WebView2 验证</em></div>
+      <div class="counts" id="counts">加载中…</div>
+    </header>
+
+    <section class="toolbar">
+      <div class="searchbox">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input id="search" type="search" placeholder="搜索卡名 / 文本 / 编号（支持中文输入法）" autocomplete="off" spellcheck="false" aria-label="搜索卡牌">
+        <button id="clearSearch" type="button" title="清空搜索" aria-label="清空搜索">×</button>
+      </div>
+      <div class="tabs" id="typeTabs" role="tablist" aria-label="卡牌类型">
+        <button type="button" data-type="all" class="active">全部</button>
+        <button type="button" data-type="unit">单位</button>
+        <button type="button" data-type="order">指令</button>
+        <button type="button" data-type="counter">反制</button>
+      </div>
+      <select id="factionFilter" aria-label="阵营筛选"><option value="">全部阵营</option></select>
+      <select id="sortSelect" aria-label="排序">
+        <option value="default">默认排序</option>
+        <option value="cost">按费用</option>
+        <option value="name">按名称</option>
+        <option value="attack">按攻击</option>
+      </select>
+    </section>
+
+    <main class="layout">
+      <section class="grid-wrap" id="gridWrap" aria-label="卡牌列表">
+        <div class="grid-inner" id="grid"></div>
+        <div class="empty" id="empty" hidden>没有匹配的卡牌</div>
+      </section>
+
+      <aside class="side">
+        <section class="detail" id="detail" aria-label="卡牌详情">
+          <div class="placeholder">选择一张卡牌查看详情</div>
+        </section>
+
+        <section class="deck-panel" aria-label="牌组">
+          <div class="deck-head">
+            <h2>牌组</h2>
+            <span id="deckCount">0 张</span>
+          </div>
+          <div class="deck-actions">
+            <input id="deckName" placeholder="牌组名称" maxlength="30" autocomplete="off" aria-label="牌组名称">
+            <button id="saveDeck" type="button">保存牌组</button>
+          </div>
+          <div class="deck-list" id="deckList"></div>
+          <div class="saved-decks">
+            <h3>已保存牌组</h3>
+            <div id="savedDecks"></div>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="hint">滚轮 / 触摸滚动 · 单击查看 · 双击加入牌组 · Esc 取消搜索 · 输入法组合期间不触发筛选</footer>
+  </div>
+  <div class="toast" id="toast" hidden></div>
+  <script>
+    window.__orcErrors = [];
+    window.addEventListener('error', e => window.__orcErrors.push(String(e.message || e.error)));
+    window.addEventListener('unhandledrejection', e => window.__orcErrors.push('reject: ' + String(e.reason)));
+  </script>
+  <script src="app.js"></script>
+</body>
+</html>
