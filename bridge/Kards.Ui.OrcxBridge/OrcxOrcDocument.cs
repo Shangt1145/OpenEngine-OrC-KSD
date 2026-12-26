@@ -322,6 +322,83 @@ public sealed class OrcxOrcDocument
         return raw.Replace("\r\n", "\n").Trim('\n', '\r');
     }
 
+    public int EffectCount => _methods.Count;
+
+    /// <summary>
+    /// 容错地把当前 Orc 源码（即使尚未完整通过编译）映射成节点图可用的文档。
+    /// 只依赖语法树中的头部赋值与方法体，不要求先写出合法可编译的整卡；用于 Studio 表单/节点图直接打开。
+    /// </summary>
+    public OrcxDiyDocument ToTolerantDiyDocument()
+    {
+        var head = new JsonObject();
+        foreach (var prop in _headProps)
+        {
+            switch (prop.Key)
+            {
+                case "cost":
+                case "opCost":
+                case "attack":
+                case "defense":
+                    head[prop.Key] = GetHeadInt(prop.Key);
+                    break;
+                case "keywords":
+                {
+                    var arr = new JsonArray();
+                    foreach (var k in GetKeywords()) { arr.Add(k); }
+                    head[prop.Key] = arr;
+                    break;
+                }
+                case "unitTypes":
+                {
+                    var arr = new JsonArray();
+                    foreach (var u in GetUnitTypes()) { arr.Add(u); }
+                    head[prop.Key] = arr;
+                    break;
+                }
+                default:
+                    head[prop.Key] = GetHeadText(prop.Key);
+                    break;
+            }
+        }
+        var effects = new JsonArray();
+        foreach (var m in _methods)
+        {
+            var obj = new JsonObject
+            {
+                ["on"] = m.IsStatic ? "static" : (m.Trigger.Length > 0 ? m.Trigger : InferTriggerFromMethod(m.MethodName)),
+            };
+            if (m.OncePerTurn) { obj["oncePerTurn"] = true; }
+            var body = GetEffectBody(m.Index);
+            if (body.Length > 0) { obj["body"] = body; }
+            effects.Add(obj);
+        }
+        var root = new JsonObject { ["head"] = head };
+        if (effects.Count == 1)
+        {
+            var single = effects[0]!;
+            effects.RemoveAt(0);
+            root["effect"] = single;
+        }
+        else if (effects.Count > 1)
+        {
+            root["effect"] = effects;
+        }
+        return new OrcxDiyDocument(root);
+    }
+
+    private static string InferTriggerFromMethod(string methodName)
+    {
+        foreach (var pair in TriggerToMethod)
+        {
+            if (string.Equals(pair.Value, methodName, StringComparison.OrdinalIgnoreCase)) { return pair.Key; }
+        }
+        return "deploy";
+    }
+
+    /// <summary>容错读取指定效果的节点图（不要求整卡编译通过）；无对应方法时返回空图（触发默认 deploy）。</summary>
+    public OrcxEffectGraph GetEffectGraphTolerant(int index, IReadOnlyList<OrcxActionInfo>? catalog = null)
+        => ToTolerantDiyDocument().GetEffectGraph(index, catalog);
+
     private OrcxOrcHeadProperty? FindHeadProperty(string key)
     {
         var propName = HeadKeyToProperty.TryGetValue(key, out var mapped) ? mapped : CanonicalProperty(key);

@@ -10,6 +10,7 @@ public sealed partial class StudioMainForm
     readonly ComboBox _effects=new(){Width=122,DropDownStyle=ComboBoxStyle.DropDownList};
     readonly ComboBox _trials=new(){Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};
     readonly PictureBox _preview=new(){Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom};
+    readonly TextBox _graphOrcPreview=new(){Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Font=new Font("Consolas",9.5f),BackColor=EditorBg,ForeColor=Fg,BorderStyle=BorderStyle.None};
     readonly System.Windows.Forms.Timer _delay=new(){Interval=160};
     readonly Dictionary<string,string> _original=new();
     bool _sync,_graphDirty,_formDirty;
@@ -48,10 +49,13 @@ public sealed partial class StudioMainForm
         bar.Controls.Add(Tool("删除",_canvas.RemoveNode));
         bar.Controls.Add(Tool("还原本次编辑",()=>{_graphs.Remove(_effect);LoadGraph(_effect);}));
         bar.Controls.Add(Tool("应用",()=>Flush()));
-        tab.Controls.Add(_canvas);tab.Controls.Add(bar);
+        var orcPanel=new Panel{Dock=DockStyle.Bottom,Height=112,BackColor=EditorBg,Padding=new Padding(8,4,8,6)};
+        var orcLbl=new Label{Text="当前节点图对应的 Orc 代码（只读预览；应用后写回源码方法体）",Dock=DockStyle.Top,Height=22,ForeColor=Gold};
+        orcPanel.Controls.Add(_graphOrcPreview);orcPanel.Controls.Add(orcLbl);
+        tab.Controls.Add(_canvas);tab.Controls.Add(orcPanel);tab.Controls.Add(bar);
         _canvas.Catalog=_actions;_canvas.Ask=Prompt;_canvas.Message=Note;
         _canvas.LayoutEdited=()=>{if(TryGetDiyDocument(out var doc,out _)&&doc is not null)RememberGraph(doc);_dirty=true;UpdateTitle();};
-        _canvas.Changed=()=>{_graphDirty=true;Dirty();};
+        _canvas.Changed=()=>{_graphDirty=true;Dirty();UpdateGraphOrcPreview();};
         _effects.SelectedIndexChanged+=(_,_)=>{
             if(_sync||_effects.SelectedIndex<0)return;
             int next=_effects.SelectedIndex;
@@ -95,8 +99,10 @@ public sealed partial class StudioMainForm
         _centerTabs.Deselecting+=(_,e)=>{if(!_loading&&!Flush())e.Cancel=true;};
         _centerTabs.Selecting+=(_,e)=>{
             if(_loading||e.TabPageIndex is not (1 or 2))return;
+            // 新版 Orc 源码直接容错打开表单/节点图，不要求先写出可编译的完整卡牌。
+            if(IsOrcMode)return;
             if(!TryGetDiyDocument(out var doc,out var error)||doc is null||doc.Root["head"] is not JsonObject){
-                e.Cancel=true;Note((IsOrcMode?"仅合法新版 Orc 源码":"仅合法 JSON .orcard")+" 支持表单和节点图 · "+(error.Length>0?error:"缺少卡牌 head"));
+                e.Cancel=true;Note("旧版 JSON .orcard 需要先修正格式才能打开表单和节点图 · "+(error.Length>0?error:"缺少卡牌 head"));
             }
         };
     }
@@ -149,18 +155,28 @@ public sealed partial class StudioMainForm
             _graphDirty=false;_editor.Text=doc.Root.ToJsonString(new System.Text.Json.JsonSerializerOptions{WriteIndented=true,Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping});Note("已同步，Ctrl+S 保存");return true;
         }catch(Exception ex){Note("已保留当前编辑 · "+ex.Message);return false;}
     }
+    void UpdateGraphOrcPreview()
+    {
+        _graphOrcPreview.Text = _canvas.Graph.IsRepresentable
+            ? OrcxEffectGraphCompiler.ToOrcPreview(_canvas.Graph, _actions).Replace("\r\n", "\n").TrimEnd()
+            : "// 当前效果暂时只能直接用 Orc 代码编辑\n// " + (_canvas.Graph.UnrepresentableReason ?? "未知原因");
+    }
     void LoadGraph(int index)
     {
         _sync=true;
         try{
             if(!TryGetDiyDocument(out var d,out var error)||d is null)throw new InvalidDataException(error);
             _effects.Items.Clear();
-            foreach(var e in d.GetEffects())_effects.Items.Add($"{_effects.Items.Count+1} · {e["on"]}");
-            _effect=index;_effects.SelectedIndex=index<_effects.Items.Count?index:-1;
-            var graph=_graphs.TryGetValue(index,out var last)&&JsonNode.DeepEquals(last.Effect,d.GetEffectAt(index))
-                ?last.Graph:d.GetEffectGraph(index,_actions);
+            var effects=d.GetEffects();
+            foreach(var e in effects)_effects.Items.Add($"{_effects.Items.Count+1} · {e["on"]}");
+            if(effects.Count==0)_effects.Items.Add("1 · deploy");
+            _effect=effects.Count==0?0:index;_effects.SelectedIndex=_effect<_effects.Items.Count?_effect:-1;
+            var graph=_graphs.TryGetValue(_effect,out var last)&&JsonNode.DeepEquals(last.Effect,d.GetEffectAt(_effect))
+                ?last.Graph:d.GetEffectGraph(_effect,_actions);
             _canvas.LoadGraph(OrcxEffectGraphSerializer.Clone(graph));_canvas.Fit();_graphDirty=false;
-            _canvas.Parent!.Controls[1].Enabled=!_editor.ReadOnly;
+            if(_canvas.Parent is TabPage page && page.Controls.OfType<FlowLayoutPanel>().FirstOrDefault() is { } graphBar)
+                graphBar.Enabled=!_editor.ReadOnly;
+            UpdateGraphOrcPreview();
             Note(graph.IsRepresentable?"金色输出拖到动作顶部插入下一步 · 蓝线传值 · 双击组标题折叠 · Ctrl+C/V 复制粘贴":graph.UnrepresentableReason??"仅代码可编辑");
         }finally{_sync=false;}
     }

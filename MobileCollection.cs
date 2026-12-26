@@ -4,6 +4,22 @@ using System.Text.Json.Nodes;
 
 internal sealed partial class CollectionWebPrototype
 {
+    private byte[] CachedThumbnail(string id, string path)
+    {
+        var info = new FileInfo(path);
+        var key = $"{id}|{path}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+        lock (cacheGate)
+        {
+            if (thumbCache.TryGetValue(key, out var hit)) { return hit; }
+        }
+        var bytes = Thumbnail(id, path);
+        lock (cacheGate)
+        {
+            thumbCache[key] = bytes;
+        }
+        return bytes;
+    }
+
     private static byte[] Thumbnail(string id,string path)
     {
         using var bitmap=new Bitmap(320,210);

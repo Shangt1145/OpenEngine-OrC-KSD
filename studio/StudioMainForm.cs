@@ -263,13 +263,13 @@ public sealed partial class StudioMainForm : Form
         }
 
         var bodyPanel = new Panel { Dock = DockStyle.Bottom, Height = 140, BackColor = Bg, Padding = new Padding(8) };
-        var bodyLbl = new Label { Text = "首个效果方法体（新版 Orc 语句如 Std.Damage(target: enemyHq, amount: 2) / 旧 JSON body 均可）：", Dock = DockStyle.Top, Height = 30, ForeColor = Gold };
+        var bodyLbl = new Label { Text = "首个效果方法体（新版 Orc 语句，如 Std.Damage(target: enemyHq, amount: 2)）：", Dock = DockStyle.Top, Height = 30, ForeColor = Gold };
         _formBody.BackColor = EditorBg;
         _formBody.ForeColor = Fg;
         bodyPanel.Controls.Add(_formBody);
         bodyPanel.Controls.Add(bodyLbl);
 
-        var applyBtn = new Button { Text = "把表单无损应用回代码视图（保留 steps/if/oncePerTurn/未知字段）", Dock = DockStyle.Bottom, Height = 42, BackColor = Color.FromArgb(47, 66, 72), ForeColor = Fg, FlatStyle = FlatStyle.Flat };
+        var applyBtn = new Button { Text = "把表单无损应用回代码视图（保留注释/其它方法/未知字段）", Dock = DockStyle.Bottom, Height = 42, BackColor = Color.FromArgb(47, 66, 72), ForeColor = Fg, FlatStyle = FlatStyle.Flat };
         applyBtn.Click += (_, _) => SafeRun(ApplyFormToCode);
 
         tab.Controls.Add(layout);
@@ -284,7 +284,7 @@ public sealed partial class StudioMainForm : Form
         var note = new Label
         {
             Dock = DockStyle.Top, Height = 46, ForeColor = Gold, Padding = new Padding(8, 8, 8, 0),
-            Text = "结构树预览：新版 Orc 源码与旧 JSON .orcard 均支持；代码/表单/节点图/结构共享同一文档，局部写回保留原文与注释。",
+            Text = "结构预览：新版 Orc 源码直接显示字段、触发方法与节点图对应的 Orc 代码；旧 JSON .orcard 仍可查看结构树。",
         };
         tab.Controls.Add(_structureBox);
         tab.Controls.Add(note);
@@ -538,7 +538,7 @@ public sealed partial class StudioMainForm : Form
         }
         catch (Exception ex)
         {
-            _statusLabel.Text = "代码 JSON 尚未合法，表单未覆盖代码：" + ex.Message;
+            _statusLabel.Text = "当前源码暂时无法载入表单：" + ex.Message;
         }
         finally{_sync=false;}
     }

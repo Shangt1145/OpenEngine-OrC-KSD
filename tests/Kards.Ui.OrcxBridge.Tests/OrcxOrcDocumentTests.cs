@@ -227,6 +227,33 @@ public class OrcxOrcDocumentTests
     }
 
     [Fact]
+    public void TolerantGraph_WorksWithoutWholeCardCompiling()
+    {
+        var (service, root) = MakeService();
+        try
+        {
+            var brokenHead = OrcSource.Replace("UnitCard.cost = 2;", "UnitCard.cost = \"bad\";", StringComparison.Ordinal);
+            Assert.False(service.CompileOrcSource(brokenHead).Ok);
+
+            var doc = OrcxOrcDocument.Parse(brokenHead);
+            var tolerant = doc.ToTolerantDiyDocument();
+            Assert.Single(tolerant.GetEffects());
+            var graph = doc.GetEffectGraphTolerant(0, service.GetActionCatalog());
+            Assert.True(graph.IsRepresentable, graph.UnrepresentableReason);
+            Assert.Equal("deploy", graph.On);
+            Assert.Contains(graph.Nodes, n => n.Kind == "action" && n.Op == "std.damage");
+
+            // 没有方法体的 Orc 源码也能直接拿到空图，后续节点图应用会自动补出 Deploy 方法。
+            var bare = OrcxOrcDocument.Parse("using Kards.Core;\nUnitCard.id = \"zz_bare\";\n");
+            Assert.Equal(0, bare.EffectCount);
+            var emptyGraph = bare.GetEffectGraphTolerant(0, service.GetActionCatalog());
+            Assert.True(emptyGraph.IsRepresentable);
+            Assert.Empty(emptyGraph.Nodes);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void CreateCardInSource_DefaultsToOrcAndCopyCardSupportsOrc()
     {
         var (service, root) = MakeService();

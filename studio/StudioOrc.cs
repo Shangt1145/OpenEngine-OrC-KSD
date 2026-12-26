@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using Kards.Ui.OrcxBridge;
 
@@ -15,16 +16,9 @@ public sealed partial class StudioMainForm
         error = "";
         if (IsOrcMode)
         {
-            var compiled = _service.CompileOrcSource(_editor.Text, _currentProject?.RootPath);
-            if (compiled.Ok && compiled.Document is not null)
-            {
-                doc = compiled.Document;
-                return true;
-            }
-            error = compiled.Diagnostics.FirstOrDefault(d => d.Severity == "error")?.Message
-                    ?? compiled.Diagnostics.FirstOrDefault()?.Message
-                    ?? "Orc 源码编译失败";
-            return false;
+            // 容错解析：不要求整卡先编译通过，只要源码里有头部/方法即可打开表单和节点图。
+            doc = OrcxOrcDocument.Parse(_editor.Text).ToTolerantDiyDocument();
+            return true;
         }
         try
         {
@@ -132,12 +126,15 @@ public sealed partial class StudioMainForm
         try
         {
             if (_editor.ReadOnly) { throw new InvalidDataException("只读来源"); }
-            var doc = BuildOrcDraft(out var newSource);
-            if (_graphDirty) { RememberGraph(doc); }
+            var orc = OrcxOrcDocument.Parse(_editor.Text);
+            ApplyFormToOrc(orc);
+            ApplyGraphToOrc(orc);
+            var newSource = orc.ToSource();
+            if (_graphDirty) { RememberGraph(orc.ToTolerantDiyDocument()); }
             if (_formDirty) { SnapshotForm(); }
             _graphDirty = false;
             _editor.Text = newSource;
-            Note("已同步，Ctrl+S 保存");
+            Note("已同步到 Orc 源码，Ctrl+S 保存");
             return true;
         }
         catch (Exception ex)
@@ -154,14 +151,54 @@ public sealed partial class StudioMainForm
             _structureBox.Text = OrcxDiyStructurePreview.Build(_editor.Text);
             return;
         }
-        var compiled = _service.CompileOrcSource(_editor.Text, _currentProject?.RootPath);
-        if (compiled.Ok && compiled.Document is not null)
+        var orc = OrcxOrcDocument.Parse(_editor.Text);
+        var sb = new StringBuilder();
+        sb.AppendLine($"Orc 卡牌结构（{orc.CardType}）");
+        foreach (var key in new[] { "id", "name", "faction", "rarity", "cost", "opCost", "attack", "defense", "unitTypes", "keywords", "text", "flavor" })
         {
-            _structureBox.Text = OrcxDiyStructurePreview.Build(compiled.Document.ToJson());
+            var value = key switch
+            {
+                "cost" or "opCost" or "attack" or "defense" => orc.GetHeadInt(key).ToString(),
+                "unitTypes" => string.Join(", ", orc.GetUnitTypes()),
+                "keywords" => string.Join(", ", orc.GetKeywords()),
+                _ => orc.GetHeadText(key),
+            };
+            if (value.Length > 0) { sb.AppendLine($"  {key}: {value}"); }
+        }
+        if (orc.EffectCount == 0)
+        {
+            sb.AppendLine("  效果方法：无（可直接切到节点图添加动作，应用后自动写入 void Deploy() 等 Orc 方法）");
+            _structureBox.Text = sb.ToString();
             return;
         }
-        _structureBox.Text = "Orc 源码尚未通过编译，无法生成结构预览：\n"
-            + string.Join("\n", compiled.Diagnostics.Select(d => $"{d.Code} 第 {d.Line} 行: {d.Message}"));
+        for (var i = 0; i < orc.Methods.Count; i++)
+        {
+            var m = orc.Methods[i];
+            var attrs = (m.OncePerTurn ? " [OncePerTurn]" : "") + (m.IsStatic ? " [StaticEffect]" : "");
+            sb.AppendLine();
+            sb.AppendLine($"方法 {i + 1} · 触发 {m.Trigger} · {m.MethodName}(){attrs}");
+            var body = orc.GetEffectBody(m.Index);
+            if (body.Length == 0)
+            {
+                sb.AppendLine("  （空方法体）");
+                continue;
+            }
+            foreach (var line in body.Split('\n')) { sb.AppendLine("  " + line); }
+            var graph = orc.GetEffectGraphTolerant(i, _actions);
+            if (graph.IsRepresentable)
+            {
+                sb.AppendLine("  ── 节点图可表达 ──");
+                foreach (var line in OrcxEffectGraphCompiler.ToOrcPreview(graph, _actions).Split('\n'))
+                {
+                    if (line.Length > 0) { sb.AppendLine("  " + line); }
+                }
+            }
+            else if (!string.IsNullOrEmpty(graph.UnrepresentableReason))
+            {
+                sb.AppendLine("  ── 仅代码可编辑：" + graph.UnrepresentableReason + " ──");
+            }
+        }
+        _structureBox.Text = sb.ToString();
     }
 
     private void ConvertCurrentJsonToOrc()

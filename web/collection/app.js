@@ -33,9 +33,17 @@
   let cols = 1, cardW = 132, cardH = 188, gap = 12, rowH = 200, padX = 12, padY = 10;
   let lastRenderMs = 0;
   let lastIndex = -1;
+  let lastStart = -1;
+  let lastEnd = -1;
+  let lastLayoutKey = '';
   let sampling = false;
   let toastTimer = 0;
+  let searchTimer = 0;
   const renderedEls = new Map();
+  const cardPool = [];
+  const imageCache = new Map();
+  const ownedCounts = new Map();
+  const IMAGE_CACHE_LIMIT = 180;
 
   const typeLabel = { unit: '单位', order: '指令', counter: '反制' };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => (
@@ -132,14 +140,17 @@
   function applyFilter(resetScroll = true) {
     magnifier.hidden=true;
     const q = query.trim().toLowerCase();
+    const branchValue = $('branch').value;
+    const traitValue = $('trait').value;
+    const rarityValue = $('rarity').value;
     let list = allCards.filter(c => {
       if (typeFilter !== 'all' && c.type !== typeFilter) return false;
       if (factionValue && c.faction !== factionValue) return false;
       if(costs.size&&!costs.has(Math.min(9,c.cost)))return false;
-      if($('branch').value && $('branch').value!==c.unit)return false;
-      if($('trait').value && !c.traits?.includes($('trait').value))return false;
-      if($('rarity').value && $('rarity').value!==c.rarity)return false;
-      if (q.length && !`${c.name} ${rules(c)} ${c.id}`.toLowerCase().includes(q)) return false;
+      if(branchValue && branchValue!==c.unit)return false;
+      if(traitValue && !c.traits?.includes(traitValue))return false;
+      if(rarityValue && rarityValue!==c.rarity)return false;
+      if (q.length && !(c._search || (c._search = `${c.name} ${rules(c)} ${c.id}`.toLowerCase())).includes(q)) return false;
       return true;
     });
     if (sortMode === 'cost') {
@@ -155,25 +166,64 @@
       selectedId = filtered.length ? filtered[0].id : null;
     }
     emptyEl.hidden = filtered.length > 0;
-    renderVisible();
+    renderVisible(true);
     renderDetail();
   }
 
-  function createCardEl(c) {
-    const el = document.createElement('article');
-    el.className = 'card';
-    el.dataset.id = c.id;
-    el.draggable=true;
+  function artImage(id) {
+    let img = imageCache.get(id);
+    if (img) {
+      imageCache.delete(id);
+      imageCache.set(id, img);
+      return img;
+    }
+    img = document.createElement('img');
+    img.draggable = false;
+    img.alt = '';
+    img.decoding = 'async';
+    img.loading = 'lazy';
+    img.src = collectionStore.art(id);
+    imageCache.set(id, img);
+    if (imageCache.size > IMAGE_CACHE_LIMIT) {
+      imageCache.delete(imageCache.keys().next().value);
+    }
+    return img;
+  }
+
+  function acquireCardEl() {
+    const el = cardPool.pop();
+    if (el) { return el; }
+    const created = document.createElement('article');
+    created.className = 'card';
+    return created;
+  }
+
+  function releaseCardEl(el) {
+    el.onpointerenter = el.onpointerleave = el.onpointerup = el.ondblclick = null;
+    el.oncontextmenu = el.ondragstart = el.ondragend = null;
+    el.remove();
+    if (cardPool.length < 160) { cardPool.push(el); }
+  }
+
+  function fillCardEl(el, c) {
     const unit=c.type==='unit';
-    const img=c.art?'<img draggable="false" src="'+esc(collectionStore.art(c.id))+'" alt="">':'';
     const body=rules(c);
+    el.dataset.id = c.id;
+    el.dataset.type = c.type;
+    el.draggable=true;
+    const artMarkup = c.art ? '<div class="illustration"></div>' : `<div class="illustration">${esc(label(c.unit)||typeLabel[c.type])}</div>`;
     el.innerHTML=`<div class="face ${unit?'unit':c.type==='counter'?'counter':'order'}">
-      <div class="illustration">${img||esc(label(c.unit)||typeLabel[c.type])}</div>
+      ${artMarkup}
       <i class="frame"></i><b class="price">${c.cost}</b>
       <strong style="font-size:${Math.min(7,73/Math.max(1,c.name.length))}cqw">${esc(c.name)}</strong>
       ${unit?`<i class="emblem" data-unit="${esc(c.unit)}"></i><b class="k">K</b><b class="op">${c.op??'–'}</b>
       <b class="atk">${c.attack??'–'}</b><b class="hp">${c.defense??'–'}</b>`:''}
       <div class="rules" style="font-size:${body.length>58?3.45:body.length>32?4.15:5.4}cqw">${esc(body)}</div></div>`;
+    if (c.art) {
+      const holder = el.querySelector('.illustration');
+      if (holder) { holder.replaceChildren(artImage(c.id)); }
+    }
+    let touchTime=0;
     el.onpointerenter=e=>{
       if(e.pointerType==='touch'||e.buttons||document.body.classList.contains('dragging'))return;
       const r=el.getBoundingClientRect();
@@ -185,7 +235,6 @@
       magnifier.style.left=Math.max(4,r.right+w+16<innerWidth?r.right+10:r.left-w-10)+'px';
       magnifier.style.top=Math.max(4,Math.min(innerHeight-magnifier.offsetHeight-6,r.top-60))+'px';
     };
-    let touchTime=0;
     el.onpointerup=e=>{
       if(e.pointerType==='touch'){touchTime=Date.now();selectCard(c.id);addToDeck(c.id);}
     };
@@ -198,43 +247,47 @@
       e.dataTransfer.effectAllowed='copy';document.body.classList.add('dragging');
     };
     el.ondragend=()=>document.body.classList.remove('dragging');
-    return el;
   }
 
-  function renderVisible() {
+  function renderVisible(force = false) {
     const t0 = performance.now();
     computeLayout();
     const total = filtered.length;
     if (!total) {
-      for (const el of renderedEls.values()) { el.remove(); }
+      for (const el of renderedEls.values()) { releaseCardEl(el); }
       renderedEls.clear();
       gridInner.style.height = '0px';
-      lastIndex = -1;
+      lastIndex = -1; lastStart = lastEnd = -1; lastLayoutKey = '';
       lastRenderMs = performance.now() - t0;
       updateCounts(0, 0, lastRenderMs);
       return;
     }
     const rows = Math.ceil(total / cols);
-    gridInner.style.height = `${rows * rowH + padY * 2}px`;
+    const layoutKey = `${cols}|${cardW}|${cardH}|${gap}|${rowH}|${padX}|${padY}|${total}`;
     const scrollTop = gridWrap.scrollTop;
     const viewH = gridWrap.clientHeight || 600;
     const firstRow = Math.max(0, Math.floor((scrollTop - padY) / rowH) - 1);
     const lastRow = Math.min(rows - 1, Math.floor((scrollTop - padY + viewH) / rowH) + 1);
     const start = firstRow * cols;
     const end = Math.min(total, (lastRow + 1) * cols);
+    if (!force && start === lastStart && end === lastEnd && layoutKey === lastLayoutKey) {
+      lastRenderMs = performance.now() - t0;
+      return;
+    }
+    gridInner.style.height = `${rows * rowH + padY * 2}px`;
     const keep = new Set();
     for (let i = start; i < end; i++) {
       const c = filtered[i];
       keep.add(c.id);
       let el = renderedEls.get(c.id);
       if (!el) {
-        el = createCardEl(c);
+        el = acquireCardEl();
+        fillCardEl(el, c);
         gridInner.appendChild(el);
         renderedEls.set(c.id, el);
       }
-      el.dataset.owned=String(deck.filter(id=>id===c.id).length);
+      el.dataset.owned=String(ownedCounts.get(c.id) || 0);
       el.dataset.index = String(i);
-      el.dataset.type = c.type;
       el.style.left = `${padX + (i % cols) * (cardW + gap)}px`;
       el.style.top = `${padY + Math.floor(i / cols) * rowH}px`;
       el.style.width = `${cardW}px`;
@@ -242,9 +295,10 @@
       el.classList.toggle('selected', c.id === selectedId);
     }
     for (const [id, el] of renderedEls) {
-      if (!keep.has(id)) { el.remove(); renderedEls.delete(id); }
+      if (!keep.has(id)) { releaseCardEl(el); renderedEls.delete(id); }
     }
     lastIndex = end - 1;
+    lastStart = start; lastEnd = end; lastLayoutKey = layoutKey;
     lastRenderMs = performance.now() - t0;
     updateCounts(end - start, total, lastRenderMs);
   }
@@ -348,16 +402,16 @@
 
   function renderDeck() {
     refreshTitle();
-    for(const [id,el] of renderedEls)el.dataset.owned=String(deck.filter(x=>x===id).length);
+    ownedCounts.clear();
+    for (const id of deck) { ownedCounts.set(id, (ownedCounts.get(id) || 0) + 1); }
+    for(const [id,el] of renderedEls)el.dataset.owned=String(ownedCounts.get(id) || 0);
     deckCountEl.textContent = `${deck.length} 张`;
     if (!deck.length) {
       deckListEl.innerHTML = '<div class="deck-empty">点按、双击或拖入卡牌</div>';
       return;
     }
-    const counts = new Map();
-    for (const id of deck) { counts.set(id, (counts.get(id) || 0) + 1); }
     const rows = [];
-    for (const [id, n] of [...counts].sort(([a],[b])=>(cardMap.get(a)?.cost??0)-(cardMap.get(b)?.cost??0))) {
+    for (const [id, n] of [...ownedCounts].sort(([a],[b])=>(cardMap.get(a)?.cost??0)-(cardMap.get(b)?.cost??0))) {
       const c = cardMap.get(id);
       rows.push(`
         <div class="deck-row" data-id="${esc(id)}">
@@ -474,18 +528,25 @@
     });
   });
 
+  function applySearchSoon() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { searchTimer = 0; applyFilter(); }, 120);
+  }
+
   searchInput.addEventListener('compositionstart', () => { composing = true; });
   searchInput.addEventListener('compositionend', () => {
     composing = false;
     query = searchInput.value;
+    clearTimeout(searchTimer); searchTimer = 0;
     applyFilter();
   });
   searchInput.addEventListener('input', e => {
     if (composing || e.isComposing) { return; }
     query = searchInput.value;
-    applyFilter();
+    applySearchSoon();
   });
   clearBtn.addEventListener('click', () => {
+    clearTimeout(searchTimer); searchTimer = 0;
     searchInput.value = '';
     query = '';
     applyFilter();
@@ -565,7 +626,7 @@
     scrollScheduled = true;
     requestAnimationFrame(() => {
       scrollScheduled = false;
-      renderVisible();
+      renderVisible(true);
     });
   };
   window.addEventListener('resize', scheduleResize);
@@ -596,7 +657,7 @@
     const idx = found >= 0 ? found : 0;
     selectedId = filtered[idx].id;
     gridWrap.scrollTop = Math.max(0, Math.floor(idx / cols) * rowH);
-    renderVisible();
+    renderVisible(true);
     renderDetail();
   };
 
@@ -616,7 +677,7 @@
       const p = Math.min(1, (now - start) / Math.max(1, duration));
       gridWrap.scrollTop = max * p;
       const r0 = performance.now();
-      renderVisible();
+      renderVisible(true);
       renders.push(performance.now() - r0);
       if (p < 1) {
         requestAnimationFrame(step);
@@ -645,6 +706,7 @@
         collectionStore.cards(), collectionStore.decks(),
       ]);
       allCards = cardsRes.cards || [];
+      for (const c of allCards) { c._search = `${c.name} ${rules(c)} ${c.id}`.toLowerCase(); }
       cardMap = new Map(allCards.map(c => [c.id, c]));
       savedDecks = decksRes.decks || [];
       setupFilters();

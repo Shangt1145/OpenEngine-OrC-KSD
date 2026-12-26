@@ -372,10 +372,23 @@ public static partial class OrcxEffectGraphCompiler
                 return graph;
             }
 
-            var parsed = OrcBodyCodec.Parse(bodyText, ToEngineCatalog(catalog));
+            var engineCatalog = ToEngineCatalog(catalog);
+            var parsed = OrcBodyCodec.Parse(bodyText, engineCatalog);
             if (!parsed.Ok)
             {
+                // 新版 Orc 源码方法体（Std.Damage(target: enemyHq, amount: 2)）走 OrcLanguageCompiler 解析，
+                // 旧版“动作标题(引脚: 值)” body 仍走 OrcBodyCodec。
+                if (TryParseOrcBody(bodyText, engineCatalog, out var orcSteps, out var orcError))
+                {
+                    if (!TryBuildFromSteps(graph, orcSteps)) { return graph; }
+                    AssignBodySourceLines(graph, bodyText);
+                    graph.SourceFormat = "body-orc";
+                    graph.OriginalBody = bodyText;
+                    graph.OriginalSteps = orcSteps.DeepClone().AsArray();
+                    return graph;
+                }
                 var detail = string.Join("；", parsed.Errors.Select(e => $"第 {e.Line} 行 [{e.Code}] {e.Message}"));
+                if (!string.IsNullOrEmpty(orcError)) { detail += "；" + orcError; }
                 graph.IsRepresentable = false;
                 graph.UnrepresentableReason = "orc 语句解析失败，无法无损转成节点图：" + detail;
                 return graph;
@@ -408,6 +421,41 @@ public static partial class OrcxEffectGraphCompiler
         graph.IsRepresentable = false;
         graph.UnrepresentableReason = "该效果没有 steps / body / static，无法转成节点图。";
         return graph;
+    }
+
+    private static bool TryParseOrcBody(string bodyText, OrcActionCatalog catalog, out JsonArray steps, out string error)
+    {
+        steps = new JsonArray();
+        error = "";
+        var source = "using Kards.Core;\n\n"
+            + "UnitCard.id = \"__graph_body\";\n"
+            + "UnitCard.name = \"__graph_body\";\n"
+            + "UnitCard.faction = \"Germany\";\n"
+            + "UnitCard.rarity = \"Standard\";\n"
+            + "UnitCard.cost = 0;\n"
+            + "UnitCard.operationCost = 0;\n"
+            + "UnitCard.attack = 0;\n"
+            + "UnitCard.defense = 1;\n"
+            + "UnitCard.unitTypes = [\"infantry\"];\n"
+            + "UnitCard.keywords = [];\n"
+            + "UnitCard.text = \"\";\n\n"
+            + "void Deploy()\n{\n" + bodyText + "\n}\n";
+        var result = OrcLanguageCompiler.Compile(source, catalog);
+        if (!result.Ok || result.Card is null)
+        {
+            error = result.Errors.Count > 0
+                ? string.Join("；", result.Errors.Select(e => $"[{e.Code}] {e.Message}"))
+                : "新版 Orc 语句解析失败";
+            return false;
+        }
+        var doc = OrcxOrcDocument.ToDiyDocument(result.Card);
+        if (doc.GetEffectAt(0)?["steps"] is JsonArray parsed && parsed.Count > 0)
+        {
+            steps = parsed.DeepClone().AsArray();
+            return true;
+        }
+        error = "方法体没有可转换为节点图的动作语句";
+        return false;
     }
 
     private static bool TryBuildFromSteps(OrcxEffectGraph graph, JsonArray steps)

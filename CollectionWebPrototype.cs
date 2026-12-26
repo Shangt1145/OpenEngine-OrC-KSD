@@ -26,7 +26,11 @@ internal sealed partial class CollectionWebPrototype
     private readonly string webRoot;
     private readonly List<OrcxPoolCard> pool;
     private readonly Dictionary<string, string> resolvedArt = new(StringComparer.Ordinal);
+    private readonly HashSet<string> officialArtIds = new(StringComparer.Ordinal);
     private readonly string cardsJson;
+    private readonly object cacheGate = new();
+    private readonly Dictionary<string, byte[]> thumbCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (long Length, long Ticks, byte[] Bytes)> fileCache = new(StringComparer.OrdinalIgnoreCase);
 
     private CollectionWebPrototype(OrcxV5ContentService service)
     {
@@ -45,7 +49,14 @@ internal sealed partial class CollectionWebPrototype
         foreach (var c in pool)
         {
             var p = ResolveArt(c);
-            if (p is not null) { resolvedArt[c.CardId] = p; }
+            if (p is not null)
+            {
+                resolvedArt[c.CardId] = p;
+                if (string.Equals(p, CardFaces.FindArt(c.CardId), StringComparison.OrdinalIgnoreCase))
+                {
+                    officialArtIds.Add(c.CardId);
+                }
+            }
         }
         cardsJson = BuildCardsJson();
     }
@@ -187,7 +198,7 @@ internal sealed partial class CollectionWebPrototype
                 ".ico" => "image/x-icon",
                 _ => "application/octet-stream",
             };
-            return BytesResponse(env, 200, mime, File.ReadAllBytes(full), noStore: false);
+            return BytesResponse(env, 200, mime, ReadFileCached(full), noStore: false);
         }
         catch (Exception ex)
         {
@@ -249,7 +260,7 @@ internal sealed partial class CollectionWebPrototype
             {
                 var name=path["/api/frame/".Length..];
                 if(System.Text.RegularExpressions.Regex.IsMatch(name,@"^[a-z-]+[.]png$"))
-                    return BytesResponse(env,200,"image/png",File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"Astral",name)),noStore:false);
+                    return BytesResponse(env,200,"image/png",ReadFileCached(Path.Combine(AppContext.BaseDirectory,"Astral",name)),noStore:false);
             }
             if (path.StartsWith("/api/art/", StringComparison.Ordinal))
             {
@@ -258,8 +269,8 @@ internal sealed partial class CollectionWebPrototype
                 {
                     return BytesResponse(env, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("art not found")), noStore: true);
                 }
-                if(file==CardFaces.FindArt(id))
-                    return BytesResponse(env,200,"image/jpeg",Thumbnail(id,file),noStore:false);
+                if(officialArtIds.Contains(id))
+                    return BytesResponse(env,200,"image/jpeg",CachedThumbnail(id,file),noStore:false);
                 var ext = Path.GetExtension(file).ToLowerInvariant();
                 var mime = ext switch
                 {
@@ -269,7 +280,7 @@ internal sealed partial class CollectionWebPrototype
                     ".bmp" => "image/bmp",
                     _ => "application/octet-stream",
                 };
-                return BytesResponse(env, 200, mime, File.ReadAllBytes(file), noStore: false);
+                return BytesResponse(env, 200, mime, ReadFileCached(file), noStore: false);
             }
             if (path.StartsWith("/api/font/", StringComparison.Ordinal))
             {
@@ -284,7 +295,7 @@ internal sealed partial class CollectionWebPrototype
                     return BytesResponse(env, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("font file missing")), noStore: true);
                 }
                 var mime = name.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase) ? "font/ttf" : "font/otf";
-                return BytesResponse(env, 200, mime, File.ReadAllBytes(fontFile), noStore: false);
+                return BytesResponse(env, 200, mime, ReadFileCached(fontFile), noStore: false);
             }
             return BytesResponse(env, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("not found")), noStore: true);
         }
@@ -294,10 +305,29 @@ internal sealed partial class CollectionWebPrototype
         }
     }
 
+    private byte[] ReadFileCached(string path)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists) { return File.ReadAllBytes(path); }
+        lock (cacheGate)
+        {
+            if (fileCache.TryGetValue(path, out var hit) && hit.Length == info.Length && hit.Ticks == info.LastWriteTimeUtc.Ticks)
+            {
+                return hit.Bytes;
+            }
+        }
+        var bytes = File.ReadAllBytes(path);
+        lock (cacheGate)
+        {
+            fileCache[path] = (info.Length, info.LastWriteTimeUtc.Ticks, bytes);
+        }
+        return bytes;
+    }
+
     private static CoreWebView2WebResourceResponse BytesResponse(
         CoreWebView2Environment env, int status, string contentType, byte[] bytes, bool noStore)
     {
-        var headers = $"Content-Type: {contentType}\r\nCache-Control: {(noStore ? "no-store" : "public, max-age=3600")}\r\n";
+        var headers = $"Content-Type: {contentType}\r\nCache-Control: {(noStore ? "no-store" : "public, max-age=86400")}\r\nContent-Length: {bytes.Length}\r\n";
         return env.CreateWebResourceResponse(new MemoryStream(bytes), status, status == 200 ? "OK" : "Error", headers);
     }
 
