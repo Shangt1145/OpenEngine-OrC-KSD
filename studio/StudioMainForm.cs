@@ -73,8 +73,9 @@ public sealed partial class StudioMainForm : Form
         StyleInputs(Controls);
         ApplyTheme(Controls);
         ConnectViews();
+        SetupIdeFeatures();
 
-        _editor.TextChanged += (_, _) => { if (!_loading) { _dirty = true; UpdateTitle(); } };
+        _editor.TextChanged += (_, _) => { if (!_loading && !_highlighting) { _dirty = true; UpdateTitle(); } };
         _editor.SelectionChanged += (_, _) =>
         {
             if (_loading) { return; }
@@ -119,6 +120,7 @@ public sealed partial class StudioMainForm : Form
         AddBtn("打开工程目录…", OpenProjectDirDialog);
         AddBtn("新建卡", NewCardInCurrent);
         AddBtn("转为 Orc 源码", ConvertCurrentJsonToOrc);
+        AddBtn("查找替换", ShowFindReplace);
         AddBtn("新建 Mod…", NewModInCurrent);
         AddBtn("保存 (Ctrl+S)", SaveCurrent, 104);
         AddBtn("校验", ValidateCurrent, 66);
@@ -209,12 +211,20 @@ public sealed partial class StudioMainForm : Form
     private TabPage BuildCodeTab()
     {
         var tab = new TabPage("代码输入（.orcard / .orcx 源码）") { BackColor = Bg };
+        var hint = new Label
+        {
+            Dock = DockStyle.Top, Height = 24, ForeColor = Dim, Padding = new Padding(8, 5, 0, 0),
+            Text = "IDE：Ctrl+Space 补全 · Tab 接受 / 占位符跳转 · Ctrl+F 查找替换 · Ctrl+/ 切换注释 · Ctrl+S 保存",
+        };
         var p = new Panel { Dock = DockStyle.Fill };
+        _codePanel = p;
         p.Controls.Add(_editor);
         p.Controls.Add(_errorList);
+        p.Controls.Add(_completionList);
         Controls.Add(_statusLabel);
         _statusLabel.BringToFront();
         tab.Controls.Add(p);
+        tab.Controls.Add(hint);
         return tab;
     }
 
@@ -301,6 +311,7 @@ public sealed partial class StudioMainForm : Form
         _ = Handle;
         InitializeSources();
         PerformLayout();
+        VerifyIdeSmoke();
     }
 
     private void InitializeSources()

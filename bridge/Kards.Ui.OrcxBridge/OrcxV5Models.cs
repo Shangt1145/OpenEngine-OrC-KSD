@@ -27,7 +27,9 @@ public sealed record OrcxSourceFileItem(string RelativePath, string FullPath, st
 public sealed record OrcxPoolCard(
     string CardId, string Name, string Type, string Faction,
     int Cost, int? Attack, int? Defense, string Text, string Set,
-    string Origin, string ArtFilePath);
+    string Origin, string ArtFilePath,
+    string? UnitType = null, int? OperationCost = null,
+    IReadOnlyList<string>? Keywords = null, string? Rarity = null);
 
 /// <summary>一套保存的 v5 牌组（不经过旧引擎构筑限制，可直接交给 v5 单机开局）。</summary>
 public sealed record OrcxV5DeckInfo(string Name, string FilePath, IReadOnlyList<string> CardIds);

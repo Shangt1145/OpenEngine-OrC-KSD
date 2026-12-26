@@ -82,7 +82,7 @@ public sealed partial class StudioMainForm
     void ConnectViews()
     {
         ReloadDecks();
-        _editor.TextChanged+=(_,_)=>RefreshSoon();
+        _editor.TextChanged+=(_,_)=>{ if(!_highlighting) RefreshSoon(); };
         _centerTabs.Deselected+=(_,e)=>{
             if(!_loading&&e.TabPageIndex==2&&!_graphDirty&&_canvas.Graph.IsRepresentable
                 &&TryGetDiyDocument(out var doc,out var ignored)&&doc is not null)

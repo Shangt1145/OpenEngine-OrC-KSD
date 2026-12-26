@@ -328,7 +328,17 @@ public static class OrcxStudioBackendSmoke
                 throw new InvalidOperationException("JSON→Orc 转换失败：" + string.Join(" | ", convertDiags.Select(d => d.Message)));
             }
 
-            Console.WriteLine("STUDIO_SMOKE OK nonDestructive=1 packByteExact=1 projectCheck=1 trialSeam=1 graphCompile=1 bodyGraph=1 trialOptions=1 refundEdge=1 p4=1 orcDoc=1");
+            // 8) IDE：高亮 token + 上下文补全 + 片段展开
+            var ideTokens = OrcxOrcIde.Tokenize(orcDoc.ToSource(), true, service.GetActionCatalog());
+            var ideCompletions = OrcxOrcIde.GetCompletions("using Kards.Core;\n\nUnitCard.", 28, true,
+                service.GetActionCatalog(), OrcxV5ContentService.GetTriggerCatalog(), service.GetStaticOps());
+            if (ideTokens.Count == 0 || !ideCompletions.Any(c => c.Label == "name")
+                || OrcxOrcIde.ExpandSnippet("Std.Damage(target: $1{enemyHq}, amount: $2{2});").Placeholders.Count != 2)
+            {
+                throw new InvalidOperationException("IDE 高亮/补全/片段自检失败。");
+            }
+
+            Console.WriteLine("STUDIO_SMOKE OK nonDestructive=1 packByteExact=1 projectCheck=1 trialSeam=1 graphCompile=1 bodyGraph=1 trialOptions=1 refundEdge=1 p4=1 orcDoc=1 ide=1");
         }
         finally
         {

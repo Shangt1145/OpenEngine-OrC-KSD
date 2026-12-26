@@ -771,22 +771,62 @@ public sealed partial class OrcxV5ContentService
                 {
                     var id = TextOf(node, "id");
                     if (string.IsNullOrEmpty(id)) { continue; }
+                    var rawType = TextOf(node, "type") ?? "";
+                    var poolType = NormalizePoolType(rawType);
+                    var keywords = node["keywords"] is JsonArray kwArr
+                        ? kwArr.Select(x => x?.ToString() ?? "").Where(s => s.Length > 0).ToArray()
+                        : Array.Empty<string>();
+                    int? opCost = node["operationCost"] is JsonValue ocv && ocv.TryGetValue<int>(out var oc) ? oc : null;
                     pool.Add(new OrcxPoolCard(
-                        id, TextOf(node, "name_zh") ?? id, NormalizePoolType(TextOf(node, "type")),
+                        id, TextOf(node, "name_zh") ?? id, poolType,
                         TextOf(node, "faction") ?? "", IntOf(node, "cost"),
                         node["attack"] is JsonValue a && a.TryGetValue<int>(out var av) ? av : null,
                         node["defense"] is JsonValue d && d.TryGetValue<int>(out var dv) ? dv : null,
                         TextOf(node, "text_zh") ?? "", TextOf(node, "set") ?? "Base", "官方",
-                        ""));
+                        "", poolType == "unit" ? rawType : null, opCost, keywords, TextOf(node, "rarity")));
                 }
             }
 
             foreach (var c in ListCards())
             {
                 var origin = c.Origin switch { "DIY" => "我的散卡", "工程" => "工程卡", "卡包" => "已装卡包", _ => c.Origin };
+                var poolType = NormalizePoolType(c.Type == "unit" ? c.UnitType : c.Type);
+                string? unitType = poolType == "unit" && c.UnitType.Length > 0 ? c.UnitType : null;
+                int? opCost = null;
+                IReadOnlyList<string> keywords = Array.Empty<string>();
+                string? rarity = null;
+                try
+                {
+                    if (!string.IsNullOrEmpty(c.SourcePath) && File.Exists(c.SourcePath))
+                    {
+                        var sourceText = File.ReadAllText(c.SourcePath);
+                        if (OrcxOrcDocument.IsOrcSource(sourceText))
+                        {
+                            var od = OrcxOrcDocument.Parse(sourceText);
+                            if (unitType is null) { unitType = od.GetUnitTypes().FirstOrDefault(); }
+                            if (od.HeadProperties.Any(p => p.PropertyName == "OperationCost")) { opCost = od.GetHeadInt("opCost"); }
+                            keywords = od.GetKeywords();
+                            var r = od.GetHeadText("rarity");
+                            if (r.Length > 0) { rarity = r; }
+                        }
+                        else if (JsonNode.Parse(sourceText) is JsonObject root && root["head"] is JsonObject head)
+                        {
+                            if (unitType is null && head["unitTypes"] is JsonArray utArr && utArr.Count > 0) { unitType = utArr[0]?.ToString(); }
+                            if (head["opCost"] is JsonValue ocv && ocv.TryGetValue<int>(out var oc)) { opCost = oc; }
+                            if (head["keywords"] is JsonArray kwArr)
+                            {
+                                keywords = kwArr.Select(x => x?.ToString() ?? "").Where(s => s.Length > 0).ToArray();
+                            }
+                            var r = TextOf(head, "rarity");
+                            if (!string.IsNullOrEmpty(r)) { rarity = r; }
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException) { }
                 pool.RemoveAll(p => p.CardId == c.CardId);
-                pool.Add(new OrcxPoolCard(c.CardId, c.Name, NormalizePoolType(c.Type == "unit" ? c.UnitType : c.Type),
-                    c.Faction, c.Cost, c.Attack, c.Defense, c.Text, "", origin, c.ArtFilePath));
+                pool.Add(new OrcxPoolCard(c.CardId, c.Name, poolType,
+                    c.Faction, c.Cost, c.Attack, c.Defense, c.Text, "", origin, c.ArtFilePath,
+                    unitType, opCost, keywords, rarity));
             }
             return pool;
         }

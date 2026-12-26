@@ -76,6 +76,7 @@ public sealed partial class StudioMainForm
         var path=_service.CreateCardInSource(_service.UserCardsDir,"zz_entry_test");
         OpenFile(path);
         if(!IsOrcMode)throw new Exception("新建卡牌应为新版 Orc 源码");
+        VerifyIdeSmoke();
         _editor.Text="""
         using Kards.Core;
 
