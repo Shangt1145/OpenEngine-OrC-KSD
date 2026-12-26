@@ -41,6 +41,12 @@ internal sealed partial class CollectionWebPrototype
                 css=css.Replace("url("+file+")","url(data:image/jpeg;base64,"+
                     Convert.ToBase64String(File.ReadAllBytes(Path.Combine(app.webRoot,file)))+")");
             }
+            foreach(var path in Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory,"Astral"),"*.png"))
+            {
+                var token="url(/api/frame/"+Path.GetFileName(path)+")";
+                if(css.Contains(token))css=css.Replace(token,"url(data:image/png;base64,"+
+                    Convert.ToBase64String(File.ReadAllBytes(path))+")");
+            }
             string html=Read("index.html")
                 .Replace("<link rel=\"stylesheet\" href=\"styles.css\">","<style>"+css+"</style>")
                 .Replace("卡牌收藏</div>","离线收藏</div>")

@@ -23,8 +23,8 @@ internal static class EntryCheck
             "effect":{"on":"deploy","body":"造成伤害(对谁: $enemyHq, 多少: 20)"}}
             """);
             Directory.CreateDirectory(service.UserTexDir);
-            File.Copy(Path.Combine(AppContext.BaseDirectory,"FieldFrame.png"),Path.Combine(service.UserTexDir,id+".png"));
-            service.SaveV5Deck("试打演习",Enumerable.Repeat(id,12));
+            File.Copy(Path.Combine(AppContext.BaseDirectory,"web","collection","flight.jpg"),Path.Combine(service.UserTexDir,id+".png"));
+
             if(!service.BuildArtMap().ContainsKey(id)) throw new Exception("DIY art missing");
             var fixture=Path.Combine(root,"trial.orcard");
             var source=File.ReadAllText(Path.Combine(service.UserCardsDir,id+".orcard"));

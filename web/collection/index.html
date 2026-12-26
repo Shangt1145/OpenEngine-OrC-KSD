@@ -11,13 +11,14 @@
     <header class="topbar">
       <div class="brand">OrC <span>/ KSD</span></div>
       <div class="title">卡牌收藏</div>
+      <button id="switchPanel">管理牌组</button>
       <div class="counts" id="counts">加载中…</div>
     </header>
 
     <section class="toolbar">
       <div class="searchbox">
         <span class="search-icon" aria-hidden="true">⌕</span>
-        <input id="search" type="search" placeholder="搜索卡名 / 文本 / 编号（支持中文输入法）" autocomplete="off" spellcheck="false" aria-label="搜索卡牌">
+        <input id="search" type="search" placeholder="卡名、关键词、效果或编号" autocomplete="off" spellcheck="false" aria-label="搜索卡牌">
         <button id="clearSearch" type="button" title="清空搜索" aria-label="清空搜索">×</button>
       </div>
       <div class="tabs" id="typeTabs" role="tablist" aria-label="卡牌类型">
@@ -35,6 +36,10 @@
       </select>
     </section>
 
+    <div class="filters"><div id="costs" aria-label="费用"></div>
+      <select id="branch" aria-label="兵种"></select><select id="rarity" aria-label="稀有度"></select>
+      <select id="trait" aria-label="关键词"></select><button id="resetFilters">重置</button>
+    </div>
     <main class="layout">
       <section class="grid-wrap" id="gridWrap" aria-label="卡牌列表">
         <div class="grid-inner" id="grid"></div>
@@ -48,13 +53,14 @@
 
         <section class="deck-panel" aria-label="牌组">
           <div class="deck-head">
-            <h2>牌组</h2>
+            <h2>牌组</h2><button id="newDeck">新建</button><button id="copyDeck">复制</button>
             <span id="deckCount">0 张</span>
           </div>
           <div class="deck-actions">
             <input id="deckName" placeholder="牌组名称" maxlength="30" autocomplete="off" aria-label="牌组名称">
             <button id="saveDeck" type="button">保存牌组</button>
           </div>
+          <button id="sortie" hidden>前往作战室</button>
           <div class="deck-list" id="deckList"></div>
           <div class="saved-decks">
             <h3>已保存牌组</h3>
@@ -64,8 +70,9 @@
       </aside>
     </main>
 
-    <footer class="hint">单击查看详情　·　双击加入牌组　·　Esc 取消搜索</footer>
+    <footer class="hint">悬浮放大　·　双击或拖入右侧加牌　·　右键减牌　·　改名保存为新牌组</footer>
   </div>
+  <div id="magnifier" hidden></div>
   <div class="toast" id="toast" hidden></div>
   <script>
     window.__orcErrors = [];

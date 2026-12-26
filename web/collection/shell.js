@@ -7,9 +7,19 @@
   shell.id='command';
   document.body.append(shell);
   const send=value=>window.chrome.webview.postMessage(value);
+  const icons={
+    battle:'M5 3L21 12 5 21Z M9 10L13 12 9 14Z',
+    library:'M8 4H20V21H8Z M5 17L2 4 6 3 M14 8V16 M10 12H18',
+    studio:'M3 21L8 20 21 7 17 3 4 16Z M14 6L18 10 M5 3L2 6 7 11 M13 17L18 22 22 18 17 13',
+    home:'M2 11L12 3 22 11 M5 10V21H19V10 M10 21V14H14V21',
+    edit:'M3 5H11 M3 10H9 M3 15H7 M10 21L14 20 22 12 18 8 10 16Z',
+    details:'M4 3H20V21H4Z M8 8H16 M8 12H16 M8 16H13'
+  };
   const button=(id,text,action,primary=false)=>{
     const b=document.createElement('button');
     b.id=id;b.textContent=text;b.onclick=action;
+    const path=icons[id];
+    if(path)b.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>');
     if(primary)b.className='primary';
     return b;
   };
@@ -18,12 +28,20 @@
   archive.querySelector('.topbar').prepend(back);
   const cards=new Map((await collectionStore.cards()).cards.map(c=>[c.id,c]));
   const art=id=>collectionStore.art(id);
-  function openLibrary(build){
+  const sortie=document.getElementById('sortie');
+  sortie.hidden=false;
+  sortie.onclick=()=>show('room');
+  window.addEventListener('orcSaved',e=>{
+    selectedFile=e.detail?.filePath;
+    if(!selectedFile)chosen=Math.max(0,state.presets.findIndex(d=>d.name===e.detail?.name));
+  });
+  function openLibrary(build,source){
+    if(source!==undefined&&!window.orcLoadDeck(source))return;
     filter='all';route='archive';shell.hidden=true;archive.hidden=false;
     window.dispatchEvent(new Event('resize'));
     if(build)document.getElementById('deckName').focus();
   }
-  let selectedFile, filter='all', slide=0;
+  let selectedFile, filter='all';
   const find=q=>shell.querySelector(q);
   function add(parent,id,text,fn){
     const b=button(id,text,fn);
@@ -46,7 +64,7 @@
       grid.querySelectorAll('button[data-index]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.index)===chosen));
       const empty=filter==='custom' && decks.length===2;
       panel.hidden=empty;
-      find('#details').disabled=empty;
+      find('#details').disabled=empty;find('#edit').disabled=empty;
       find('#start').disabled=mobile||empty||!deck.cardIds.length;
     };
     const populate=()=>{
@@ -64,7 +82,7 @@
         const count=document.createElement('small');count.textContent=(i<2?'预设':'自组')+' · '+d.cardIds.length+' 张';
         b.append(cover(i),name,count);
       });
-      add(grid,'create','＋',()=>openLibrary(true)).title='组建牌组';
+      add(grid,'create','＋',()=>openLibrary(true,null)).title='组建牌组';
       preview();
     };
     for(const [key,title] of [['all','全部牌组'],['preset','预设牌组'],['custom','自组牌组']]){
@@ -76,8 +94,8 @@
     }
     const tools=find('.tools');
     add(tools,'home','总部',()=>show('home'));
-    add(tools,'edit','组牌',()=>openLibrary(true));
-    add(tools,'pool','收藏',()=>openLibrary(false));
+    add(tools,'edit','编辑',()=>openLibrary(true,decks[chosen]));
+    add(tools,'library','收藏',()=>openLibrary(false));
     add(tools,'details','详情',()=>{
       const dlg=find('dialog'),list=dlg.querySelector('section');
       const ids=decks[chosen].cardIds;
@@ -97,29 +115,13 @@
   }
   function renderHome(){
     const board=find('.board');
-    const pages=[['联合兵种演习','进入作战室',()=>show('room')],['卡牌收藏',cards.size+' 张卡牌',()=>openLibrary(false)],['我的牌组',decks.length+' 副牌组',()=>openLibrary(true)]];
-    const hero=add(board,'battle','',()=>pages[slide][2]());
-    const dots=find('.dots');
-    function switchTo(i){
-      slide=i;hero.dataset.slide=i;
-      hero.textContent=pages[i][0]+'\n'+pages[i][1];
-      Array.from(dots.children).forEach((b,j)=>b.classList.toggle('on',i===j));
-    }
-    pages.forEach(([title],i)=>add(dots,'slide'+i,'',()=>switchTo(i)).ariaLabel=title);
-    switchTo(slide);
-    add(board,'library','收藏',()=>openLibrary(false));
-    add(board,'training','训练模式',()=>show('room'));
-    add(board,'edit','我的\n牌组',()=>openLibrary(true));
-    add(board,'box','卡牌库',()=>openLibrary(false));
-    add(board,'studio',mobile?'组牌':'工坊',()=>mobile?openLibrary(true):send('studio'));
-    decks.slice(0,5).forEach((d,i)=>{
-      const b=add(find('.rack'),'quick'+i,'',()=>{
-        chosen=i;selectedFile=d.filePath;filter='all';show('room');
-      });
-      b.title=d.name;b.ariaLabel=d.name;b.append(cover(i));
-    });
+    add(board,'battle','进入作战室',()=>show('room'));
+    add(board,'library','收藏与组牌',()=>openLibrary(false));
+    if(!mobile)add(board,'studio','DIY 工坊',()=>send('studio'));
   }
   async function show(page){
+    if(route==='archive'&&!window.orcLeaveDeck())return;
+    document.getElementById('magnifier').hidden=true;
     route=page;
     archive.hidden=true;shell.hidden=false;
     if(page==='report'){
@@ -141,16 +143,13 @@
     if(!decks[chosen])chosen=0;
     shell.dataset.page=page;
     shell.innerHTML=`<header><button id="logo" aria-label="返回总部">★</button><b>本地指挥官</b><span>◆  ${cards.size} 张</span><span>◈  ${decks.length} 副</span></header>
-      <aside></aside><div class="board">${page==='room'?
+      <div class="board">${page==='room'?
       '<nav class="modes"></nav><div class="grid"></div><div class="tools"></div><section class="selected"><h2></h2><i></i><p></p><strong>训练模式</strong></section>':
-      '<div class="dots"></div><div class="rack"></div>'}</div>
+      ''}</div>
       <dialog><section></section><form method="dialog"><button>关闭</button></form></dialog>`;
     find('#logo').onclick=()=>show('home');
     if(!mobile)add(find('header'),'exit','退出',()=>send('exit'));
-    const rail=find('aside');
-    add(rail,'playMode','开始',()=>show('room')).classList.toggle('on',page==='room');
-    add(rail,'cardsMode','卡牌',()=>openLibrary(false));
-    add(rail,'baseMode','总部',()=>show('home'));
+    if(page==='room'&&!mobile)add(find('header'),'studio','DIY 工坊',()=>send('studio'));
     if(page==='room')renderRoom();else renderHome();
   }
   document.addEventListener('keydown',e=>{

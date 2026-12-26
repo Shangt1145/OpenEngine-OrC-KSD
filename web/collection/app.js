@@ -57,10 +57,10 @@
     padX = compact ? 8 : 12;
     padY = compact ? 6 : 10;
     const avail = Math.max(80, gridWrap.clientWidth - padX * 2);
-    const targetW = compact ? 108 : 132;
+    const targetW = compact ? 108 : 184;
     cols = Math.max(1, Math.floor((avail + gap) / (targetW + gap)));
     cardW = Math.max(64, Math.floor((avail - gap * (cols - 1)) / cols));
-    cardH = Math.round(cardW * 1.42);
+    cardH = Math.round(cardW * 1.402);
     rowH = cardH + gap;
   }
 
@@ -68,12 +68,52 @@
     countsEl.textContent = `${total} 张`;
   }
 
+  const labels={infantry:'步兵',tank:'坦克',artillery:'炮兵',fighter:'战斗机',bomber:'轰炸机',
+    Standard:'普通',Limited:'限定',Special:'特殊',Elite:'精英',ambush:'伏击',blitz:'闪击',
+    fury:'狂怒',smokescreen:'烟幕',guard:'守护',heavyArmor1:'重甲 1',heavyArmor2:'重甲 2',
+    heavyArmor3:'重甲 3',mobilize:'动员',alpine:'山地',pincer:'钳击',covert:'隐蔽',intel:'情报'};
+  const label=k=>Object.hasOwn(labels,k)?labels[k]:k;
+  const rules=c=>[...(c.traits||[]).map(label),c.text].filter(Boolean).join(' · ');
+  const costs=new Set();
+  const magnifier=$('magnifier');
+  function setupFilters(){
+    for(let n=0;n<=9;n++){
+      const b=document.createElement('button');
+      b.textContent=n===9?'9+':n;b.id='fee'+n;
+      b.onclick=()=>{
+        if(costs.has(n))costs.delete(n);else costs.add(n);
+        b.classList.toggle('active',costs.has(n));applyFilter();
+      };
+      $('costs').append(b);
+    }
+    function options(id,title,values){
+      const select=$(id);
+      select.add(new Option(title,''));
+      for(const v of [...new Set(values.filter(Boolean))].sort())select.add(new Option(label(v),v));
+      select.onchange=()=>applyFilter();
+    }
+    options('branch','兵种',allCards.filter(c=>c.type==='unit').map(c=>c.unit));
+    options('rarity','稀有度',allCards.map(c=>c.rarity));
+    options('trait','关键词',allCards.flatMap(c=>c.traits||[]));
+    $('resetFilters').onclick=()=>{
+      for(const id of ['trait','rarity','branch','factionFilter','search'])$(id).value='';
+      query=factionValue='';costs.clear();sortSelect.value=sortMode='default';
+      $('costs').querySelectorAll('button').forEach(b=>b.classList.remove('active'));
+      typeTabs.querySelector('[data-type=all]').click();applyFilter();
+    };
+  }
+
   function applyFilter(resetScroll = true) {
+    magnifier.hidden=true;
     const q = query.trim().toLowerCase();
     let list = allCards.filter(c => {
       if (typeFilter !== 'all' && c.type !== typeFilter) return false;
       if (factionValue && c.faction !== factionValue) return false;
-      if (q.length && !`${c.name} ${c.text} ${c.id}`.toLowerCase().includes(q)) return false;
+      if(costs.size&&!costs.has(Math.min(9,c.cost)))return false;
+      if($('branch').value && $('branch').value!==c.unit)return false;
+      if($('trait').value && !c.traits?.includes($('trait').value))return false;
+      if($('rarity').value && $('rarity').value!==c.rarity)return false;
+      if (q.length && !`${c.name} ${rules(c)} ${c.id}`.toLowerCase().includes(q)) return false;
       return true;
     });
     if (sortMode === 'cost') {
@@ -97,20 +137,36 @@
     const el = document.createElement('article');
     el.className = 'card';
     el.dataset.id = c.id;
-    const art = c.art
-      ? `<img loading="lazy" decoding="async" alt="" src="${esc(collectionStore.art(c.id))}" onerror="this.remove()">`
-      : '';
-    el.innerHTML = `
-      <div class="card-art">
-        <div class="art-fallback">${esc(c.name.slice(0, 4))}</div>
-        ${art}
-      </div>
-      <div class="card-top">
-        <span class="card-cost">${c.cost}</span>
-        <span class="card-name">${esc(c.name)}</span>
-      </div>
-      <div class="card-text">${esc(c.text || '（无效果文本）')}</div>
-      <span class="card-type-dot">${esc(typeLabel[c.type] || c.type)}</span>`;
+    el.draggable=true;
+    const unit=c.type==='unit';
+    const img=c.art?'<img draggable="false" src="'+esc(collectionStore.art(c.id))+'" alt="">':'';
+    const body=rules(c);
+    el.innerHTML=`<div class="face ${unit?'unit':c.type==='counter'?'counter':'order'}">
+      <div class="illustration">${img||esc(label(c.unit)||typeLabel[c.type])}</div>
+      <i class="frame"></i><b class="price">${c.cost}</b>
+      <strong style="font-size:${Math.min(7,73/Math.max(1,c.name.length))}cqw">${esc(c.name)}</strong>
+      ${unit?`<i class="emblem" data-unit="${esc(c.unit)}"></i><b class="k">K</b><b class="op">${c.op??'–'}</b>
+      <b class="atk">${c.attack??'–'}</b><b class="hp">${c.defense??'–'}</b>`:''}
+      <div class="rules" style="font-size:${body.length>58?3.45:body.length>32?4.15:5.4}cqw">${esc(body)}</div></div>`;
+    el.onpointerenter=e=>{
+      if(e.pointerType==='touch'||e.buttons||document.body.classList.contains('dragging'))return;
+      const r=el.getBoundingClientRect();
+      magnifier.replaceChildren(el.firstElementChild.cloneNode(true));
+      const caption=document.createElement('p');caption.textContent=body;
+      if(body.length>48)magnifier.append(caption);
+      magnifier.hidden=false;
+      const w=magnifier.offsetWidth;
+      magnifier.style.left=Math.max(4,r.right+w+16<innerWidth?r.right+10:r.left-w-10)+'px';
+      magnifier.style.top=Math.max(4,Math.min(innerHeight-magnifier.offsetHeight-6,r.top-60))+'px';
+    };
+    el.onpointerleave=()=>magnifier.hidden=true;
+    el.oncontextmenu=e=>{e.preventDefault();removeFromDeck(c.id);};
+    el.ondragstart=e=>{
+      magnifier.hidden=true;
+      e.dataTransfer.setData('application/x-orc-card',c.id);
+      e.dataTransfer.effectAllowed='copy';document.body.classList.add('dragging');
+    };
+    el.ondragend=()=>document.body.classList.remove('dragging');
     return el;
   }
 
@@ -175,22 +231,9 @@
       detailEl.innerHTML = '<div class="placeholder">选择一张卡牌查看详情</div>';
       return;
     }
-    const art = c.art
-      ? `<img alt="" src="${esc(collectionStore.art(c.id))}" onerror="this.remove()">`
-      : '';
-    const stats = c.type === 'unit'
-      ? `<div class="detail-stats"><span>攻击 <b>${c.attack ?? '-'}</b></span><span>防御 <b>${c.defense ?? '-'}</b></span><span>费用 <b>${c.cost}</b></span></div>`
-      : `<div class="detail-stats"><span>费用 <b>${c.cost}</b></span></div>`;
+    const stats=c.type==='unit'?` · 攻防 ${c.attack}/${c.defense} · 行动 ${c.op??'–'}`:'';
     detailEl.innerHTML = `
       <div class="detail-card">
-        <div class="detail-face">
-          <div class="face-art">
-            <div class="art-fallback">${esc(c.name.slice(0, 4))}</div>
-            ${art}
-          </div>
-          <div class="face-band">${esc(c.name)}</div>
-          <span class="face-cost">${c.cost}</span>
-        </div>
         <div class="detail-info">
           <h3 class="detail-name">${esc(c.name)}</h3>
           <div class="detail-meta">
@@ -199,11 +242,10 @@
             ${c.origin ? `<span class="badge">${esc(c.origin)}</span>` : ''}
             ${c.set ? `<span class="badge">${esc(c.set)}</span>` : ''}
           </div>
-          ${stats}
-          <div class="detail-id">${esc(c.id)}</div>
+          <div>费用 ${c.cost}${stats}</div>
         </div>
       </div>
-      <div class="detail-text">${esc(c.text || '（无效果文本）')}</div>
+      <div class="detail-text">${esc(rules(c) || '无额外效果')}</div>
       <div class="detail-actions">
         <button id="addToDeck" class="btn-primary" type="button">加入牌组 +</button>
         <button id="removeFromDeck" class="btn-ghost" type="button">移除一张</button>
@@ -212,6 +254,50 @@
     $('removeFromDeck').addEventListener('click', () => removeFromDeck(c.id));
   }
 
+  const target=document.querySelector('.side');
+  const switchPanel=$('switchPanel');
+  switchPanel.onclick=()=>{
+    const expanded=target.classList.toggle('expanded');
+    switchPanel.textContent=expanded?'返回卡池':'管理牌组';
+    gridWrap.hidden=expanded;
+    if(!expanded)window.dispatchEvent(new Event('resize'));
+  };
+  window.matchMedia('(max-width:760px)').addEventListener('change',()=>{
+    if(target.classList.contains('expanded'))switchPanel.click();
+  });
+  target.ondragover=e=>{
+    if(e.dataTransfer.types.includes('application/x-orc-card')){
+      e.preventDefault();e.dataTransfer.dropEffect='copy';
+    }
+  };
+  target.ondrop=e=>{
+    e.preventDefault();document.body.classList.remove('dragging');
+    const id=e.dataTransfer.getData('application/x-orc-card');
+    if(cardMap.has(id)){selectCard(id);addToDeck(id);}
+  };
+  let baseline='[]';
+  const dirty=()=>JSON.stringify(deck)!==baseline;
+  window.orcLeaveDeck=()=>!dirty()||confirm('修改尚未保存。作战室只能使用已保存的牌组，仍然离开？');
+  function loadDeck(d){
+    if(dirty()&&!confirm('放弃尚未保存的牌组修改？'))return false;
+    deck=d?d.cardIds.slice():[];
+    deckNameInput.value=d?.name||'';
+    baseline=JSON.stringify(deck);
+    window.dispatchEvent(new CustomEvent('orcSaved',{detail:d}));
+    renderDeck();return true;
+  }
+  window.orcLoadDeck=loadDeck;
+  $('newDeck').onclick=()=>{if(loadDeck(null))deckNameInput.focus();};
+  $('copyDeck').onclick=()=>{
+    if(!deck.length)return toast('请先加入卡牌',true);
+    deckNameInput.value=deckNameInput.value.slice(0,26)+' 副本';
+    baseline='[]';deckNameInput.select();
+  };
+  deckListEl.oncontextmenu=e=>{
+    const row=e.target.closest('.deck-row');
+    if(row){e.preventDefault();removeFromDeck(row.dataset.id);}
+  };
+  gridWrap.addEventListener('scroll',()=>magnifier.hidden=true);
   function addToDeck(id) {
     const c = cardMap.get(id);
     if (!c) { return; }
@@ -241,7 +327,7 @@
       const c = cardMap.get(id);
       rows.push(`
         <div class="deck-row" data-id="${esc(id)}">
-          <span class="d-name">${esc(c ? c.name : id)}</span>
+          <b>${c?.cost??"?"}</b><span class="d-name">${esc(c ? c.name : id)}</span>
           <span class="d-count">×${n}</span>
           <button type="button" title="移除一张" aria-label="移除一张">−</button>
         </div>`);
@@ -267,9 +353,7 @@
     savedDecksEl.querySelectorAll('.saved-deck').forEach(row => {
       const d = savedDecks[Number(row.dataset.index)];
       row.querySelector('.deck-load').addEventListener('click', () => {
-        deckNameInput.value=d.name;
-        deck = (d.cardIds || []).slice();
-        renderDeck();
+        if(!loadDeck(d))return;
         toast(`已载入牌组：${d.name}`);
       });
       row.querySelector('.deck-del').addEventListener('click', () => deleteDeck(d.filePath));
@@ -283,10 +367,13 @@
       if (!name) { throw new Error('请先填写牌组名称'); }
       if (!deck.length) { throw new Error('牌组至少需要 1 张卡'); }
       if(savedDecks.some(d=>d.name===name) && !confirm('覆盖同名牌组？')) return;
-      const data = await collectionStore.save(name,deck);
+      const snapshot=deck.slice();
+      const data = await collectionStore.save(name,snapshot);
       if (!data.ok) { throw new Error(data.error || '保存失败'); }
       savedDecks = data.decks || [];
       renderSavedDecks();
+      baseline=JSON.stringify(snapshot);
+      window.dispatchEvent(new CustomEvent('orcSaved',{detail:savedDecks.find(d=>d.name===name)}));
       window.__orcLastOp = { type: 'save', done: true, ok: true, error: '' };
       toast(`已保存牌组：${name}`);
     } catch (e) {
@@ -299,10 +386,12 @@
     window.__orcLastOp = { type: 'delete', done: false, ok: false, error: '' };
     try {
       if(!window.orcChecking && !confirm('确认删除这副牌组？')) return;
+      const removed=savedDecks.find(d=>d.filePath===filePath);
       const data = await collectionStore.remove(filePath);
       if (!data.ok) { throw new Error(data.error || '删除失败'); }
       savedDecks = data.decks || [];
       renderSavedDecks();
+      if(removed?.name===deckNameInput.value&&!dirty())loadDeck(null);
       window.__orcLastOp = { type: 'delete', done: true, ok: true, error: '' };
       toast('已删除牌组');
     } catch (e) {
@@ -388,10 +477,11 @@
 
   saveDeckBtn.addEventListener('click', saveDeck);
   deckNameInput.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { saveDeck(); }
+    if (e.key === 'Enter'&&!e.isComposing) { saveDeck(); }
   });
 
   document.addEventListener('keydown', e => {
+    if($('app').hidden)return;
     const tag = (e.target && e.target.tagName || '').toLowerCase();
     const typing = tag === 'input' || tag === 'select' || tag === 'textarea';
     if (e.key === 'Escape') {
@@ -521,6 +611,7 @@
       allCards = cardsRes.cards || [];
       cardMap = new Map(allCards.map(c => [c.id, c]));
       savedDecks = decksRes.decks || [];
+      setupFilters();
       const factions = Array.from(new Set(allCards.map(c => c.faction).filter(Boolean)))
         .sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
       factionFilter.innerHTML = '<option value="">全部阵营</option>' +

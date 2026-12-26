@@ -64,11 +64,35 @@ internal sealed partial class CollectionWebPrototype
         return !string.IsNullOrWhiteSpace(official) && File.Exists(official) ? official : null;
     }
 
+    private Dictionary<string,JsonObject> CardMetadata()
+    {
+        // Read the same compiled table used by matches, including enabled overrides.
+        string? runtime=null;
+        try
+        {
+            if(pool.Any(c=>c.Origin!="官方"))
+            {
+                try {runtime=service.BuildRuntimePack();}
+                catch(InvalidDataException e){Console.Error.WriteLine(e.Message);}
+            }
+            var path=Path.Combine(runtime??service.BasePackRoot,"data","cards.json");
+            var table=new Dictionary<string,JsonObject>();
+            foreach(var row in JsonNode.Parse(File.ReadAllText(path))!.AsArray().OfType<JsonObject>())
+                table[row["id"]!.ToString()]=row;
+            if(runtime==null)
+                foreach(var c in pool.Where(c=>c.Origin!="官方"))table.Remove(c.CardId);
+            return table;
+        }
+        finally {if(runtime!=null)service.CleanupRuntimePack(runtime);}
+    }
+
     private string BuildCardsJson()
     {
+        var metadata=CardMetadata();
         var arr = new JsonArray();
         foreach (var c in pool)
         {
+            var row=metadata.GetValueOrDefault(c.CardId);
             arr.Add(new JsonObject
             {
                 ["id"] = c.CardId,
@@ -76,6 +100,10 @@ internal sealed partial class CollectionWebPrototype
                 ["type"] = c.Type,
                 ["faction"] = c.Faction,
                 ["cost"] = c.Cost,
+                ["op"] = row?["operationCost"]?.DeepClone(),
+                ["unit"] = row?["type"]?.ToString(),
+                ["rarity"] = row?["rarity"]?.ToString(),
+                ["traits"] = row?["keywords"]?.DeepClone(),
                 ["attack"] = c.Attack is int a ? JsonValue.Create(a) : null,
                 ["defense"] = c.Defense is int d ? JsonValue.Create(d) : null,
                 ["text"] = c.Text,
@@ -216,6 +244,12 @@ internal sealed partial class CollectionWebPrototype
                 {
                     return BytesResponse(env, 400, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson(ex.Message)), noStore: true);
                 }
+            }
+            if(path.StartsWith("/api/frame/",StringComparison.Ordinal))
+            {
+                var name=path["/api/frame/".Length..];
+                if(System.Text.RegularExpressions.Regex.IsMatch(name,@"^[a-z-]+[.]png$"))
+                    return BytesResponse(env,200,"image/png",File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"Astral",name)),noStore:false);
             }
             if (path.StartsWith("/api/art/", StringComparison.Ordinal))
             {
@@ -387,8 +421,49 @@ internal sealed partial class CollectionWebPrototype
                     else if(menu.Report==null)
                     {
                         await Shot("ui-home");
-                        await Click("battle");
+                        await Click("library");
+                        await Shot("ui-collection");
+                        await Click("fee1");
+                        await EvalAsync(webView, """
+                            (() => {
+                              const input=document.getElementById('search');
+                              input.value='zz_entry_test';
+                              input.dispatchEvent(new Event('input',{bubbles:true}));
+                            })()
+                            """);
+                        if(!await WaitUntilAsync(webView,"window.__orcDebug().filtered===1 && !!document.querySelector('.card[data-id=zz_entry_test] .op')",4000))
+                            throw new Exception("演习部队筛选失败");
+                        await EvalAsync(webView,"document.querySelector('.card').dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}))");
+                        await Shot("ui-hover");
+                        await EvalAsync(webView, """
+                            (() => {
+                              const card=document.querySelector('.card'), drop=document.querySelector('.side');
+                              const dataTransfer=new DataTransfer();
+                              for(const [el,event] of [[card,'dragstart'],[drop,'dragover'],[drop,'drop'],[card,'dragend']])
+                                el.dispatchEvent(new DragEvent(event,{bubbles:true,cancelable:true,dataTransfer}));
+                            })()
+                            """);
+                        if(await EvalAsync(webView,"window.__orcDebug().deck.length")!="1")throw new Exception("拖入失败");
+                        await EvalAsync(webView, """
+                            (() => {
+                              const card=document.querySelector('.card');
+                              for(let i=0;i<12;i++)card.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
+                              card.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}));
+                              document.getElementById('deckName').value='试打演习';
+                            })()
+                            """);
+                        await Click("saveDeck");
+                        if(!await WaitUntilAsync(webView,"window.__orcLastOp?.ok===true",5000) ||
+                            service.ListV5Decks().Single().CardIds.Count!=12)throw new Exception("牌组保存失败");
+                        await Shot("ui-saved");
+                        await Click("newDeck");
+                        await EvalAsync(webView,"document.querySelector('.deck-load').click()");
+                        if(await EvalAsync(webView,"window.__orcDebug().deck.length")!="12")
+                            throw new Exception("重新载入牌组失败");
+                        await Click("sortie");
                         await Shot("ui-room");
+                        if(await EvalAsync(webView,"document.querySelector('#pick2')?.getAttribute('aria-pressed')==='true'")!="true")
+                            throw new Exception("没有默认选中新保存的牌组");
                         await Click("custom");
                         await Click("preset");
                         await Click("pick1");
