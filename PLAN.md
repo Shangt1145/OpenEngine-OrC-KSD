@@ -106,3 +106,6 @@ Studio 锁构建 0 警告错误。--verify-ui-init、--verify-backend、--verify
 
 ## 2026-12-26 OpenEngine 品牌动画管道钳版
 使用根目录 icon.blend 的原齿轮和立方体顶点局部轴，输出 ../OE-Pipe/OpenEngine-Pipe.blend 与 OpenEngine.mp4。末帧管道钳按原斜盒三轴适配，金属到白色标志阶段改变模型比例。机械声独立合成。未接入客户端。保留原始文件。
+
+## OpenEngine 最终版开屏接入
+正常启动播放 OE-Pipe/variants/frames/0001-0120.mkv 的静音 WebM 转码版本，播完进入菜单。试打及自动测试走原有入口。隔离构建验证正常窗口播放完成并显示主菜单，试打进入战斗且无开屏事件。Studio 全流程自检另遇 Index was outside the bounds of the array，需单独排查。

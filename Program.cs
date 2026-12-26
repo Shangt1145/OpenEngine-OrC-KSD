@@ -93,7 +93,9 @@ internal static class Program
                 Console.WriteLine("DECK_SAVE_OK "+svc.WorkspaceRoot);
                 return 0;
             }
-            return args.Length==0 ? Lobby(args,null,null) : Play(args,null);
+            if (args.Length != 0) return Play(args,null);
+            StartupIntro.Play();
+            return Lobby(args,null,null);
         }
         catch(Exception ex)
         {
