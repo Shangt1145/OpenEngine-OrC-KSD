@@ -1,0 +1,44 @@
+using System.Text.Json.Nodes;
+using Kards.Ui.OrcxBridge;
+namespace OrC.Studio;
+public sealed partial class StudioMainForm
+{
+    string GraphPath(string path)
+    {
+        var key=System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant()));
+        return Path.Combine(_service.WorkspaceRoot,"studio-layout",Convert.ToHexString(key)+".json");
+    }
+    void SaveLayout(string path)
+    {
+        if(!path.EndsWith(".orcard",StringComparison.OrdinalIgnoreCase))return;
+        if(!TryGetDiyDocument(out var doc,out _)||doc is null)return;
+        if(_centerTabs.SelectedIndex==2&&_canvas.Graph.IsRepresentable)RememberGraph(doc);
+        var items=new JsonArray();
+        foreach(var (index,item) in _graphs){
+            if(!JsonNode.DeepEquals(item.Effect,doc.GetEffectAt(index)))continue;
+            items.Add(new JsonObject{["index"]=index,["effect"]=item.Effect.DeepClone(),["graph"]=OrcxEffectGraphSerializer.ToJson(item.Graph)});
+        }
+        if(items.Count==0)return;
+        var file=GraphPath(path);Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var temp=file+"."+Guid.NewGuid().ToString("N");
+        File.WriteAllText(temp,items.ToJsonString());File.Move(temp,file,true);
+    }
+    void RestoreLayout(string path)
+    {
+        var file=GraphPath(path);
+        if(!File.Exists(file))return;
+        try{
+            if(!TryGetDiyDocument(out var doc,out _)||doc is null)return;
+            foreach(var row in JsonNode.Parse(File.ReadAllText(file))!.AsArray().OfType<JsonObject>()){
+                var index=row["index"]!.GetValue<int>();
+                if(doc.GetEffectJson(index) is not {} token||!JsonNode.DeepEquals(token,row["effect"]))continue;
+                var graph=OrcxEffectGraphSerializer.FromJson(row["graph"]!.AsObject());
+                if(OrcxEffectGraphGroups.ValidateGroups(graph).Count!=0)continue;
+                var expected=doc.GetEffectGraph(index,_actions);
+                if(!expected.IsRepresentable||!JsonNode.DeepEquals(OrcxEffectGraphCompiler.CompileToEffect(graph,_actions),
+                    OrcxEffectGraphCompiler.CompileToEffect(expected,_actions)))continue;
+                _graphs[index]=(token,graph);
+            }
+        }catch(Exception ex){_graphs.Clear();Note("布局不可用，按源码重建 · "+ex.Message);}
+    }
+}

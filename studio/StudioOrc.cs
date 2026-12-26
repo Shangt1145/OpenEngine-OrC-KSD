@@ -1,0 +1,207 @@
+using System.Text.Json.Nodes;
+using Kards.Ui.OrcxBridge;
+
+namespace OrC.Studio;
+
+public sealed partial class StudioMainForm
+{
+    private string? _pendingOrcSource;
+
+    private bool IsOrcMode => OrcxOrcDocument.IsOrcSource(_editor.Text);
+
+    private bool TryGetDiyDocument(out OrcxDiyDocument? doc, out string error)
+    {
+        doc = null;
+        error = "";
+        if (IsOrcMode)
+        {
+            var compiled = _service.CompileOrcSource(_editor.Text, _currentProject?.RootPath);
+            if (compiled.Ok && compiled.Document is not null)
+            {
+                doc = compiled.Document;
+                return true;
+            }
+            error = compiled.Diagnostics.FirstOrDefault(d => d.Severity == "error")?.Message
+                    ?? compiled.Diagnostics.FirstOrDefault()?.Message
+                    ?? "Orc 源码编译失败";
+            return false;
+        }
+        try
+        {
+            doc = OrcxDiyDocument.Parse(_editor.Text);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
+
+    private string CurrentCardId()
+    {
+        try
+        {
+            if (IsOrcMode)
+            {
+                var id = OrcxOrcDocument.Parse(_editor.Text).GetHeadText("id");
+                if (id.Length > 0) { return id; }
+                var compiled = _service.CompileOrcSource(_editor.Text, _currentProject?.RootPath);
+                return compiled.Card?.Head.Id ?? "";
+            }
+            return OrcxDiyDocument.Parse(_editor.Text).GetHeadText("id");
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private void ApplyFormToOrc(OrcxOrcDocument orc)
+    {
+        if (!_formDirty) { return; }
+        foreach (var k in _formFields.Keys)
+        {
+            var value = GetFormText(k);
+            if (value == _original.GetValueOrDefault(k)) { continue; }
+            if (k is "cost" or "opCost" or "attack" or "defense")
+            {
+                if (!int.TryParse(value, out var n) || n < 0) { throw new InvalidDataException(k + " 必须是非负整数"); }
+                orc.SetHeadInt(k, n);
+            }
+            else if (k == "keywords")
+            {
+                orc.SetKeywords(value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            }
+            else if (k == "unitTypes")
+            {
+                orc.SetUnitTypes(value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            }
+            else if (k == "type")
+            {
+                orc.SetCardType(value);
+            }
+            else
+            {
+                orc.SetHeadText(k, value);
+            }
+        }
+        if (_formBody.Text != _original.GetValueOrDefault("body"))
+        {
+            orc.SetEffectBody(0, _formBody.Text);
+        }
+    }
+
+    private void ApplyGraphToOrc(OrcxOrcDocument orc)
+    {
+        if (!_graphDirty) { return; }
+        if (_canvas.Graph.Nodes.Any(n => n.Kind != "action" && !_canvas.Graph.Edges.Any(e => e.FromNodeId == n.Id)))
+        {
+            throw new InvalidDataException("请连接或移除未使用的数据节点");
+        }
+        var errors = OrcxEffectGraphCompiler.Validate(_canvas.Graph, _actions);
+        if (errors.Count > 0) { throw new InvalidDataException(errors[0]); }
+        var warnings = OrcxEffectGraphCompiler.Compile(_canvas.Graph).Warnings;
+        if (warnings.Count > 0) { throw new InvalidDataException(warnings[0]); }
+        var effect = OrcxEffectGraphCompiler.CompileToEffect(_canvas.Graph, _actions);
+        if (!orc.SetEffectFromJson(_effect, effect, out var diagnostics))
+        {
+            var first = diagnostics.FirstOrDefault(d => d.Severity == "error")?.Message ?? "节点图无法写入 Orc 源码";
+            throw new InvalidDataException(first);
+        }
+    }
+
+    private OrcxDiyDocument BuildOrcDraft(out string newSource)
+    {
+        var orc = OrcxOrcDocument.Parse(_editor.Text);
+        ApplyFormToOrc(orc);
+        ApplyGraphToOrc(orc);
+        newSource = orc.ToSource();
+        var compiled = _service.CompileOrcSource(newSource, _currentProject?.RootPath);
+        if (!compiled.Ok || compiled.Document is null)
+        {
+            var first = compiled.Diagnostics.FirstOrDefault(d => d.Severity == "error")?.Message ?? "Orc 源码编译失败";
+            throw new InvalidDataException(first);
+        }
+        return compiled.Document;
+    }
+
+    private bool FlushOrc()
+    {
+        if (!_formDirty && !_graphDirty) { return true; }
+        try
+        {
+            if (_editor.ReadOnly) { throw new InvalidDataException("只读来源"); }
+            var doc = BuildOrcDraft(out var newSource);
+            if (_graphDirty) { RememberGraph(doc); }
+            if (_formDirty) { SnapshotForm(); }
+            _graphDirty = false;
+            _editor.Text = newSource;
+            Note("已同步，Ctrl+S 保存");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Note("已保留当前编辑 · " + ex.Message);
+            return false;
+        }
+    }
+
+    private void RefreshStructurePreview()
+    {
+        if (!IsOrcMode)
+        {
+            _structureBox.Text = OrcxDiyStructurePreview.Build(_editor.Text);
+            return;
+        }
+        var compiled = _service.CompileOrcSource(_editor.Text, _currentProject?.RootPath);
+        if (compiled.Ok && compiled.Document is not null)
+        {
+            _structureBox.Text = OrcxDiyStructurePreview.Build(compiled.Document.ToJson());
+            return;
+        }
+        _structureBox.Text = "Orc 源码尚未通过编译，无法生成结构预览：\n"
+            + string.Join("\n", compiled.Diagnostics.Select(d => $"{d.Code} 第 {d.Line} 行: {d.Message}"));
+    }
+
+    private void ConvertCurrentJsonToOrc()
+    {
+        if (!Flush()) { return; }
+        if (IsOrcMode) { WarnText("当前文件已经是新版 Orc 源码。"); return; }
+        if (_editor.ReadOnly || (_currentFilePath is not null && _service.IsReadOnlySourcePath(_currentFilePath)))
+        {
+            WarnText("只读来源不能直接转换，请先复制到我的散卡或工程。");
+            return;
+        }
+        var source = _service.ConvertJsonToOrcSource(_editor.Text, out var diagnostics, _currentProject?.RootPath);
+        var errors = diagnostics.Where(d => d.Severity == "error").ToList();
+        if (errors.Count > 0)
+        {
+            ShowErrors(errors.Select(d => $"第 {d.Line} 行 [{d.Code}] {d.Message}").ToList());
+            _statusLabel.Text = $"✘ 无法无损转为 Orc 源码（{errors.Count} 项，详见错误列表）";
+            return;
+        }
+        _editor.Text = source;
+        _dirty = true;
+        UpdateTitle();
+        ShowErrors(diagnostics.Where(d => d.Severity == "warning").Select(d => $"第 {d.Line} 行 [warning] {d.Message}").ToList());
+        _statusLabel.Text = "已转为新版 Orc 源码，Ctrl+S 保存";
+    }
+
+    private void ValidateCurrentDetailed()
+    {
+        if (!Flush()) { return; }
+        if (_currentFilePath is null) { return; }
+        var diagnostics = _service.ValidateSourceTextDetailed(_currentFilePath, _editor.Text, _currentProject?.RootPath);
+        var lines = diagnostics.Select(d =>
+            (d.Severity == "warning" ? "⚠ " : "") +
+            (d.Line > 0 ? $"第 {d.Line} 行 " : "") +
+            $"[{d.Code}] {d.Message}").ToList();
+        ShowErrors(lines);
+        var errors = diagnostics.Count(d => d.Severity != "warning");
+        var warnings = diagnostics.Count(d => d.Severity == "warning");
+        _statusLabel.Text = errors == 0
+            ? (warnings == 0 ? "✔ 编译/脚本校验通过" : $"✔ 校验通过（{warnings} 条警告）")
+            : $"✘ 校验未通过（{errors} 项，双击可跳行）";
+    }
+}

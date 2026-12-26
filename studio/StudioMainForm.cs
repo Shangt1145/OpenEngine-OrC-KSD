@@ -11,9 +11,9 @@ namespace OrC.Studio;
 /// </summary>
 public sealed partial class StudioMainForm : Form
 {
-    private static readonly Color Bg = Color.FromArgb(20, 26, 23);
-    private static readonly Color PanelBg = Color.FromArgb(30, 40, 34);
-    private static readonly Color EditorBg = Color.FromArgb(15, 21, 18);
+    private static readonly Color Bg = Color.FromArgb(24, 29, 34);
+    private static readonly Color PanelBg = Color.FromArgb(35, 42, 49);
+    private static readonly Color EditorBg = Color.FromArgb(21, 25, 30);
     private static readonly Color Fg = Color.FromArgb(232, 226, 208);
     private static readonly Color Gold = Color.FromArgb(246, 187, 79);
     private static readonly Color Dim = Color.FromArgb(165, 175, 165);
@@ -39,7 +39,7 @@ public sealed partial class StudioMainForm : Form
     };
     private readonly ListBox _errorList = new() { Dock = DockStyle.Bottom, Height = 104 };
     private readonly Label _statusLabel = new() { Dock = DockStyle.Bottom, Height = 26, ForeColor = Gold, Padding = new Padding(6, 5, 0, 0) };
-    private readonly TabControl _centerTabs = new() { Dock = DockStyle.Fill };
+    private readonly StudioTabs _centerTabs = new() { Dock = DockStyle.Fill };
 
     // 表单控件
     private readonly Dictionary<string, Control> _formFields = new();
@@ -71,6 +71,7 @@ public sealed partial class StudioMainForm : Form
 
         BuildLayout();
         StyleInputs(Controls);
+        ApplyTheme(Controls);
         ConnectViews();
 
         _editor.TextChanged += (_, _) => { if (!_loading) { _dirty = true; UpdateTitle(); } };
@@ -108,8 +109,8 @@ public sealed partial class StudioMainForm : Form
         root.Controls.Add(toolbar, 0, 0);
         void AddBtn(string text, Action onClick, int width = 0)
         {
-            var b = new Button { Text = text, AutoSize = width == 0, Width = width, Height = 31, Margin = new Padding(3, 1, 3, 1), BackColor = Color.FromArgb(48, 63, 52), ForeColor = Fg, FlatStyle = FlatStyle.Flat };
-            b.FlatAppearance.BorderColor = Color.FromArgb(80, 100, 86);
+            var b = new Button { Text = text, AutoSize = width == 0, Width = width, Height = 31, Margin = new Padding(3, 1, 3, 1), BackColor = Color.FromArgb(45, 54, 62), ForeColor = Fg, FlatStyle = FlatStyle.Flat };
+            b.FlatAppearance.BorderColor = Color.FromArgb(68, 79, 87);
             b.Click += (_, _) => SafeRun(onClick);
             toolbar.Controls.Add(b);
         }
@@ -117,6 +118,7 @@ public sealed partial class StudioMainForm : Form
         AddBtn("新建工程…", NewProjectDialog);
         AddBtn("打开工程目录…", OpenProjectDirDialog);
         AddBtn("新建卡", NewCardInCurrent);
+        AddBtn("转为 Orc 源码", ConvertCurrentJsonToOrc);
         AddBtn("新建 Mod…", NewModInCurrent);
         AddBtn("保存 (Ctrl+S)", SaveCurrent, 104);
         AddBtn("校验", ValidateCurrent, 66);
@@ -163,12 +165,12 @@ public sealed partial class StudioMainForm : Form
         {
             if (_centerTabs.SelectedIndex == 1) { LoadFormFromCode(); }
             else if (_centerTabs.SelectedIndex == 2) { LoadGraph(0); }
-            else if (_centerTabs.SelectedIndex == 3) { _structureBox.Text = OrcxDiyStructurePreview.Build(_editor.Text); }
+            else if (_centerTabs.SelectedIndex == 3) { RefreshStructurePreview(); }
         };
         columns.Controls.Add(_centerTabs, 1, 0);
 
         // 右栏：动作目录与触发时机
-        var rightTabs = new TabControl { Dock = DockStyle.Fill };
+        var rightTabs = new StudioTabs { Dock = DockStyle.Fill };
         rightTabs.TabPages.Add(BuildPreview());
         var actTab = new TabPage("动作目录") { BackColor = Bg };
         actTab.Controls.Add(_actionList);
@@ -251,13 +253,13 @@ public sealed partial class StudioMainForm : Form
         }
 
         var bodyPanel = new Panel { Dock = DockStyle.Bottom, Height = 140, BackColor = Bg, Padding = new Padding(8) };
-        var bodyLbl = new Label { Text = "首个效果 body（orc 语句，与左侧字段一起回写）：", Dock = DockStyle.Top, Height = 30, ForeColor = Gold };
+        var bodyLbl = new Label { Text = "首个效果方法体（新版 Orc 语句如 Std.Damage(target: enemyHq, amount: 2) / 旧 JSON body 均可）：", Dock = DockStyle.Top, Height = 30, ForeColor = Gold };
         _formBody.BackColor = EditorBg;
         _formBody.ForeColor = Fg;
         bodyPanel.Controls.Add(_formBody);
         bodyPanel.Controls.Add(bodyLbl);
 
-        var applyBtn = new Button { Text = "把表单无损应用回代码视图（保留 steps/if/oncePerTurn/未知字段）", Dock = DockStyle.Bottom, Height = 42, BackColor = Color.FromArgb(62, 82, 66), ForeColor = Fg, FlatStyle = FlatStyle.Flat };
+        var applyBtn = new Button { Text = "把表单无损应用回代码视图（保留 steps/if/oncePerTurn/未知字段）", Dock = DockStyle.Bottom, Height = 42, BackColor = Color.FromArgb(47, 66, 72), ForeColor = Fg, FlatStyle = FlatStyle.Flat };
         applyBtn.Click += (_, _) => SafeRun(ApplyFormToCode);
 
         tab.Controls.Add(layout);
@@ -272,7 +274,7 @@ public sealed partial class StudioMainForm : Form
         var note = new Label
         {
             Dock = DockStyle.Top, Height = 46, ForeColor = Gold, Padding = new Padding(8, 8, 8, 0),
-            Text = "P3 混合节点图画布（执行流 + 数据流连线）将在后续里程碑实现；当前为只读结构树预览，编辑请用代码/表单，所有视图共享同一无损 JSON。",
+            Text = "结构树预览：新版 Orc 源码与旧 JSON .orcard 均支持；代码/表单/节点图/结构共享同一文档，局部写回保留原文与注释。",
         };
         tab.Controls.Add(_structureBox);
         tab.Controls.Add(note);
@@ -408,13 +410,15 @@ public sealed partial class StudioMainForm : Form
             _centerTabs.SelectedIndex=0;
             _currentFilePath = path;
             _editor.Text = File.ReadAllText(path);
+            RestoreLayout(path);
             _editor.SelectionStart = 0;
             _errorList.Items.Clear();
             var readOnly = _service.IsReadOnlySourcePath(path);
             _editor.ReadOnly = readOnly;
             _canvas.Enabled=!readOnly;
             _dirty = false;
-            _statusLabel.Text = readOnly ? "只读来源（官方/已装卡包）：修改后请「新建工程」并粘贴或另存到散卡。" : "已打开 " + path;
+            var mode = IsOrcMode ? "新版 Orc 源码" : "旧版 JSON .orcard（可点「转为 Orc 源码」）";
+            _statusLabel.Text = readOnly ? $"只读来源（{mode}）：修改后请「新建工程」并粘贴或另存到散卡。" : $"已打开（{mode}）：{path}";
         }
         catch (Exception ex) { Warn("打开文件失败", ex); }
         finally { _loading = false; }
@@ -423,11 +427,7 @@ public sealed partial class StudioMainForm : Form
 
     private void ValidateCurrent()
     {
-        if(!Flush())return;
-        if (_currentFilePath is null) { return; }
-        var errors = _service.ValidateSourceText(_currentFilePath, _editor.Text, _currentProject?.RootPath);
-        ShowErrors(errors);
-        _statusLabel.Text = errors.Count == 0 ? "✔ 编译/脚本校验通过" : $"✘ 校验未通过（{errors.Count} 项，双击可跳行）";
+        ValidateCurrentDetailed();
     }
 
     private void SaveCurrent()
@@ -442,6 +442,7 @@ public sealed partial class StudioMainForm : Form
         try
         {
             _service.SaveSourceText(_currentFilePath, _editor.Text, allowDraftOnError: false, projectDirHint: _currentProject?.RootPath);
+            SaveLayout(_currentFilePath);
             _dirty = false;
             ValidateCurrent();
             UpdateTitle();
@@ -480,6 +481,28 @@ public sealed partial class StudioMainForm : Form
         _sync=true;
         try
         {
+            if (IsOrcMode)
+            {
+                var orc = OrcxOrcDocument.Parse(_editor.Text);
+                SetFormValue("name", orc.GetHeadText("name"));
+                SetFormValue("type", orc.CardType);
+                SetFormValue("cost", orc.GetHeadInt("cost", 0).ToString());
+                SetFormValue("opCost", orc.GetHeadInt("opCost", 0).ToString());
+                SetFormValue("attack", orc.GetHeadInt("attack", 0).ToString());
+                SetFormValue("defense", orc.GetHeadInt("defense", 0).ToString());
+                SetFormValue("faction", orc.GetHeadText("faction"));
+                SetFormValue("rarity", orc.GetHeadText("rarity", "Standard"));
+                SetFormValue("unitTypes", string.Join(", ", orc.GetUnitTypes()));
+                SetFormValue("keywords", string.Join(", ", orc.GetKeywords()));
+                SetFormValue("text", orc.GetHeadText("text"));
+                SetFormValue("flavor", orc.GetHeadText("flavor"));
+                _formBody.Text = orc.GetEffectBody(0);
+                _formBody.ReadOnly = _editor.ReadOnly;
+                foreach (var c in _formFields.Values) { c.Enabled = !_editor.ReadOnly; }
+                SnapshotForm();
+                _statusLabel.Text = "新版 Orc 源码：表单/节点图修改会局部写回并保留注释与其它代码";
+                return;
+            }
             var d = OrcxDiyDocument.Parse(_editor.Text);
             SetFormValue("name", d.GetHeadText("name"));
             SetFormValue("type", d.GetHeadText("type", "unit"));
@@ -559,8 +582,17 @@ public sealed partial class StudioMainForm : Form
     {
         if (_actionList.SelectedItem is not OrcxActionInfo a) { return; }
         if(_centerTabs.SelectedIndex==2){_canvas.Add("action",a.Op);return;}
-        var pins = a.Pins.Where(p => p.Required).Select(p => $"{p.Label}: {PlaceholderFor(p)}").ToArray();
-        var text = pins.Length > 0 ? $"{a.Title}({string.Join(", ", pins)})" : a.Title;
+        string text;
+        if (IsOrcMode)
+        {
+            var pins = a.Pins.Where(p => p.Required).Select(p => $"{p.Name}: {PlaceholderFor(p, true)}").ToArray();
+            text = $"{OrcxOrcDocument.OpToCallName(a.Op)}({string.Join(", ", pins)});";
+        }
+        else
+        {
+            var pins = a.Pins.Where(p => p.Required).Select(p => $"{p.Label}: {PlaceholderFor(p, false)}").ToArray();
+            text = pins.Length > 0 ? $"{a.Title}({string.Join(", ", pins)})" : a.Title;
+        }
         _centerTabs.SelectedIndex = 0;
         if(_centerTabs.SelectedIndex!=0||_editor.ReadOnly)return;
         _editor.SelectionLength = 0;
@@ -568,12 +600,14 @@ public sealed partial class StudioMainForm : Form
         _editor.Focus();
     }
 
-    private static string PlaceholderFor(OrcxActionPinInfo p) => p.Type switch
+    private static string PlaceholderFor(OrcxActionPinInfo p, bool orcMode = false) => p.Type switch
     {
         "number" => "1",
-        "entity" => p.Name.Contains("seat", StringComparison.OrdinalIgnoreCase) ? "$ownerSeat" : "$self",
+        "entity" => p.Name.Contains("seat", StringComparison.OrdinalIgnoreCase)
+            ? (orcMode ? "ownerSeat" : "$ownerSeat")
+            : (orcMode ? "self" : "$self"),
         "bool" => "true",
-        _ => "值",
+        _ => orcMode ? "\"\"" : "值",
     };
 
     private void CopySelectedTrigger()
@@ -590,7 +624,7 @@ public sealed partial class StudioMainForm : Form
         using var f = new Form { Text = "新建 v5 卡包工程", Width = 460, Height = 230, StartPosition = FormStartPosition.CenterParent, BackColor = Bg, ForeColor = Fg, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false };
         var idBox = new TextBox { Left = 130, Top = 24, Width = 280, Text = "my.diy.pack" };
         var nameBox = new TextBox { Left = 130, Top = 64, Width = 280, Text = "我的 DIY 卡包" };
-        var ok = new Button { Text = "创建", DialogResult = DialogResult.OK, Left = 240, Top = 120, Width = 80, BackColor = Color.FromArgb(62, 82, 66), ForeColor = Fg };
+        var ok = new Button { Text = "创建", DialogResult = DialogResult.OK, Left = 240, Top = 120, Width = 80, BackColor = Color.FromArgb(47, 66, 72), ForeColor = Fg };
         var cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Left = 330, Top = 120, Width = 80, BackColor = PanelBg, ForeColor = Fg };
         f.Controls.AddRange(new Control[] { new Label { Text = "包 ID（英文/点号）", Left = 20, Top = 28, Width = 110 }, idBox, new Label { Text = "显示名称", Left = 20, Top = 68, Width = 100 }, nameBox, ok, cancel });
         f.AcceptButton = ok; f.CancelButton = cancel;
@@ -688,7 +722,7 @@ public sealed partial class StudioMainForm : Form
         {
             try
             {
-                var id = OrcxDiyDocument.Parse(_editor.Text).GetHeadText("id");
+                var id = CurrentCardId();
                 if (id.Length > 0) { deckText = id; }
             }
             catch { }
@@ -728,7 +762,7 @@ public sealed partial class StudioMainForm : Form
             BackColor = Bg, ForeColor = Fg, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
         };
         var tb = new TextBox { Left = 20, Top = 48, Width = 385, Text = initial, BackColor = EditorBg, ForeColor = Fg };
-        var ok = new Button { Text = "确定", DialogResult = DialogResult.OK, Left = 240, Top = 88, Width = 80, BackColor = Color.FromArgb(62, 82, 66), ForeColor = Fg };
+        var ok = new Button { Text = "确定", DialogResult = DialogResult.OK, Left = 240, Top = 88, Width = 80, BackColor = Color.FromArgb(47, 66, 72), ForeColor = Fg };
         var cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Left = 325, Top = 88, Width = 80, BackColor = PanelBg, ForeColor = Fg };
         f.Controls.AddRange(new Control[] { new Label { Text = label, Left = 20, Top = 18, Width = 400 }, tb, ok, cancel });
         f.AcceptButton = ok;

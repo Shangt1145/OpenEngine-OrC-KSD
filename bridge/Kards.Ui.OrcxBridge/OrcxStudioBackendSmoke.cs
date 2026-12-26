@@ -27,8 +27,21 @@ public static class OrcxStudioBackendSmoke
             var proj = service.CreateProject("studio_smoke", "Studio 后端自检", "0.1.0");
             var cardPath = service.CreateCardInSource(proj.RootPath, "zz_studio_smoke_unit");
             service.SaveCardArtPng(proj.RootPath, "zz_studio_smoke_unit", TinyPng);
+            var starterText = File.ReadAllText(cardPath);
+            if (!OrcxOrcDocument.IsOrcSource(starterText) || !service.CompileOrcSource(starterText, proj.RootPath).Ok)
+            {
+                throw new InvalidOperationException("新建卡牌应默认生成可编译的新版 Orc 源码。");
+            }
 
-            // 1) 非破坏文档：保留未知字段、多效果 if/oncePerTurn，仅改 name 和第一个 body
+            // 1) 非破坏文档（旧 JSON 兼容路径）：保留未知字段、多效果 if/oncePerTurn，仅改 name 和第一个 body
+            var legacyJson = """
+            {
+              "format": "orcard/1",
+              "head": { "id": "zz_studio_smoke_unit", "name": "新建 DIY 卡牌", "type": "unit", "unitTypes": ["infantry"], "cost": 2, "opCost": 1, "attack": 2, "defense": 3, "faction": "Germany", "rarity": "Standard", "keywords": [], "text": "部署：对敌方总部造成 2 点伤害。", "set": "UserDiy" },
+              "effect": { "on": "deploy", "body": "造成伤害(对谁: $enemyHq, 多少: 2)" }
+            }
+            """;
+            service.SaveSourceText(cardPath, legacyJson, projectDirHint: proj.RootPath);
             var withFields = File.ReadAllText(cardPath);
             var json = JsonNode.Parse(withFields)!.AsObject();
             json["customAuthorField"] = "keep-me";
@@ -249,7 +262,73 @@ public static class OrcxStudioBackendSmoke
                 throw new InvalidOperationException("P4 源节点定位（step ↔ 节点 ↔ 源行）异常。");
             }
 
-            Console.WriteLine("STUDIO_SMOKE OK nonDestructive=1 packByteExact=1 projectCheck=1 trialSeam=1 graphCompile=1 bodyGraph=1 trialOptions=1 refundEdge=1 p4=1");
+            // 7) Orc 源码文档：局部写回保留注释/原文、keywords 键值对、JSON→Orc 转换诊断
+            var orcSource = """
+            using Kards.Core;
+
+            // 顶部注释应保留
+            UnitCard.id = "zz_orc_doc";
+            UnitCard.name = "旧名字";
+            UnitCard.faction = "Soviet";
+            UnitCard.cost = 2;
+            UnitCard.operationCost = 1;
+            UnitCard.attack = 2;
+            UnitCard.defense = 3;
+            UnitCard.unitTypes = ["infantry"];
+            UnitCard.keywords = [ { guard }, { heavyArmor: 1 } ];
+            UnitCard.text = "测试";
+
+            // 部署方法注释
+            void Deploy()
+            {
+                // 方法内注释
+                Std.Damage(target: enemyHq, amount: 2);
+            }
+            """;
+            var orcDoc = OrcxOrcDocument.Parse(orcSource);
+            orcDoc.SetHeadText("name", "新名字");
+            orcDoc.SetHeadInt("cost", 3);
+            orcDoc.SetKeywords(new[] { "guard", "heavyArmor1", "intel2" });
+            var editedOrc = orcDoc.ToSource();
+            if (!editedOrc.Contains("// 顶部注释应保留", StringComparison.Ordinal)
+                || !editedOrc.Contains("// 方法内注释", StringComparison.Ordinal)
+                || !editedOrc.Contains("UnitCard.name = \"新名字\";", StringComparison.Ordinal)
+                || !editedOrc.Contains("{ heavyArmor: 1 }", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("Orc 源码局部写回破坏原文/注释：\n" + editedOrc);
+            }
+            var orcCompiled = service.CompileOrcSource(editedOrc, proj.RootPath);
+            if (!orcCompiled.Ok || orcCompiled.Document is null
+                || orcCompiled.Card!.Head.Keywords.Count != 3
+                || orcCompiled.Card.Head.Keywords[2] != "intel2")
+            {
+                throw new InvalidOperationException("Orc 源码写回后编译异常：" + string.Join(" | ", orcCompiled.Diagnostics.Select(d => d.Message)));
+            }
+            var effectJson = new JsonObject
+            {
+                ["on"] = "deploy",
+                ["steps"] = new JsonArray(new JsonObject
+                {
+                    ["op"] = "std.draw",
+                    ["args"] = new JsonObject { ["seat"] = "$ownerSeat", ["count"] = 1 },
+                }),
+            };
+            if (!orcDoc.SetEffectFromJson(0, effectJson, out var orcDiags) || orcDiags.Any(d => d.Severity == "error"))
+            {
+                throw new InvalidOperationException("Orc 效果局部写回失败：" + string.Join(" | ", orcDiags.Select(d => d.Message)));
+            }
+            if (!orcDoc.ToSource().Contains("Std.Draw(", StringComparison.Ordinal)
+                || !service.CompileOrcSource(orcDoc.ToSource(), proj.RootPath).Ok)
+            {
+                throw new InvalidOperationException("Orc 效果局部写回结果不可编译：\n" + orcDoc.ToSource());
+            }
+            var convertedOrc = service.ConvertJsonToOrcSource(legacyJson, out var convertDiags, proj.RootPath);
+            if (convertDiags.Any(d => d.Severity == "error") || !service.CompileOrcSource(convertedOrc, proj.RootPath).Ok)
+            {
+                throw new InvalidOperationException("JSON→Orc 转换失败：" + string.Join(" | ", convertDiags.Select(d => d.Message)));
+            }
+
+            Console.WriteLine("STUDIO_SMOKE OK nonDestructive=1 packByteExact=1 projectCheck=1 trialSeam=1 graphCompile=1 bodyGraph=1 trialOptions=1 refundEdge=1 p4=1 orcDoc=1");
         }
         finally
         {

@@ -128,6 +128,40 @@ public sealed partial class OrcxV5ContentService
         return BuildCatalogFromRoots(mods);
     }
 
+    /// <summary>编译新版 C# 风格 Orc 源码为卡片模型 + 旧 JSON 文档模型（Studio 表单/节点图/预览共用）。</summary>
+    public OrcxOrcCompileResult CompileOrcSource(string source, string? contextProjectDir = null)
+    {
+        lock (_gate)
+        {
+            var catalog = BuildCatalog(extraModDirs: null, contextProjectDir: contextProjectDir);
+            var compiled = OrcCardCompiler.CompileAll(source ?? "", catalog);
+            var diags = new List<OrcxSourceDiagnostic>();
+            foreach (var e in compiled.Errors)
+            {
+                diags.Add(new OrcxSourceDiagnostic("<orc>", e.Line, 0, e.Code, e.Message));
+            }
+            if (compiled.Warnings is not null)
+            {
+                foreach (var w in compiled.Warnings)
+                {
+                    diags.Add(new OrcxSourceDiagnostic("<orc>", w.Line, 0, w.Code, w.Message, -1, 0, "warning"));
+                }
+            }
+            var doc = compiled.Ok && compiled.Card is not null ? OrcxOrcDocument.ToDiyDocument(compiled.Card) : null;
+            return new OrcxOrcCompileResult(compiled.Ok && doc is not null, compiled.Card, doc, diags);
+        }
+    }
+
+    /// <summary>把旧 JSON .orcard 转成新版 C# 风格 Orc 源码；无法无损表达的字段/步骤写入 diagnostics。</summary>
+    public string ConvertJsonToOrcSource(string jsonText, out IReadOnlyList<OrcxSourceDiagnostic> diagnostics, string? contextProjectDir = null)
+    {
+        lock (_gate)
+        {
+            var catalog = BuildCatalog(extraModDirs: null, contextProjectDir: contextProjectDir);
+            return OrcxOrcDocument.FromJson(jsonText, catalog, out diagnostics);
+        }
+    }
+
     public OrcxCheckReport CheckOrcardText(string jsonText, string sourceLabel = "<memory>", string? contextProjectDir = null)
     {
         var catalog = BuildCatalog(extraModDirs: null, contextProjectDir: contextProjectDir);

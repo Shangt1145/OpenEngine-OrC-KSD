@@ -26,13 +26,12 @@ public sealed partial class StudioMainForm
     Process StartTrial(bool verify)
     {
         EnsureSaved();
-        var id=_trials.SelectedIndex<=0?OrcxDiyDocument.Parse(_editor.Text).GetHeadText("id"):"";
+        var id=_trials.SelectedIndex<=0?CurrentCardId():"";
         if(_trials.SelectedIndex<=0&&string.IsNullOrEmpty(id))throw new InvalidDataException("请先打开卡牌或选择牌组");
         var deck=_trials.SelectedIndex>0?_service.ListV5Decks().Single(d=>d.Name==_trials.Text).CardIds:Enumerable.Repeat(id,20).ToArray();
         var pack=_service.BuildRuntimePack();
         try{
-            var psi=OrcxTrialLauncher.BuildTrialProcessStartInfo(OrcxTrialLauncher.LocateClientExe(),pack,deck,null,firstSeat:0,requestDir:Path.Combine(pack,"trial"));
-            if(verify)psi.ArgumentList.Add("--verify-entry");
+            var psi=OrcxTrialLauncher.BuildTrialProcessStartInfo(OrcxTrialLauncher.LocateClientExe(),pack,deck,null,firstSeat:0,requestDir:Path.Combine(pack,"trial"),headlessVerify:verify);
             var p=Process.Start(psi)??throw new IOException("无法启动游戏");
             if(!verify){
                 p.Exited+=(_,_)=>{_service.CleanupRuntimePack(pack);p.Dispose();};
@@ -53,7 +52,7 @@ public sealed partial class StudioMainForm
                 try{
                     await Task.Delay(250);
                     await f.Exercise();result=0;
-                    Console.WriteLine("WORKSHOP OK form code graph preview deck trial rematch");
+                    Console.WriteLine("WORKSHOP OK multi-effect conditions gestures undo redo paste folder reopen deck trial rematch");
                 }catch(Exception ex){Console.Error.WriteLine(ex);}
                 finally{f._dirty=false;f.Close();}
             };
@@ -76,28 +75,71 @@ public sealed partial class StudioMainForm
         }
         var path=_service.CreateCardInSource(_service.UserCardsDir,"zz_entry_test");
         OpenFile(path);
-        var original=OrcxDiyDocument.Parse(_editor.Text);
-        original.Root["future"]=new JsonObject{["flag"]=42};
-        _editor.Text=original.ToJson();
+        if(!IsOrcMode)throw new Exception("新建卡牌应为新版 Orc 源码");
+        _editor.Text="""
+        using Kards.Core;
+
+        // 顶部注释应保留
+        UnitCard.id = "zz_entry_test";
+        UnitCard.name = "旧名字";
+        UnitCard.faction = "Soviet";
+        UnitCard.rarity = "Standard";
+        UnitCard.cost = 2;
+        UnitCard.operationCost = 1;
+        UnitCard.attack = 2;
+        UnitCard.defense = 3;
+        UnitCard.unitTypes = ["infantry"];
+        UnitCard.keywords = [ { guard } ];
+        UnitCard.text = "旧文本";
+
+        // 部署方法注释应保留
+        void Deploy()
+        {
+            Std.Damage(target: enemyHq, amount: 2);
+        }
+
+        [OncePerTurn]
+        void TurnStart()
+        {
+            Std.Draw(seat: ownerSeat, count: 1);
+        }
+        """;
         _centerTabs.SelectedIndex=1;
-        SetFormValue("cost","1");SetFormValue("name","演习部队");SetFormValue("text","部署时对敌方总部造成 20 点伤害。");
+        SetFormValue("cost","1");SetFormValue("name","协同火力组");SetFormValue("keywords","guard, heavyArmor1");SetFormValue("text","部署：造成 4 点伤害。");
         await Task.Delay(300);Shot("form");
         _centerTabs.SelectedIndex=2;
+        if(_effects.Items.Count!=2)throw new Exception("多效果未载入");
         var action=_canvas.Graph.Nodes.First(n=>n.Kind=="action");
         var key=action.Args.Single(x=>x.Value=="2").Key;
-        _canvas.Add("const","20");_canvas.Connect(_canvas.Selected!,action,key);
+        _canvas.Add("const","4");_canvas.Connect(_canvas.Selected!,action,key);
+        _canvas.CheckGestures();
         await Task.Delay(300);Shot("graph");
+        _effects.SelectedIndex=1;
+        if(_effect!=1)throw new Exception(_statusLabel.Text);
+        _effects.SelectedIndex=0;
         _centerTabs.SelectedIndex=0;
         if(_centerTabs.SelectedIndex!=0)throw new Exception(_statusLabel.Text);
-        var before=JsonNode.Parse(_editor.Text);
-        if(before?["future"]?["flag"]?.ToString()!="42"||_preview.Image==null)throw new Exception("无损或预览验证失败");
-        _centerTabs.SelectedIndex=1;_centerTabs.SelectedIndex=2;
-        if(_canvas.Graph.Edges.Count!=1||_canvas.Graph.Nodes.All(n=>n.Kind!="const"||n.Op!="20"))
+        var source=_editor.Text;
+        if(!source.Contains("// 顶部注释应保留",StringComparison.Ordinal)||!source.Contains("// 部署方法注释应保留",StringComparison.Ordinal)
+            ||!source.Contains("UnitCard.name = \"协同火力组\";",StringComparison.Ordinal)||!source.Contains("{ heavyArmor: 1 }",StringComparison.Ordinal)
+            ||!source.Contains("[OncePerTurn]",StringComparison.Ordinal)||_preview.Image==null)
+            throw new Exception("Orc 局部写回/注释保留/预览验证失败");
+        var orc=OrcxOrcDocument.Parse(source);
+        if(orc.Methods.Count!=2||!orc.Methods[1].OncePerTurn)throw new Exception("效果方法或特性丢失");
+        _centerTabs.SelectedIndex=2;
+        if(_canvas.Graph.Edges.Count!=1||_canvas.Graph.Nodes.All(n=>n.Kind!="const"||n.Op!="4"))
             throw new Exception("数据接线丢失");
         _centerTabs.SelectedIndex=0;
-        if(!JsonNode.DeepEquals(before,JsonNode.Parse(_editor.Text)))throw new Exception("切换破坏文档");
+        if(_editor.Text!=source)throw new Exception("切换破坏文档");
         await Task.Delay(250);Shot("code");
         EnsureSaved();
+        var savedGraph=OrcxEffectGraphSerializer.ToJson(_canvas.Graph);
+        OpenFile(path);
+        if(_editor.Text!=source)throw new Exception("保存重开内容改变");
+        _centerTabs.SelectedIndex=2;
+        if(!JsonNode.DeepEquals(savedGraph,OrcxEffectGraphSerializer.ToJson(_canvas.Graph)))
+            throw new Exception("重开后拓扑或布局不一致");
+        await Task.Delay(300);Shot("reopen");
         await Wait(OpenBuilder(true));
         ReloadDecks();_trials.SelectedIndex=1;
         if(_service.ListV5Decks().Single().CardIds.Count!=12)throw new Exception("组牌失败");

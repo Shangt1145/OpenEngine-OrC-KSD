@@ -142,11 +142,13 @@ public static partial class OrcxEffectGraphCompiler
                 if (string.Equals(src.Kind, "bind", StringComparison.OrdinalIgnoreCase))
                 {
                     if (string.IsNullOrWhiteSpace(src.Op)) { warnings.Add($"取值节点 {src.Id} 为空，引脚 {edge.ToPort} 未绑定。"); continue; }
-                    bind[edge.ToPort] = src.Op;
+                    // 投影后的 bind 节点用 Title 保留原 bind 键名（当 bind 键与 args 引脚名不一致时，边可投影到真实参数引脚）。
+                    var bindKey = string.IsNullOrWhiteSpace(src.Title) ? edge.ToPort : src.Title;
+                    bind[bindKey] = src.Op;
                     // 若某个参数已引用 $v:<bindKey>（如 args.target = "$v:t"），沿用该引用，不额外生成同名的参数键
                     var alreadyReferenced = node.Args.Any(kv =>
-                        string.Equals(kv.Value, "$v:" + edge.ToPort, StringComparison.Ordinal));
-                    if (!alreadyReferenced) { args[edge.ToPort] = "$v:" + edge.ToPort; }
+                        string.Equals(kv.Value, "$v:" + bindKey, StringComparison.Ordinal));
+                    if (!alreadyReferenced) { args[edge.ToPort] = "$v:" + bindKey; }
                 }
                 else if (string.Equals(src.Kind, "const", StringComparison.OrdinalIgnoreCase))
                 {
@@ -186,6 +188,48 @@ public static partial class OrcxEffectGraphCompiler
         }
 
         return new OrcxGraphCompileResult(steps, warnings);
+    }
+
+    /// <summary>一条 bind 投影：bind 节点及其键名，投影到目标动作节点的真实参数引脚（若存在）。</summary>
+    public sealed record OrcxBindProjection(string BindNodeId, string BindKey, string ActionNodeId, string? ArgKey);
+
+    /// <summary>
+    /// 评估 bind 键与 args 名不一致时的投影关系：args 里以 "$v:&lt;bindKey&gt;" 引用的引脚名即真实参数引脚。
+    /// 不修改原图；供 Studio 在连线上显示 bind 键与目标参数的对应关系。
+    /// </summary>
+    public static IReadOnlyList<OrcxBindProjection> GetBindProjections(OrcxEffectGraph graph)
+    {
+        var list = new List<OrcxBindProjection>();
+        foreach (var edge in graph.Edges)
+        {
+            var src = graph.Nodes.FirstOrDefault(n => string.Equals(n.Id, edge.FromNodeId, StringComparison.Ordinal));
+            var dst = graph.Nodes.FirstOrDefault(n => string.Equals(n.Id, edge.ToNodeId, StringComparison.Ordinal));
+            if (src is null || dst is null || !string.Equals(src.Kind, "bind", StringComparison.OrdinalIgnoreCase)) { continue; }
+            var bindKey = string.IsNullOrWhiteSpace(src.Title) ? edge.ToPort : src.Title;
+            var argKey = dst.Args.FirstOrDefault(kv => string.Equals(kv.Value, "$v:" + bindKey, StringComparison.Ordinal)).Key;
+            list.Add(new OrcxBindProjection(src.Id, bindKey, dst.Id, string.IsNullOrEmpty(argKey) ? null : argKey));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// 返回投影后的图副本：bind 节点 Title 保留 bind 键名，边 ToPort 指向 args 中实际引用 "$v:&lt;bindKey&gt;" 的参数引脚；
+    /// 编译结果与原图完全一致（bind 键名仍保持原样）。无 bind 边时直接返回克隆。
+    /// </summary>
+    public static OrcxEffectGraph ProjectBindEdgesToArgPins(OrcxEffectGraph graph)
+    {
+        var clone = OrcxEffectGraphSerializer.Clone(graph);
+        foreach (var edge in clone.Edges)
+        {
+            var src = clone.Nodes.FirstOrDefault(n => string.Equals(n.Id, edge.FromNodeId, StringComparison.Ordinal));
+            var dst = clone.Nodes.FirstOrDefault(n => string.Equals(n.Id, edge.ToNodeId, StringComparison.Ordinal));
+            if (src is null || dst is null || !string.Equals(src.Kind, "bind", StringComparison.OrdinalIgnoreCase)) { continue; }
+            var bindKey = string.IsNullOrWhiteSpace(src.Title) ? edge.ToPort : src.Title;
+            src.Title = bindKey;
+            var argKey = dst.Args.FirstOrDefault(kv => string.Equals(kv.Value, "$v:" + bindKey, StringComparison.Ordinal)).Key;
+            if (!string.IsNullOrEmpty(argKey)) { edge.ToPort = argKey; }
+        }
+        return clone;
     }
 
     /// <summary>编译节点图；若提供共享子图库，会先展开 Kind=subgraph 的引用节点（分组只影响组织，不参与编译）。</summary>

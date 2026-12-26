@@ -38,6 +38,11 @@ public sealed partial class StudioMainForm
         }));
         bar.Controls.Add(Tool("+ 常量",()=>_canvas.Add("const",Prompt("数据节点","常量","1"))));
         bar.Controls.Add(Tool("+ 取值",()=>_canvas.Add("bind",Prompt("数据节点","取值表达式","$enemyHq"))));
+        bar.Controls.Add(Tool("撤销",()=>_canvas.History(false)));
+        bar.Controls.Add(Tool("重做",()=>_canvas.History(true)));
+        bar.Controls.Add(Tool("分组",()=>_canvas.Group(Prompt("文件夹","名称","新建分组"))));
+        bar.Controls.Add(Tool("解组",_canvas.Ungroup));
+        bar.Controls.Add(Tool("聚焦",_canvas.Fit));
         bar.Controls.Add(Tool("前移",()=>_canvas.MoveStep(-1)));
         bar.Controls.Add(Tool("后移",()=>_canvas.MoveStep(1)));
         bar.Controls.Add(Tool("删除",_canvas.RemoveNode));
@@ -45,6 +50,7 @@ public sealed partial class StudioMainForm
         bar.Controls.Add(Tool("应用",()=>Flush()));
         tab.Controls.Add(_canvas);tab.Controls.Add(bar);
         _canvas.Catalog=_actions;_canvas.Ask=Prompt;_canvas.Message=Note;
+        _canvas.LayoutEdited=()=>{if(TryGetDiyDocument(out var doc,out _)&&doc is not null)RememberGraph(doc);_dirty=true;UpdateTitle();};
         _canvas.Changed=()=>{_graphDirty=true;Dirty();};
         _effects.SelectedIndexChanged+=(_,_)=>{
             if(_sync||_effects.SelectedIndex<0)return;
@@ -78,8 +84,9 @@ public sealed partial class StudioMainForm
         ReloadDecks();
         _editor.TextChanged+=(_,_)=>RefreshSoon();
         _centerTabs.Deselected+=(_,e)=>{
-            if(!_loading&&e.TabPageIndex==2&&!_graphDirty&&_canvas.Graph.IsRepresentable)
-                RememberGraph(OrcxDiyDocument.Parse(_editor.Text));
+            if(!_loading&&e.TabPageIndex==2&&!_graphDirty&&_canvas.Graph.IsRepresentable
+                &&TryGetDiyDocument(out var doc,out var ignored)&&doc is not null)
+                RememberGraph(doc);
         };
         _delay.Tick+=(_,_)=>{_delay.Stop();RefreshPreview();};
         FormClosed+=(_,_)=>{_delay.Dispose();_preview.Image?.Dispose();};
@@ -88,10 +95,9 @@ public sealed partial class StudioMainForm
         _centerTabs.Deselecting+=(_,e)=>{if(!_loading&&!Flush())e.Cancel=true;};
         _centerTabs.Selecting+=(_,e)=>{
             if(_loading||e.TabPageIndex is not (1 or 2))return;
-            try{
-                var doc=OrcxDiyDocument.Parse(_editor.Text);
-                if(doc.Root["head"] is not JsonObject)throw new InvalidDataException("缺少卡牌 head");
-            }catch{e.Cancel=true;Note("仅合法 JSON .orcard 支持表单和节点图。源码保留在代码页。");}
+            if(!TryGetDiyDocument(out var doc,out var error)||doc is null||doc.Root["head"] is not JsonObject){
+                e.Cancel=true;Note((IsOrcMode?"仅合法新版 Orc 源码":"仅合法 JSON .orcard")+" 支持表单和节点图 · "+(error.Length>0?error:"缺少卡牌 head"));
+            }
         };
     }
     void SnapshotForm()
@@ -101,6 +107,7 @@ public sealed partial class StudioMainForm
     }
     OrcxDiyDocument Draft()
     {
+        if(IsOrcMode){_pendingOrcSource=null;var orcDoc=BuildOrcDraft(out var orcSource);_pendingOrcSource=orcSource;return orcDoc;}
         var doc=OrcxDiyDocument.Parse(_editor.Text);
         if(_formDirty){
             foreach(var k in _formFields.Keys){
@@ -127,6 +134,7 @@ public sealed partial class StudioMainForm
     bool Flush()
     {
         if(!_formDirty&&!_graphDirty)return true;
+        if(IsOrcMode)return FlushOrc();
         try{
             if(_editor.ReadOnly)throw new InvalidDataException("只读来源");
             var doc=Draft();
@@ -145,20 +153,21 @@ public sealed partial class StudioMainForm
     {
         _sync=true;
         try{
-            var d=OrcxDiyDocument.Parse(_editor.Text);_effects.Items.Clear();
+            if(!TryGetDiyDocument(out var d,out var error)||d is null)throw new InvalidDataException(error);
+            _effects.Items.Clear();
             foreach(var e in d.GetEffects())_effects.Items.Add($"{_effects.Items.Count+1} · {e["on"]}");
             _effect=index;_effects.SelectedIndex=index<_effects.Items.Count?index:-1;
             var graph=_graphs.TryGetValue(index,out var last)&&JsonNode.DeepEquals(last.Effect,d.GetEffectAt(index))
                 ?last.Graph:d.GetEffectGraph(index,_actions);
-            _canvas.LoadGraph(graph);_graphDirty=false;
+            _canvas.LoadGraph(OrcxEffectGraphSerializer.Clone(graph));_canvas.Fit();_graphDirty=false;
             _canvas.Parent!.Controls[1].Enabled=!_editor.ReadOnly;
-            Note(graph.IsRepresentable?"双击参数修改 · 金线按前移/后移排序 · 蓝线从数据端拖至参数":graph.UnrepresentableReason??"仅代码可编辑");
+            Note(graph.IsRepresentable?"金色输出拖到动作顶部插入下一步 · 蓝线传值 · 双击组标题折叠 · Ctrl+C/V 复制粘贴":graph.UnrepresentableReason??"仅代码可编辑");
         }finally{_sync=false;}
     }
     void ImportArt()
     {
         if(_editor.ReadOnly||!Flush())return;
-        var id=OrcxDiyDocument.Parse(_editor.Text).GetHeadText("id");
+        var id=CurrentCardId();
         if(!Regex.IsMatch(id,@"^[a-zA-Z0-9_-]+$"))throw new InvalidDataException("无效卡牌 ID");
         using var open=new OpenFileDialog{Filter="PNG|*.png"};
         if(open.ShowDialog(this)!=DialogResult.OK)return;

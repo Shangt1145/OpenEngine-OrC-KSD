@@ -501,10 +501,16 @@ public sealed partial class OrcxV5ContentService
             var dest = Path.Combine(targetDir, fileName);
             if (File.Exists(dest)) { throw new IOException($"同名卡牌文件已存在：{dest}（可在列表中直接打开编辑，或换一个新 id）。"); }
 
-            string json;
+            string content;
             if (string.IsNullOrWhiteSpace(templateJson))
             {
-                json = BuildStarterOrcardJson(cardId.Trim());
+                content = BuildStarterOrcardSource(cardId.Trim());
+            }
+            else if (OrcxOrcDocument.IsOrcSource(templateJson))
+            {
+                var doc = OrcxOrcDocument.Parse(templateJson);
+                doc.SetHeadText("id", cardId.Trim());
+                content = doc.ToSource();
             }
             else
             {
@@ -513,10 +519,10 @@ public sealed partial class OrcxV5ContentService
                     throw new InvalidDataException("模板不是合法的 .orcard JSON。");
                 }
                 head["id"] = cardId.Trim();
-                json = obj.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+                content = obj.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
             }
 
-            SaveSourceText(dest, json, allowDraftOnError: false, projectDirHint: isProject ? root : null);
+            SaveSourceText(dest, content, allowDraftOnError: false, projectDirHint: isProject ? root : null);
             return dest;
         }
     }
@@ -526,15 +532,29 @@ public sealed partial class OrcxV5ContentService
         lock (_gate)
         {
             var text = File.ReadAllText(sourceOrcardPath);
-            var node = JsonNode.Parse(text) as JsonObject ?? throw new InvalidDataException("源文件不是合法 .orcard。");
-            var head = node["head"] as JsonObject ?? throw new InvalidDataException("源文件缺少 head。");
-            var oldId = TextOf(head, "id") ?? Path.GetFileNameWithoutExtension(sourceOrcardPath);
+            string oldId;
+            string artId;
+            string templateText;
+            if (OrcxOrcDocument.IsOrcSource(text))
+            {
+                var orcDoc = OrcxOrcDocument.Parse(text);
+                oldId = orcDoc.GetHeadText("id", Path.GetFileNameWithoutExtension(sourceOrcardPath));
+                artId = orcDoc.GetHeadText("art", oldId);
+                templateText = text;
+            }
+            else
+            {
+                var node = JsonNode.Parse(text) as JsonObject ?? throw new InvalidDataException("源文件不是合法 .orcard。");
+                var head = node["head"] as JsonObject ?? throw new InvalidDataException("源文件缺少 head。");
+                oldId = TextOf(head, "id") ?? Path.GetFileNameWithoutExtension(sourceOrcardPath);
+                artId = TextOf(head, "art") is { Length: > 0 } a ? a : oldId;
+                templateText = node.ToJsonString();
+            }
             var id = string.IsNullOrWhiteSpace(newId) ? oldId : newId!.Trim();
-            var created = CreateCardInSource(projectDir, id, node.ToJsonString());
+            var created = CreateCardInSource(projectDir, id, templateText);
 
             if (copyArt)
             {
-                var artId = TextOf(head, "art") is { Length: > 0 } a ? a : oldId;
                 var artFile = ResolveCardArtFile(sourceOrcardPath, oldId, artId, "");
                 if (!string.IsNullOrEmpty(artFile) && File.Exists(artFile))
                 {
@@ -1052,34 +1072,29 @@ public sealed partial class OrcxV5ContentService
     private static bool PathEquals(string a, string b)
         => string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
 
-    private static string BuildStarterOrcardJson(string id)
+    private static string BuildStarterOrcardSource(string id)
     {
-        var obj = new JsonObject
-        {
-            ["format"] = "orcard/1",
-            ["head"] = new JsonObject
+        return $$"""
+            using Kards.Core;
+
+            UnitCard.id = "{{id.Replace("\\", "\\\\").Replace("\"", "\\\"")}}";
+            UnitCard.name = "新建 DIY 卡牌";
+            UnitCard.faction = "Germany";
+            UnitCard.rarity = "Standard";
+            UnitCard.cost = 2;
+            UnitCard.operationCost = 1;
+            UnitCard.attack = 2;
+            UnitCard.defense = 3;
+            UnitCard.unitTypes = ["infantry"];
+            UnitCard.keywords = [];
+            UnitCard.text = "部署：对敌方总部造成 2 点伤害。";
+            UnitCard.set = "UserDiy";
+
+            void Deploy()
             {
-                ["id"] = id,
-                ["name"] = "新建 DIY 卡牌",
-                ["type"] = "unit",
-                ["unitTypes"] = new JsonArray("infantry"),
-                ["cost"] = 2,
-                ["opCost"] = 1,
-                ["attack"] = 2,
-                ["defense"] = 3,
-                ["faction"] = "Germany",
-                ["rarity"] = "Standard",
-                ["keywords"] = new JsonArray(),
-                ["text"] = "部署：对敌方总部造成 2 点伤害。",
-                ["set"] = "UserDiy",
-            },
-            ["effect"] = new JsonObject
-            {
-                ["on"] = "deploy",
-                ["body"] = "造成伤害(对谁: $enemyHq, 多少: 2)",
-            },
-        };
-        return obj.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n";
+                Std.Damage(target: enemyHq, amount: 2);
+            }
+            """.Replace("\r\n", "\n") + "\n";
     }
 
     private static string BuildStrikeModTemplate(string op, string title, string signal)

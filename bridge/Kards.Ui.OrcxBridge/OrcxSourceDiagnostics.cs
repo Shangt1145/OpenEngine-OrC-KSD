@@ -15,7 +15,7 @@ namespace Kards.Ui.OrcxBridge;
 /// </summary>
 public sealed record OrcxSourceDiagnostic(
     string Source, int Line, int Column, string Code, string Message,
-    int EffectIndex = -1, int BodyLine = 0);
+    int EffectIndex = -1, int BodyLine = 0, string Severity = "error");
 
 /// <summary>代码文本校验的行号映射与结构化诊断（Trae 后端，Studio 代码视图跳行用）。</summary>
 public static class OrcxSourceDiagnostics
@@ -104,10 +104,14 @@ public static class OrcxSourceDiagnostics
         return line;
     }
 
-    /// <summary>校验 .orcard JSON 文本，返回带文件行/body 行/效果下标的诊断列表。</summary>
+    /// <summary>校验 .orcard 文本（旧 JSON 或新版 Orc 源码），返回带文件行/body 行/效果下标的诊断列表。</summary>
     public static IReadOnlyList<OrcxSourceDiagnostic> ValidateCardText(string jsonText, string sourceLabel, OrcActionCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(catalog);
+        if (OrcxOrcDocument.IsOrcSource(jsonText))
+        {
+            return ValidateOrcSource(jsonText, sourceLabel, catalog);
+        }
         var result = new List<OrcxSourceDiagnostic>();
         JsonNode? root;
         try
@@ -227,6 +231,40 @@ public static class OrcxSourceDiagnostics
             {
                 result.Add(new OrcxSourceDiagnostic(sourceLabel, 0, 0, "effect-entries", effectError ?? "效果条目生成失败"));
             }
+        }
+        return result;
+    }
+
+    private static IReadOnlyList<OrcxSourceDiagnostic> ValidateOrcSource(string source, string sourceLabel, OrcActionCatalog catalog)
+    {
+        var result = new List<OrcxSourceDiagnostic>();
+        var doc = OrcxOrcDocument.Parse(source);
+        int EffectOfLine(int line)
+        {
+            if (line <= 0 || doc.Methods.Count == 0) { return -1; }
+            var idx = -1;
+            for (var i = 0; i < doc.Methods.Count; i++)
+            {
+                if (doc.Methods[i].Line <= line) { idx = i; } else { break; }
+            }
+            return idx;
+        }
+        var compiled = OrcCardCompiler.CompileAll(source, catalog);
+        foreach (var e in compiled.Errors)
+        {
+            result.Add(new OrcxSourceDiagnostic(sourceLabel, e.Line, 0, e.Code, e.Message, EffectOfLine(e.Line)));
+        }
+        if (compiled.Warnings is not null)
+        {
+            foreach (var w in compiled.Warnings)
+            {
+                result.Add(new OrcxSourceDiagnostic(sourceLabel, w.Line, 0, w.Code, w.Message, EffectOfLine(w.Line), 0, "warning"));
+            }
+        }
+        if (compiled.Ok && compiled.Card is not null
+            && OrcDiyBridge.BuildEffectEntries(compiled.Card, compiled.Effects, out var effectError) is null)
+        {
+            result.Add(new OrcxSourceDiagnostic(sourceLabel, 0, 0, "effect-entries", effectError ?? "效果条目生成失败"));
         }
         return result;
     }
