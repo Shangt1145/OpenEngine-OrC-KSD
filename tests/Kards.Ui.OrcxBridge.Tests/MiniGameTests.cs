@@ -62,6 +62,32 @@ public class MiniGameTests
     }
 
     [Fact]
+    public void Runtime_pack_includes_core_fps_cage_script()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "orc-minigame-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var service = new OrcxV5ContentService(BasePack(), root);
+            var pack = service.BuildRuntimePack();
+            try
+            {
+                var runtime = new OrcxRuntime().LoadPack(pack);
+                Assert.True(runtime.HasAction("std.miniGame"));
+                Assert.True(runtime.HasMiniGame("fps_cage"));
+            }
+            finally
+            {
+                service.CleanupRuntimePack(pack);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(root)) { Directory.Delete(root, recursive: true); }
+        }
+    }
+
+    [Fact]
     public async Task Fps_cage_orcx_runs_headless_and_ai_kills_idle_player()
     {
         var runtime = new OrcxRuntime().LoadPack(BasePack());

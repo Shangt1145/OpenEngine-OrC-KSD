@@ -40,9 +40,10 @@ public sealed partial class OrcxV5ContentService
     public string WorkspaceRoot { get; }
     public string UserCardsDir => Path.Combine(WorkspaceRoot, "cards");
     public string InstalledPacksDir => Path.Combine(WorkspaceRoot, "packs");
-    public string RuntimePacksDir => Path.Combine(WorkspaceRoot, "runtime");
+    public string RuntimePacksDir => _runtimePacksDir;
 
     private readonly object _gate = new();
+    private string _runtimePacksDir = "";
 
     public OrcxV5ContentService(string basePackRoot, string? workspaceRoot = null)
     {
@@ -60,8 +61,39 @@ public sealed partial class OrcxV5ContentService
         UserTexDir = Path.Combine(WorkspaceRoot, "tex");
         Directory.CreateDirectory(UserCardsDir);
         Directory.CreateDirectory(InstalledPacksDir);
-        Directory.CreateDirectory(RuntimePacksDir);
+        _runtimePacksDir = Path.Combine(WorkspaceRoot, "runtime");
+        try
+        {
+            Directory.CreateDirectory(_runtimePacksDir);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            UseFallbackRuntimePacksDir();
+        }
         EnsureExtendedDirectories();
+    }
+
+    private void UseFallbackRuntimePacksDir()
+    {
+        _runtimePacksDir = Path.Combine(AppContext.BaseDirectory, "runtime-cache");
+        Directory.CreateDirectory(_runtimePacksDir);
+    }
+
+    private string EnsureWritableRuntimePackDir()
+    {
+        try
+        {
+            var dir = Path.Combine(_runtimePacksDir, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            UseFallbackRuntimePacksDir();
+            var dir = Path.Combine(_runtimePacksDir, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
     }
 
     /// <summary>默认玩家数据根：%LOCALAPPDATA%\OrC-KSD\v5；可用环境变量 ORC_WORKSPACE_ROOT 重定向（自动化/端到端测试隔离用）。</summary>
@@ -451,7 +483,18 @@ public sealed partial class OrcxV5ContentService
     {
         lock (_gate)
         {
-            var staging = Path.Combine(RuntimePacksDir, ".pack-staging-" + Guid.NewGuid().ToString("N"));
+            string staging;
+            try
+            {
+                staging = Path.Combine(_runtimePacksDir, ".pack-staging-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(staging);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                UseFallbackRuntimePacksDir();
+                staging = Path.Combine(_runtimePacksDir, ".pack-staging-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(staging);
+            }
             var orcDir = Path.Combine(staging, "orc");
             Directory.CreateDirectory(orcDir);
             try
@@ -514,8 +557,7 @@ public sealed partial class OrcxV5ContentService
     /// </summary>
     public string BuildRuntimePack(IEnumerable<string>? extraOrcardPaths = null, IEnumerable<string>? extraModDirs = null)
     {
-        var dir = Path.Combine(RuntimePacksDir, Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
+        var dir = EnsureWritableRuntimePackDir();
         try
         {
             // 1) 规则脚本（排除 mods 与 orcards 源目录）与规则清单
@@ -636,17 +678,25 @@ public sealed partial class OrcxV5ContentService
         var list = new List<string>();
         foreach (var proj in ListProjects().Where(p => p.Enabled).OrderBy(p => p.Id, StringComparer.OrdinalIgnoreCase))
         {
-            list.AddRange(ListOrcardFilesUnder(proj.OrcDir).OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
+            list.AddRange(ListOrcardFilesUnder(proj.OrcDir).Where(f => !IsBlankOrcardFile(f)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
         }
         foreach (var packDir in InstalledPackDirs().OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
         {
-            list.AddRange(ListOrcardFilesUnder(Path.Combine(packDir, "orc")).OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
+            list.AddRange(ListOrcardFilesUnder(Path.Combine(packDir, "orc")).Where(f => !IsBlankOrcardFile(f)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
         }
         if (Directory.Exists(UserCardsDir))
         {
-            list.AddRange(Directory.EnumerateFiles(UserCardsDir, "*.orcard", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
+            list.AddRange(Directory.EnumerateFiles(UserCardsDir, "*.orcard", SearchOption.TopDirectoryOnly)
+                .Where(f => !IsBlankOrcardFile(f))
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
         }
         return list;
+    }
+
+    private static bool IsBlankOrcardFile(string path)
+    {
+        try { return string.IsNullOrWhiteSpace(File.ReadAllText(path)); }
+        catch { return true; }
     }
 
     private IEnumerable<string> InstalledPackDirs()

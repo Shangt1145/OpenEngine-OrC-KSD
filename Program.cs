@@ -1,4 +1,5 @@
 using Kards.Ui.Contracts;
+using System.Diagnostics;
 using Kards.Ui.OrcxBridge;
 using OpenEngine;
 using OpenEngine.Core;
@@ -7,11 +8,68 @@ using OpenEngine.Windows;
 
 internal static class Program
 {
+    /// <summary>直接运行 Client.exe 但工作区被写保护时，自动改用 dotnet 宿主启动同一份 Client.dll（保留 AppData 数据）。</summary>
+    private static bool TryRelaunchThroughDotnet(string[] args)
+    {
+        if (args.Contains("--no-dotnet-relaunch")) return false;
+        bool interactive = args.Length == 0
+            || args.Contains("--fps-cage-demo")
+            || (args.Contains("--trial") && !args.Contains("--headless-verify"))
+            || args.Contains("--collection-web")
+            || args.Contains("--collection-prototype");
+        if (!interactive) return false;
+
+        var process = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(process) || !Path.GetFileName(process).Equals("Client.exe", StringComparison.OrdinalIgnoreCase)) return false;
+        var dll = Path.Combine(AppContext.BaseDirectory, "Client.dll");
+        if (!File.Exists(dll)) return false;
+
+        try
+        {
+            var root = OrcxV5ContentService.DefaultWorkspaceRoot();
+            Directory.CreateDirectory(root);
+            var probe = Path.Combine(root, ".write-probe-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // 继续尝试通过 dotnet 宿主重启
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+
+        var dotnet = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "dotnet.exe");
+        if (!File.Exists(dotnet)) dotnet = "dotnet";
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = dotnet,
+                UseShellExecute = false,
+                WorkingDirectory = AppContext.BaseDirectory,
+            };
+            psi.ArgumentList.Add(dll);
+            psi.ArgumentList.Add("--no-dotnet-relaunch");
+            foreach (var arg in args) psi.ArgumentList.Add(arg);
+            Process.Start(psi);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
         try
         {
+            if (TryRelaunchThroughDotnet(args)) return 0;
             var trial=OrcxTrialCli.Parse(args);
             if(args.Contains("--headless-verify") && trial==null) throw new Exception("缺少 --trial");
             if(trial!=null)
@@ -40,6 +98,14 @@ internal static class Program
                 return CollectionWebPrototype.Run(false,null,false,new WebMenu{Check=true,Selected=-2},svc);
             }
             if(args.Contains("--verify-entry")) return EntryCheck.Run();
+            if(args.Contains("--verify-deck-save"))
+            {
+                var svc=new OrcxV5ContentService(OrcxV5ContentService.ResolveBasePackRoot());
+                var path=svc.SaveV5Deck("__probe__",new[]{"1_infantry_regiment"});
+                svc.DeleteV5Deck(path);
+                Console.WriteLine("DECK_SAVE_OK "+svc.WorkspaceRoot);
+                return 0;
+            }
             return args.Length==0 ? Lobby(args,null,null) : Play(args,null);
         }
         catch(Exception ex)
@@ -111,9 +177,10 @@ internal static class Program
             var demoDeck = miniCheck
                 ? Enumerable.Repeat("octagon_cage", 4).ToArray()
                 : Enumerable.Repeat("octagon_cage", 20).ToArray();
+            var svc = new OrcxV5ContentService(OrcxV5ContentService.ResolveBasePackRoot());
             options = new OrcxMatchOptions
             {
-                RuntimePackDir = OrcxV5ContentService.ResolveBasePackRoot(),
+                RuntimePackDir = svc.BuildRuntimePack(),
                 PlayerDeckCardIds = demoDeck,
                 OpponentDeckCardIds = demoDeck,
                 Seed = 7,

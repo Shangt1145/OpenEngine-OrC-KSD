@@ -8,8 +8,12 @@
   };
   async function api(path) {
     const response = await fetch('/api/' + path, {cache:'no-store'});
-    if (!response.ok) throw new Error('读取失败 ' + response.status);
-    return response.json();
+    let data = null;
+    try { data = await response.json(); } catch (_) { }
+    if (!response.ok) {
+      throw new Error((data && data.error) ? data.error : '读取失败 ' + response.status);
+    }
+    return data;
   }
   window.collectionStore = snapshot ? {
     cards: async () => snapshot,
