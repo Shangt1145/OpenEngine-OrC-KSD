@@ -40,7 +40,6 @@ internal static class Program
                 WorkingDirectory = AppContext.BaseDirectory,
             };
             psi.ArgumentList.Add(dll);
-            psi.ArgumentList.Add("--no-dotnet-relaunch");
             foreach (var arg in args) psi.ArgumentList.Add(arg);
             Process.Start(psi);
             return true;
@@ -56,6 +55,7 @@ internal static class Program
     {
         try
         {
+            args = args.Where(a => a != "--no-dotnet-relaunch").ToArray();
             if (TryRelaunchThroughDotnet(args)) return 0;
             var trial=OrcxTrialCli.Parse(args);
             if(args.Contains("--headless-verify") && trial==null) throw new Exception("缺少 --trial");
