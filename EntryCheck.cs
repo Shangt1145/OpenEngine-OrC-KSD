@@ -31,7 +31,7 @@ internal static class EntryCheck
             File.WriteAllText(fixture,source.Replace("zz_entry_test","zz_trial_test").Replace("多少: 20","多少: 1"));
             var pack=service.BuildRuntimePack(new[]{fixture});
             var file=Path.Combine(root,"player.json");
-            File.WriteAllText(file,JsonSerializer.Serialize(Enumerable.Repeat("zz_trial_test",12)));
+            File.WriteAllText(file,JsonSerializer.Serialize(new[]{"zz_trial_test"}));
             var launch=new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) {UseShellExecute=false};
             foreach(var arg in new[]{"--trial","--runtime-pack",pack,"--player-deck-file",file,"--first-seat","1","--hand-size","5","--headless-verify"})
                 launch.ArgumentList.Add(arg);

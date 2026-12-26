@@ -49,6 +49,14 @@ internal static class CombinedCheck
         };
         var saved=new HashSet<string>();
         int forecasts=0,denials=0,intents=0;
+        board.Presented+=cue=>{
+            if(cue.Kind!="deploy" || cue.Card==null) return;
+            string file="landing-"+cue.Card.OwnerSide;
+            if(saved.Add(file)) window.BeginInvoke(async ()=>{
+                await Task.Delay(115);
+                if(!window.IsDisposed) window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,file+".png"));
+            });
+        };
         board.Announcing+=kind=>{
             intents++;
             if(saved.Add(kind)) window.BeginInvoke(async ()=>{
@@ -67,7 +75,7 @@ internal static class CombinedCheck
         };
         window.Shown+=async (_,_)=>{
             try {
-                using var timeout=new CancellationTokenSource(TimeSpan.FromMinutes(4));
+                using var timeout=new CancellationTokenSource(TimeSpan.FromMinutes(6));
                 while(true)
                 {
                     await Task.Delay(35,timeout.Token);
@@ -124,7 +132,29 @@ internal static class CombinedCheck
                     }
                     else if(actions.Moves.FirstOrDefault(m=>v.SelfLine.Any(c=>c.Uid==m.Uid && c.Definition.UnitType is "tank" or "infantry")) is {} move)
                         send(new MoveUnit(move.Uid,move.ToZone));
-                    else if(actions.PlayableUids.OrderByDescending(Missing).FirstOrDefault() is {} uid) send(new PlayCard(uid));
+                    else if(actions.PlayableUids.OrderByDescending(Missing).FirstOrDefault() is {} uid)
+                    {
+                        var from=board.HandPoint(uid);
+                        var to=board.ScreenPoint(930,520);
+                        var render=window.OnFrame;
+                        var pointer=from;
+                        window.OnFrame=(w,dt)=>{render?.Invoke(w,dt);board.Move(pointer);};
+                        board.Move(from);
+                        if(saved.Add("hand"))
+                        {
+                            await Task.Delay(320,timeout.Token);
+                            if(board.Inspected!=uid) throw new Exception("Hover selected another card");
+                            window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"hand.png"));
+                        }
+                        board.Press(from);
+                        pointer=to;
+                        board.Move(to);
+                        await Task.Delay(150,timeout.Token);
+                        if(saved.Add("drag")) window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"mixed-drag.png"));
+                        window.OnFrame=render;
+                        if(board.Release(to) is not PlayCard play || play.Uid!=uid) throw new Exception("Drag failed");
+                        send(play);
+                    }
                     else send(new EndTurn());
                 }
             } catch(Exception ex){ Console.Error.WriteLine(ex); }

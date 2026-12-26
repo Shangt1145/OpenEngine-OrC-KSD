@@ -158,8 +158,7 @@ internal sealed partial class DeploymentBoard
         string label=cue.Kind switch {"intent.attack"=>"敌方攻击","intent.move"=>"敌方推进",_=>"敌方部署"};
         Fill(End,Ink);
         Text(label,1187,463,19,Danger);
-        if(cue.Kind=="intent.deploy" && cue.Card is {} card)
-            Card(card,567,(int)float.Lerp(-110,72,t),true,0,true);
+        if(cue.Kind=="intent.deploy") return;
         else if(!r.IsEmpty)
         {
             Corners(r,Danger);

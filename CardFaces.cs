@@ -1,6 +1,5 @@
 using System.Drawing.Imaging;
 using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
 using OpenEngine.Render;
 using Orc.UI.Contracts;
 
@@ -30,7 +29,7 @@ internal sealed class CardFaces
         };
         for (;size>=12;size-=1)
         {
-            using var font=new Font("Microsoft YaHei",size,FontStyle.Bold,GraphicsUnit.Pixel);
+            using var font=new Font(wrap?BattleFiles.Body:BattleFiles.Bold,size,FontStyle.Regular,GraphicsUnit.Pixel);
             var measured=g.MeasureString(text,font,wrap ? (int)box.Width : 4096,format);
             if (size>12 && (measured.Height>box.Height || measured.Width>box.Width)) continue;
             g.DrawString(text,font,brush,box,format);
@@ -89,8 +88,8 @@ internal sealed class CardFaces
     {
         if (string.IsNullOrEmpty(value)) return;
         using var path=new GraphicsPath();
-        using var family=new FontFamily("Arial");
-        path.AddString(value,family,(int)FontStyle.Bold,100,PointF.Empty,StringFormat.GenericTypographic);
+        var family=BattleFiles.Numbers;
+        path.AddString(value,family,(int)FontStyle.Regular,100,PointF.Empty,StringFormat.GenericTypographic);
         var b=path.GetBounds();
         float k=Math.Min(box.Width/b.Width,box.Height/b.Height);
         using var transform=new Matrix(k,0,0,k,box.X+(box.Width-b.Width*k)/2-b.X*k,
@@ -188,14 +187,7 @@ internal sealed class CardFaces
             g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             Paint(g,card,full,preview);
         }
-        var data = bitmap.LockBits(new Rectangle(0,0,500,701),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
-        var pixels = new byte[500*701*4];
-        try { Marshal.Copy(data.Scan0,pixels,0,pixels.Length); }
-        finally { bitmap.UnlockBits(data); }
-        for (int i=0;i<pixels.Length;i+=4) (pixels[i],pixels[i+2])=(pixels[i+2],pixels[i]);
         if (cache.Count >= 48) cache.Clear();
-        return cache[key] = new Texture(500,701,pixels);
+        return cache[key] = BattleFiles.TextureOf(bitmap);
     }
 }
-
-

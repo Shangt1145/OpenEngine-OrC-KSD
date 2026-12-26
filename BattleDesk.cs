@@ -53,12 +53,12 @@ internal sealed partial class DeploymentBoard
 
     private void Desk(UiMatchView v)
     {
-        int count=v.EnemyHandCount.GetValueOrDefault();
+        int count=Math.Clamp(v.EnemyHandCount.GetValueOrDefault(),0,9);
         for(int i=0;i<count;i++)
         {
             float d=i-(count-1)*.5f;
-            gpu?.Draw(BattleArt.Back,origin.X+(640+d*Math.Min(68,580/Math.Max(count,1)))*scale,
-                origin.Y-(28+Math.Abs(d)*3)*scale,110*scale,154*scale,3.14159f-d*.045f);
+            gpu?.Draw(BattleArt.Back,origin.X+(640+d*51)*scale,
+                origin.Y-(13-Math.Abs(d)*4)*scale,110*scale,154*scale,-d*.045f);
         }
         if(v.SelfDeckCount>0)
             for(int i=0;i<4;i++)

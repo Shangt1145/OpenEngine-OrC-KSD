@@ -7,7 +7,6 @@ using Orc.UI.Contracts;
 
 internal sealed partial class DeploymentBoard
 {
-    private readonly GdiTextRasterizer font = new();
     private readonly Dictionary<(string, int, Rgba), Texture> labels = new();
     private readonly List<(Rectangle Bounds, UiCardView Card, bool Hand)> slots = new();
     private static readonly Rgba Paper = new(235, 227, 201);
@@ -66,6 +65,7 @@ internal sealed partial class DeploymentBoard
         Presented?.Invoke(next);
         cueStart=Now;
         moving=null;
+        cueResult=after;
         drawnCards=next.Kind=="draw"
             ? after.SelfHand.Where(c=>next.Target!.Split(',').Contains(c.Uid)).ToArray() : [];
         foreach (var drawn in drawnCards) presentedDraws.Add(drawn.Uid);
@@ -99,7 +99,10 @@ internal sealed partial class DeploymentBoard
         if (next.Kind=="move" && target.Card!=null)
             moving=after.EnemyLine.Concat(after.SelfLine).FirstOrDefault(c=>c.Uid==next.Target);
         if (next.Kind is "deploy" or "summon" && next.Card is { } deployed)
+        {
+            BeginLanding(deployed,target.Bounds);
             stagedDeployments[deployed.Uid]=deployed with { Zone=after.SelfLine.Concat(after.EnemyLine).FirstOrDefault(c=>c.Uid==deployed.Uid)?.Zone ?? "support" };
+        }
         return cueDuration;
     }
 
@@ -148,8 +151,12 @@ internal sealed partial class DeploymentBoard
             double elapsed=Now-cueStart;
             int step=Math.Min(drawnCards.Length-1,(int)(elapsed/.31));
             float f=Smooth(Progress(elapsed-step*.31,.31));
-            Card(drawnCards[step],(int)float.Lerp(1098,570,f),
-                (int)(float.Lerp(404,603,f)-85*MathF.Sin(f*MathF.PI)),false,.14f*(1-f),true,1,-MathF.Cos(f*MathF.PI));
+            var hand=cueResult!.SelfHand;
+            int index=hand.TakeWhile(c=>c.Uid!=drawnCards[step].Uid).Count();
+            float d=index-(hand.Count-1)*.5f;
+            float gap=Math.Min(98f,590f/Math.Max(1,hand.Count-1));
+            Card(drawnCards[step],(int)float.Lerp(1133,568+gap*d,f),
+                (int)(float.Lerp(600,628+Math.Abs(d)*7,f)-112*MathF.Sin(f*MathF.PI)),false,float.Lerp(.70f,d*.042f,f),true,1,-MathF.Cos(f*MathF.PI));
         }
     }
 
@@ -182,8 +189,13 @@ internal sealed partial class DeploymentBoard
     private Point pickupOrigin;
     private float pickupZoom;
     private float tilt;
+    private Point grab;
+    private double lastDrag;
+    private Point DragCenter=>new(Pointer.X-(int)(grab.X*MathF.Cos(tilt)-grab.Y*MathF.Sin(tilt)),
+                                  Pointer.Y-(int)(grab.Y*MathF.Cos(tilt)+grab.X*MathF.Sin(tilt)));
     private float desiredTilt;
     private UiMatchView? lastView;
+    private UiMatchView? cueResult;
     private readonly Dictionary<string,double> arrivals = new();
     private readonly Dictionary<string,double> landings = new();
     private readonly HashSet<string> handIds = new();
@@ -203,19 +215,38 @@ internal sealed partial class DeploymentBoard
     {
         var old = Pointer;
         Pointer = new Point((int)((p.X-origin.X)/scale), (int)((p.Y-origin.Y)/scale));
-        if (held != null && fromHand) desiredTilt=Math.Clamp((Pointer.X-old.X)*.012f,-.15f,.15f);
+        if (held != null && fromHand && Pointer!=old)
+        {
+            desiredTilt=Math.Clamp((Pointer.X-old.X)/(float)Math.Clamp(Now-lastDrag,.002,.08)*.000065f,-.09f,.09f);
+            lastDrag=Now;
+        }
     }
     public void Cancel()
     {
         panel=0;
         if (held != null && fromHand && Pointer.X>=0 && Pointer.Y>=0)
-            positions[held.Uid] = new(Pointer.X-72,Pointer.Y-101);
+            positions[held.Uid] = new(DragCenter.X-72,DragCenter.Y-101);
         held = null;
+    }
+
+    internal Point HandPoint(string id)
+    {
+        var r=slots.Single(s=>s.Hand && s.Card.Uid==id).Bounds;
+        return ScreenPoint(r.X+28,r.Y+32);
     }
 
     public void Leave()
     {
         if (held == null) Pointer = new(-500,-500);
+    }
+
+    internal event Action<int>? DecorationClicked;
+    private (Rectangle Bounds, UiCardView Card, bool Hand) Hit()
+    {
+        var slot=slots.LastOrDefault(s=>s.Bounds.Contains(Pointer));
+        if(slot.Card!=null || inspected==null || panel!=0) return slot;
+        return slots.LastOrDefault(s=>s.Hand && s.Card.Uid==inspected &&
+            new Rectangle(previewCenter.X-72,previewCenter.Y-101,144,202).Contains(Pointer));
     }
 
     public UiCommand? Press(Point p)
@@ -224,7 +255,12 @@ internal sealed partial class DeploymentBoard
         if (attacking != null && Now-attackTime < flight+.18) return null;
         if (PanelPress(out var command)) return command;
         if (End.Contains(Pointer)) return new EndTurn();
-        var slot = slots.LastOrDefault(s => s.Bounds.Contains(Pointer));
+        var slot = Hit();
+        if(slot.Card==null)
+        {
+            if(new Rectangle(126,127,78,75).Contains(Pointer)) DecorationClicked?.Invoke(165);
+            if(new Rectangle(90,452,150,85).Contains(Pointer)) DecorationClicked?.Invoke(495);
+        }
         if (slot.Card is { OwnerSide: "self", IsHq: false } card && (!slot.Hand || card.CanPlayCard))
         {
             held = card;
@@ -232,6 +268,8 @@ internal sealed partial class DeploymentBoard
             pickedUp = Now;
             pickupZoom = inspected == card.Uid ? previewZoom : 1;
             pickupOrigin = inspected == card.Uid ? previewCenter : new(slot.Bounds.X+72,slot.Bounds.Y+101);
+            grab=new(Pointer.X-pickupOrigin.X,Pointer.Y-pickupOrigin.Y);
+            lastDrag=Now;
             tilt = desiredTilt = 0;
         }
         return null;
@@ -251,6 +289,7 @@ internal sealed partial class DeploymentBoard
                 if (!Support.Contains(Pointer)) return null;
                 int index=slots.Count(s=>!s.Hand && !s.Card.IsHq && s.Card.OwnerSide=="self" &&
                     s.Card.Zone=="support" && s.Bounds.X+s.Bounds.Width/2<Pointer.X);
+                releasePose=(card.Uid,DragCenter,tilt);
                 return new PlayCard(card.Uid,index);
             }
             var candidates=actions.OrderTargets.FirstOrDefault(o=>o.Uid==card.Uid);
@@ -279,7 +318,7 @@ internal sealed partial class DeploymentBoard
         if (!labels.TryGetValue(key,out var texture))
         {
             if (labels.Count >= 256) labels.Clear();
-            labels[key] = texture = font.Rasterize(value,height,color);
+            labels[key] = texture = BattleFiles.Label(value,height,color);
         }
         var p = ScreenPoint(x,y);
         gpu?.Draw(texture,p.X,p.Y,texture.Width,texture.Height);
@@ -291,8 +330,10 @@ internal sealed partial class DeploymentBoard
         float h=(full ? 202 : 150)*zoom*scale;
         float cx=origin.X+x*scale+w/2, cy=origin.Y+y*scale+h/2;
         w*=Math.Max(.018f,Math.Abs(flip));
-        float lift=zoom>1 ? 12 : 4;
-        gpu?.Draw(null,cx+lift*scale*.6f,cy+lift*scale,w,h,angle,new Rgba(6,9,10,(byte)(140*opacity)));
+        float lift=held?.Uid==card.Uid || zoom>1 ? 13 : 3;
+        float spread=lift*scale*1.45f;
+        gpu?.Draw(shadow,cx+lift*scale*.45f,cy+lift*scale,w*1.10f+spread,h*1.10f+spread,
+            angle,new Rgba(6,9,10,(byte)(148*opacity)));
         if (active) gpu?.Draw(null,cx,cy,w+5*scale,h+5*scale,angle,Gold);
         if (flip<0)
         {
@@ -301,10 +342,19 @@ internal sealed partial class DeploymentBoard
         else gpu?.Draw(faces.Get(card,full),cx,cy,w,h,angle,new Rgba(255,255,255,(byte)(255*opacity)));
     }
 
+    // During a deploy cue the timeline is still showing the previous snapshot.
+    // Use the resolved order only for positioning, never for stats or visibility.
+    private IEnumerable<UiCardView> Formation(IEnumerable<UiCardView> source,bool self)
+    {
+        if(stagedDeployments.Count==0 || cueResult==null) return source;
+        var order=(self?cueResult.SelfLine:cueResult.EnemyLine).Select(c=>c.Uid).ToList();
+        return source.OrderBy(c=>{int i=order.IndexOf(c.Uid);return i<0?int.MaxValue:i;});
+    }
+
     private void Row(IEnumerable<UiCardView> source,int y,bool hand=false)
     {
         var cards=source.ToArray();
-        float gap=Math.Min(hand ? 111f : 119f,(hand ? 590f : 790f)/Math.Max(1,cards.Length-1));
+        float gap=Math.Min(hand ? 98f : 119f,(hand ? 590f : 790f)/Math.Max(1,cards.Length-1));
         for (int i=0;i<cards.Length;i++)
         {
             var card=cards[i];
@@ -313,10 +363,19 @@ internal sealed partial class DeploymentBoard
             float relative=i-(cards.Length-1)*.5f;
             var rest=new PointF((hand ? 568 : 584)+relative*gap,y+(hand ? Math.Abs(relative)*7 : 0));
             var dest=rest;
+            if(hand && inspected==card.Uid && held==null && panel==0)
+                dest.Y-=90;
             if (hand && inspected != null && held == null)
             {
                 int focus=Array.FindIndex(cards,c=>c.Uid==inspected);
-                if (focus>=0) dest.X+=Math.Sign(i-focus)*22;
+                if (focus>=0) dest.X+=Math.Sign(i-focus)*12;
+            }
+            if (!hand && landing?.Card.Uid==card.Uid && Now-cueStart<cueDuration)
+            {
+                positions[card.Uid]=dest;
+                landingTarget=new((int)dest.X+56,(int)dest.Y+75);
+                slots.Add((new Rectangle((int)dest.X,(int)dest.Y,112,150),card,false));
+                continue;
             }
             if (!positions.TryGetValue(card.Uid,out var pos))
             {
@@ -335,7 +394,7 @@ internal sealed partial class DeploymentBoard
             {
                 float t=Progress(Now-start,.46);
                 float f=Smooth(t);
-                pos=new PointF(float.Lerp(1098,dest.X,f),float.Lerp(404,dest.Y,f)-72*MathF.Sin(t*MathF.PI));
+                pos=new PointF(float.Lerp(1133,dest.X,f),float.Lerp(600,dest.Y,f)-72*MathF.Sin(t*MathF.PI));
                 flip=-MathF.Cos(MathF.PI*Progress(t,.68));
                 rotation+=.19f*(1-f);
                 if (t>=1) arrivals.Remove(card.Uid);
@@ -378,7 +437,7 @@ internal sealed partial class DeploymentBoard
             var bounds=hand ? new Rectangle((int)rest.X,(int)rest.Y,144,202) : new Rectangle(x,top,112,150);
             if (!arrivals.ContainsKey(card.Uid)) slots.Add((bounds,card,hand));
             if (hand && held?.Uid==card.Uid) continue;
-            if (hand && held == null && inspected==card.Uid && bounds.Contains(Pointer)) continue;
+            if (hand && held == null && inspected==card.Uid && panel==0 && (bounds.Contains(Pointer) || new Rectangle(previewCenter.X-72,previewCenter.Y-101,144,202).Contains(Pointer))) continue;
             bool lit=hand ? card.CanPlayCard : held != null && (fromHand
                 ? actions.OrderTargets.Any(o=>o.Uid==held.Uid && o.TargetUids.Contains(card.Uid))
                 : actions.AttackPreviews.Any(a=>a.AttackerUid==held.Uid && a.DefenderUid==card.Uid));
@@ -408,11 +467,11 @@ internal sealed partial class DeploymentBoard
             Text($"−{hit.Damage}",hit.Position.X,hit.Position.Y-(int)(age*90),32,new(255,110,78));
         }
         hits.RemoveAll(hit=>clock.Elapsed.TotalSeconds-hit.Start>.85);
-        if (cue!=null && Now-cueStart<cueDuration) return;
+        if (panel!=0 || cue!=null && Now-cueStart<cueDuration) return;
         if (attacking != null && Now-attackTime < flight+.18) return;
         if (held == null)
         {
-            var hover=slots.LastOrDefault(s=>s.Bounds.Contains(Pointer));
+            var hover=Hit();
             var next = hover.Card is { IsHq:false } ? hover.Card.Uid : null;
             if (next != inspected)
             {
@@ -421,16 +480,28 @@ internal sealed partial class DeploymentBoard
             }
             if (hover.Card != null && next != null)
             {
-                var progress=(float)Math.Clamp((clock.Elapsed.TotalSeconds-hoverStart)/.16,0,1);
+                var progress=(float)Math.Clamp((clock.Elapsed.TotalSeconds-hoverStart)/.18,0,1);
                 float t=1-MathF.Pow(1-progress,3);
-                float zoom=(hover.Hand ? 1f : .78f)*(1-t)+2.5f*t;
-                int tx=hover.Hand ? hover.Bounds.X-108 :
+                if(hover.Hand)
+                {
+                    int raisedY=hover.Bounds.Y-(int)(90*t);
+                    float angle=(hover.Bounds.X-568f)/Math.Min(98f,590f/Math.Max(1,handIds.Count-1))*.042f;
+                    Card(hover.Card,hover.Bounds.X,raisedY,true,angle*(1-t),true);
+                    previewCenter=new(hover.Bounds.X+72,raisedY+101);
+                    previewZoom=1;
+                    if(progress<1) return;
+                }
+                float zoom=hover.Hand?2.5f:.78f*(1-t)+2.5f*t;
+                int tx=hover.Hand ? (hover.Bounds.X<568?Math.Max(710,hover.Bounds.Right+18):Math.Min(210,hover.Bounds.Left-378)) :
                     hover.Bounds.X<640 ? hover.Bounds.Right+20 : hover.Bounds.Left-380;
-                int ty=hover.Hand ? 201 : hover.Bounds.Y-176;
+                int ty=hover.Hand ? 105 : hover.Bounds.Y-176;
                 int x=(int)float.Lerp(hover.Bounds.X,Math.Clamp(tx,14,906),t);
                 int y=(int)float.Lerp(hover.Bounds.Y,Math.Clamp(ty,12,202),t);
-                previewZoom=zoom;
-                previewCenter=new(x+(int)(72*zoom),y+(int)(101*zoom));
+                if(!hover.Hand)
+                {
+                    previewZoom=zoom;
+                    previewCenter=new(x+(int)(72*zoom),y+(int)(101*zoom));
+                }
                 Card(hover.Card,x,y,true,0,true,zoom);
             }
             return;
@@ -454,10 +525,10 @@ internal sealed partial class DeploymentBoard
             if(held.Definition.CardType=="counter") Text(held.IsCounterArmed?"解除反制":"武装反制",640,250,18,Gold);
             float t=Smooth(Progress(Now-pickedUp,.115));
             tilt=float.Lerp(tilt,desiredTilt,ease);
-            desiredTilt*=1-ease;
-            float zoom=float.Lerp(pickupZoom,1.16f,t);
-            int x=(int)(float.Lerp(pickupOrigin.X,Pointer.X,t)-72*zoom);
-            int y=(int)(float.Lerp(pickupOrigin.Y,Pointer.Y,t)-101*zoom);
+            desiredTilt*=MathF.Sqrt(1-ease);
+            float zoom=float.Lerp(pickupZoom,1.05f,t);
+            int x=(int)(float.Lerp(pickupOrigin.X,DragCenter.X,t)-72*zoom);
+            int y=(int)(float.Lerp(pickupOrigin.Y,DragCenter.Y,t)-101*zoom);
             Card(held,x,y,true,tilt,true,zoom);
             return;
         }
@@ -495,13 +566,16 @@ internal sealed partial class DeploymentBoard
         }
         var self = view.ActivePlayerSide == "self";
         var finished = view.Phase == "over";
+        var fixedOrigin=origin;
+        var shake=ImpactOffset();
+        origin.Offset((int)(shake.X*scale),(int)(shake.Y*scale));
         Desk(view);
-        Row(view.EnemyLine.Where(c=>c.Zone!="frontline").Concat(stagedDeployments.Values.Where(c=>c.OwnerSide=="enemy" && c.Zone!="frontline"))
+        Row(Formation(view.EnemyLine.Where(c=>c.Zone!="frontline").Concat(stagedDeployments.Values.Where(c=>c.OwnerSide=="enemy" && c.Zone!="frontline")),false)
             .Concat(new[]{view.EnemyHq}.OfType<UiCardView>()),82);
         Row(view.EnemyLine.Concat(view.SelfLine).Concat(stagedDeployments.Values).Where(c=>c.Zone=="frontline"),273);
-        Row(view.SelfLine.Where(c=>c.Zone!="frontline").Concat(stagedDeployments.Values.Where(c=>c.OwnerSide=="self" && c.Zone!="frontline"))
+        Row(Formation(view.SelfLine.Where(c=>c.Zone!="frontline").Concat(stagedDeployments.Values.Where(c=>c.OwnerSide=="self" && c.Zone!="frontline")),true)
             .Concat(new[]{view.SelfHq}.OfType<UiCardView>()),443);
-        Row(view.SelfHand.Where(c=>!spentCards.Contains(c.Uid) && !stagedDeployments.ContainsKey(c.Uid)),603,true);
+        Row(view.SelfHand.Where(c=>!spentCards.Contains(c.Uid) && !stagedDeployments.ContainsKey(c.Uid)),628,true);
         handIds.Clear();
         foreach (var c in view.SelfHand) handIds.Add(c.Uid);
         previousHand=true;
@@ -516,10 +590,12 @@ internal sealed partial class DeploymentBoard
             Fill(new(220,224,840,40),Ink);
             Text(status,640,244,16,Paper);
         }
+        RenderLanding();
         DrawStrike();
         Feedback();
         DrawCue();
         Intent();
+        origin=fixedOrigin;
         DrawChoice();
         Panels();
     }

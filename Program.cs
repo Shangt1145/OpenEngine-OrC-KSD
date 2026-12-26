@@ -122,13 +122,13 @@ internal static class Program
             {
                 board = new DeploymentBoard();
                 board.Draw(width,width*9/16,feed.CurrentView,null);
-                board.Press(board.ScreenPoint(475,640));
+                board.Press(board.ScreenPoint(475,667));
                 if (board.Release(board.ScreenPoint(475,500)) is not PlayCard)
                     throw new InvalidOperationException($"Hit test failed at {width}");
             }
             board = new DeploymentBoard();
             board.Draw(1280,720,feed.CurrentView,null);
-            board.Press(board.ScreenPoint(475,640));
+            board.Press(board.ScreenPoint(475,667));
             feed.SubmitAsync(board.Release(board.ScreenPoint(475,500))!).GetAwaiter().GetResult();
             CheckDeployment(feed);
             return 0;
@@ -140,11 +140,11 @@ internal static class Program
         engine.Start();
         try
         {
-            using var window = new GameWindow3D(engine,"OrC-KSD  /  战场白盒",1280,720)
+            using var window = new GameWindow3D(engine,"OrC-KSD  /  对战",1280,720)
             {
                 MinimumSize = new Size(820,500), CaptureMouseLookOnClick = false
             };
-            TableScene.Build(engine,window);
+            var animateDesk=TableScene.Build(engine,window,board);
             var timeline=new BattleTimeline();
             feed.SequenceReady += timeline.Enqueue;
             Tuple<UiTargetRequest,IUiTargetResponder>? target=null;
@@ -167,6 +167,7 @@ internal static class Program
             window.Shown += (_,_) => pending = feed.StartAsync();
             window.OnFrame = (_,dt) =>
             {
+                animateDesk();
                 timeline.Tick(board);
                 if(check && Ready()) Send(new PlayCard(feed.CurrentView!.SelfHand.First().Uid));
                 if(options!=null && !finishing && !timeline.Busy && timeline.View is {Phase:"over"} end)

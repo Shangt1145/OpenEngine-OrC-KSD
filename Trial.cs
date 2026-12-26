@@ -16,7 +16,7 @@ internal static class Trial
         foreach(var deck in new[]{request.PlayerDeckIds,request.OpponentDeckIds})
         {
             if(deck==null) continue;
-            if(deck.Count<4) throw new InvalidDataException("当前对局至少需要四张牌。");
+            if(deck.Count<1) throw new InvalidDataException("当前对局至少需要一张牌。");
             foreach(var id in deck) if(!ids.Contains(id)) throw new InvalidDataException($"规则包缺少卡牌 {id}");
         }
         var art=content.BuildArtMap();

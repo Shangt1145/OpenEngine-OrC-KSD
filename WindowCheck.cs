@@ -61,8 +61,9 @@ internal static class WindowCheck
                     if (!window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"mixed.png")))
                         throw new InvalidOperationException("Capture failed");
                     // A hidden test window receives WM_MOUSELEAVE from Windows.
-                    board.Move(board.ScreenPoint(810,660));
-                    await Task.Delay(350);
+                    var render=window.OnFrame;
+                    window.OnFrame=(w,dt)=>{render?.Invoke(w,dt);board.Move(board.ScreenPoint(810,670));};
+                    await Task.Delay(500,timeout.Token);
                     var artillery = feed.CurrentView.SelfHand[3];
                     if (!window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"inspect.png"))
                         || board.Inspected != artillery.Uid || string.IsNullOrWhiteSpace(artillery.Definition.Text))
@@ -79,6 +80,12 @@ internal static class WindowCheck
                     Mouse(0x201,x,y);
                     Mouse(0x202,x,y);
                 }
+                var taps=new List<int>();
+                board.DecorationClicked+=taps.Add;
+                Click(165,165);
+                Click(165,495);
+                if(!taps.SequenceEqual(new[]{165,495})) throw new InvalidOperationException("Desk interaction failed");
+                Console.WriteLine("PASS decoration clicks");
                 Click(45,130);
                 if(!board.LogOpen) throw new InvalidOperationException("Journal failed");
                 Click(45,130);
@@ -88,20 +95,34 @@ internal static class WindowCheck
                 Click(1010,190);
                 if(board.ConfirmingConcede) throw new InvalidOperationException("Dismiss failed");
                 Console.WriteLine("PASS journal and concede cancellation");
-                Mouse(0x201,475,640);
-                Mouse(0x204,475,640);
-                Mouse(0x205,475,640);
+                // Reapply the scripted position on frames without moving the user's OS cursor.
+                var frame=window.OnFrame;
+                var point=board.ScreenPoint(475,667);
+                window.OnFrame=(w,dt)=>{frame?.Invoke(w,dt);board.Move(point);};
+                try
+                {
+                    await Task.Delay(360,timeout.Token);
+                    var focused=board.Inspected;
+                    point=board.ScreenPoint(475,574);
+                    await Task.Delay(140,timeout.Token);
+                    if(focused==null || board.Inspected!=focused) throw new Exception($"Raised hand lost hover {focused} -> {board.Inspected}, pointer={board.Pointer}");
+                }
+                finally {window.OnFrame=frame;}
+                Console.WriteLine("PASS raised hand hit area");
+                Mouse(0x201,475,667);
+                Mouse(0x204,475,667);
+                Mouse(0x205,475,667);
                 Mouse(0x202,475,500);
                 if (window.MouseLook || feed.IsSubmitting || feed.CurrentView?.SelfHand.Count != 4)
                     throw new InvalidOperationException("Right-click cancellation or cursor failed");
                 Console.WriteLine("PASS cursor and right-click cancel");
                 if (!window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"table.png")))
                     throw new InvalidOperationException("D3D capture failed");
-                Mouse(0x201,475,640);
+                Mouse(0x201,475,667);
                 Mouse(0x202,100,400);
                 await Task.Delay(350);
                 if (feed.IsSubmitting || feed.CurrentView?.SelfHand.Count != 4) throw new InvalidOperationException("cancel failed");
-                Mouse(0x201,475,640);
+                Mouse(0x201,475,667);
                 Mouse(0x200,475,500);
                 await Task.Delay(140);
                 window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"drag.png"));
