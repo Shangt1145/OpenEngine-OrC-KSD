@@ -418,7 +418,13 @@ internal sealed partial class CollectionWebPrototype
                     core.WebMessageReceived+=async (_,e)=>{
                         if(e.Source!="https://orc.local/index.html") return;
                         var msg=e.TryGetWebMessageAsString();
-                        if(msg.StartsWith("intro:")){Console.WriteLine("OPENENGINE_INTRO "+msg[6..]);return;}
+                        if(msg.StartsWith("intro:"))
+                        {
+                            if(msg == "intro:OpenEngine playing" && !webView.ContainsFocus && Form.ActiveForm == form)
+                                webView.Focus();
+                            Console.WriteLine("STARTUP "+msg[6..]);
+                            return;
+                        }
                         if(menu.PrepareMatch != null && (msg=="again" || msg.StartsWith("start:")))
                         {
                             int? selection = null;

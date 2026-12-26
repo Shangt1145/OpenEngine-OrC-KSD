@@ -950,3 +950,37 @@ body[data-layout="compact"] .saved-decks { max-height: 70px; }
  #app .deck-row .d-name{font-weight:bold}
  #app .deck-row button{min-width:18px}
 }
+
+/* Full-window startup. A modal keeps menu shortcuts and focus behind the film. */
+#startup {
+  width:100vw;height:100vh;max-width:none;max-height:none;
+  margin:0;padding:0;border:0;overflow:hidden;background:black;color:#f7ebcd;
+}
+#startup::backdrop {background:black}
+#startup canvas {
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(100vw, 100vh * 16 / 9);height:auto;aspect-ratio:16/9;
+  object-fit:contain;object-position:center;
+}
+#startup small {position:absolute;bottom:4%;right:3%;color:#ddd9cd;opacity:.72;font:clamp(12px,1.7vmin,20px) "Microsoft YaHei",sans-serif}
+#startup kbd {border:1px solid #afa999;border-radius:4px;padding:.1em .55em;font:inherit;margin-right:.4em}
+#startup .insignia:not([hidden]) {
+  height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;
+  background:radial-gradient(ellipse at 50% 46%,#21312d 0%,#0b1111 43%,black 78%);
+  animation:brandReveal 2.2s ease both;
+}
+#startup svg {width:36vmin;height:22vmin}
+#startup .wing {transform-origin:130px 137px;animation:dealWing .68s cubic-bezier(.24,.9,.3,1.15) both;--angle:-28deg}
+#startup .right {--angle:28deg}
+#startup .wordmark {
+  font:900 10vmin/1.2 "Arial Black",sans-serif;letter-spacing:.045em;
+  text-shadow:0 .05em .15em #0008;animation:markRise .58s .2s ease-out both;
+}
+#startup .wordmark span {color:#d7b778}
+#startup .rule {display:flex;align-items:center;gap:1.3vmin;color:#d7b778;font-size:1.6vmin;margin-top:1vmin}
+#startup .rule::before,#startup .rule::after {content:"";width:21vmin;height:1px;background:linear-gradient(90deg,transparent,#d7b778);transform-origin:right;animation:extendRule .55s .38s ease-out both}
+#startup .rule::after {rotate:180deg;transform-origin:center}
+@keyframes extendRule {from {scale:0 1}}
+@keyframes dealWing {from {transform:rotate(0)}to {transform:rotate(var(--angle))}}
+@keyframes markRise {from {opacity:0;transform:translateY(2vmin)}}
+@keyframes brandReveal {0%,100% {opacity:0} 15%,83% {opacity:1}}

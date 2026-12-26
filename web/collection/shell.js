@@ -204,27 +204,79 @@
     if(e.key!=='Escape'||e.isComposing||find('dialog[open]')||['INPUT','SELECT'].includes(e.target.tagName))return;
     if(route==='room'||route==='archive')show('home');
   });
-  if(state.intro){
-    const intro=document.createElement('video');
-    intro.id='engineIntro';
-    intro.style.cssText='position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:black;z-index:10000';
-    intro.muted=true;
-    intro.playsInline=true;
-    intro.src='https://intro.orc.local/OpenEngine.webm';
-    function finish(reason){
-      clearTimeout(deadline);
-      document.removeEventListener('keydown',skip);
-      intro.remove();
-      send('intro:'+reason);
+  function playStartup(){
+    const stage=document.createElement('dialog');
+    stage.id='startup';
+    stage.innerHTML=`
+      <video hidden muted playsinline></video>
+      <canvas width="1920" height="1080"></canvas>
+      <div class="insignia" hidden>
+        <svg viewBox="0 0 260 158" aria-hidden="true">
+          <g fill="#111918" stroke="#d7b778" stroke-width="3">
+            <rect class="wing" x="87" y="25" width="86" height="116" rx="6"/>
+            <rect class="wing right" x="87" y="25" width="86" height="116" rx="6"/>
+            <rect x="87" y="15" width="86" height="116" rx="6"/>
+            <path stroke-width="1" d="M94 22H166V124H94Z"/>
+          </g>
+          <path fill="#f6dfac" d="M130 42L137 64L160 64L141 78L149 100L130 86L111 100L119 78L100 64L123 64Z"/>
+        </svg>
+        <div class="wordmark">OrC<span>-</span>KSD</div>
+        <div class="rule">◆</div>
+      </div>
+      <small><kbd>空格</kbd> 跳过</small>`;
+    document.body.append(stage);
+    stage.showModal();
+    const video=stage.querySelector('video');
+    const title=stage.querySelector('.insignia');
+    let phase='OpenEngine',timer;
+    // Keep presentation in the same compositor as the menu, even on scaled displays.
+    const canvas=stage.querySelector('canvas');
+    const context=canvas.getContext('2d',{alpha:false});
+    let frame;
+    function paint(){
+      if(phase!=='OpenEngine')return;
+      context.drawImage(video,0,0,canvas.width,canvas.height);
+      frame=video.requestVideoFrameCallback(paint);
     }
-    const skip=e=>{if(e.key==='Escape')finish('skipped');};
-    const deadline=setTimeout(()=>finish('timeout'),7500);
-    document.addEventListener('keydown',skip);
-    intro.addEventListener('playing',()=>send('intro:playing'),{once:true});
-    intro.addEventListener('ended',()=>finish('ended'),{once:true});
-    intro.addEventListener('error',()=>finish('error'),{once:true});
-    document.body.append(intro);
-    intro.play().catch(()=>{if(intro.isConnected)finish('error');});
+    function advance(expected,reason){
+      if(phase!==expected)return;
+      clearTimeout(timer);
+      send('intro:'+phase+' '+reason);
+      if(phase==='OpenEngine'){
+        phase='OrC-KSD';
+        if(frame!==undefined)video.cancelVideoFrameCallback(frame);
+        canvas.remove();
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+        video.remove();
+        title.hidden=false;
+        send('intro:OrC-KSD playing');
+        timer=setTimeout(()=>advance('OrC-KSD','ended'),2200);
+      }else{
+        phase=null;
+        document.removeEventListener('keydown',skip,true);
+        stage.close();
+        stage.remove();
+      }
+    }
+    function skip(e){
+      if(e.isComposing || (e.code!=='Space' && e.key!==' ' && e.key!=='Escape'))return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if(!e.repeat)advance(phase,'skipped');
+    }
+    stage.oncancel=e=>e.preventDefault();
+    document.addEventListener('keydown',skip,true);
+    timer=setTimeout(()=>advance('OpenEngine','timeout'),7500);
+    video.onplaying=()=>{if(phase==='OpenEngine')send('intro:OpenEngine playing');};
+    video.onended=()=>advance('OpenEngine','ended');
+    video.onerror=()=>advance('OpenEngine','error');
+    video.muted=true;
+    video.src='https://intro.orc.local/OpenEngine.webm';
+    frame=video.requestVideoFrameCallback(paint);
+    video.play().catch(()=>advance('OpenEngine','error'));
   }
+  if(state.intro)playStartup();
   await show(state.report?'report':'home');
 })();
