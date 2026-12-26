@@ -248,10 +248,12 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
 
     private List<string> NormalizeDeckList(IReadOnlyList<string>? requested, IReadOnlyList<string> fallback)
     {
+        // 牌组口径（2026-12-26 与 GPT 对齐）：允许任意张数 >= 1 的短牌组（便于 DIY 单卡试打），
+        // 仅当没有任何有效卡牌（空/全部非法 id）时才回退到默认牌组。
         var valid = (requested ?? Array.Empty<string>())
             .Where(id => !string.IsNullOrWhiteSpace(id) && _world.Find("cards", "id", id) is not null)
             .ToList();
-        return valid.Count >= 4 ? valid : fallback.ToList();
+        return valid.Count >= 1 ? valid : fallback.ToList();
     }
 
     private void DealFreshDeck(EntityId seat, int seatIndex, IReadOnlyList<string> deckIds, int handSize)
@@ -597,7 +599,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
         }
         var cap = (int)Num(Kernel.GetField(seat, "pointSlots"));
         var cur = (int)Num(Kernel.GetField(seat, "resources"));
-        // 退费后不超过指挥点上限；若当前已高于上限（临时溢出）则保留当前值，不吞退费也不倒扣。
+        // 退费口径：不超过上限；若当前已高于上限（临时溢出）则保留溢出并全额退还实付值（current + refund）。
         var next = OrcxResourceMath.RefundResources(cur, cap, refund);
         Kernel.SetField(seat, "resources", (long)next);
         Kernel.Emit("countermeasure.disarmed",new Dictionary<string,object?> { ["card"]=card.Value });

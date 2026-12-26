@@ -161,7 +161,7 @@ public class OrcxResourceMathTests
     [Theory]
     [InlineData(3, 5, 4, 5)]
     [InlineData(5, 5, 2, 5)]
-    [InlineData(6, 5, 2, 6)]
+    [InlineData(6, 5, 2, 8)]
     [InlineData(2, 5, 0, 2)]
     [InlineData(0, 0, 3, 0)]
     [InlineData(0, 5, 3, 3)]

@@ -184,7 +184,7 @@ public static class OrcxStudioBackendSmoke
             }
             if (OrcxResourceMath.RefundResources(5, 5, 2) != 5
                 || OrcxResourceMath.RefundResources(3, 5, 4) != 5
-                || OrcxResourceMath.RefundResources(6, 5, 2) != 6
+                || OrcxResourceMath.RefundResources(6, 5, 2) != 8
                 || OrcxResourceMath.RefundResources(2, 5, 0) != 2)
             {
                 throw new InvalidOperationException("OrcxResourceMath.RefundResources 退费边界异常。");

@@ -64,8 +64,13 @@ public sealed partial class OrcxV5ContentService
         EnsureExtendedDirectories();
     }
 
+    /// <summary>默认玩家数据根：%LOCALAPPDATA%\OrC-KSD\v5；可用环境变量 ORC_WORKSPACE_ROOT 重定向（自动化/端到端测试隔离用）。</summary>
     public static string DefaultWorkspaceRoot()
-        => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OrC-KSD", "v5");
+    {
+        var overrideRoot = Environment.GetEnvironmentVariable("ORC_WORKSPACE_ROOT");
+        if (!string.IsNullOrWhiteSpace(overrideRoot)) { return Path.GetFullPath(overrideRoot); }
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OrC-KSD", "v5");
+    }
 
     /// <summary>定位引擎仓库 packages/kards.core：显式参数 → 环境变量 → 从起始目录向上搜索同级 OrC-KSD-github。</summary>
     public static string ResolveBasePackRoot(string? explicitRoot = null, string? startDirectory = null)
