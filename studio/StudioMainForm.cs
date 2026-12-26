@@ -658,12 +658,45 @@ public sealed partial class StudioMainForm : Form
 
     private void NewCardInCurrent()
     {
-        var id = Prompt("新建卡", "输入新卡 ID（英文/下划线）：", "my_card_" + Guid.NewGuid().ToString("N")[..4]);
-        if (string.IsNullOrWhiteSpace(id)) { return; }
+        var templates = _service.ListCardTemplates();
+        using var f = new Form
+        {
+            Text = "新建卡（选择母版）", Width = 500, Height = 248, StartPosition = FormStartPosition.CenterScreen,
+            BackColor = Bg, ForeColor = Fg, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+        };
+        var idLabel = new Label { Text = "新卡 ID（英文/数字/下划线）：", Left = 20, Top = 16, Width = 440, ForeColor = Dim };
+        var idBox = new TextBox { Left = 20, Top = 40, Width = 445, Text = "my_card_" + Guid.NewGuid().ToString("N")[..4], BackColor = EditorBg, ForeColor = Fg };
+        var tplLabel = new Label { Text = "母版：", Left = 20, Top = 78, Width = 440, ForeColor = Dim };
+        var tplBox = new ComboBox { Left = 20, Top = 102, Width = 445, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = EditorBg, ForeColor = Fg };
+        foreach (var t in templates) { tplBox.Items.Add(t); }
+        tplBox.DisplayMember = "Title";
+        if (tplBox.Items.Count > 0) { tplBox.SelectedIndex = 0; }
+        var descLabel = new Label { Left = 20, Top = 134, Width = 445, Height = 28, ForeColor = Gold };
+        void SyncDesc()
+        {
+            descLabel.Text = tplBox.SelectedItem is OrcxCardTemplateInfo info ? info.Description : "";
+        }
+        tplBox.SelectedIndexChanged += (_, _) => SyncDesc();
+        SyncDesc();
+        var ok = new Button { Text = "创建", DialogResult = DialogResult.OK, Left = 292, Top = 172, Width = 84, BackColor = Color.FromArgb(47, 66, 72), ForeColor = Fg, FlatStyle = FlatStyle.Flat };
+        var cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Left = 382, Top = 172, Width = 84, BackColor = PanelBg, ForeColor = Fg, FlatStyle = FlatStyle.Flat };
+        f.Controls.AddRange(new Control[] { idLabel, idBox, tplLabel, tplBox, descLabel, ok, cancel });
+        f.AcceptButton = ok;
+        f.CancelButton = cancel;
+        f.Shown += (_, _) => { idBox.Focus(); idBox.SelectAll(); };
+        if (f.ShowDialog(this) != DialogResult.OK) { return; }
+        var id = idBox.Text.Trim();
+        if (id.Length == 0) { WarnText("新卡 ID 不能为空。"); return; }
+        var template = tplBox.SelectedItem as OrcxCardTemplateInfo ?? templates.FirstOrDefault();
         var root = _currentProject?.RootPath ?? _service.UserCardsDir;
-        var path = _service.CreateCardInSource(root, id.Trim());
-        RefreshFileList();
-        OpenFile(path);
+        try
+        {
+            var source = _service.BuildCardTemplateSource(id, template?.Key);
+            var path = _service.CreateCardInSource(root, id, source);
+            RefreshFileList();
+            OpenFile(path);
+        }
+        catch (Exception ex) { Warn("新建卡失败", ex); }
     }
 
     private void NewModInCurrent()

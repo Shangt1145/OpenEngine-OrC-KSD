@@ -34,6 +34,9 @@ public sealed record OrcxPoolCard(
 /// <summary>一套保存的 v5 牌组（不经过旧引擎构筑限制，可直接交给 v5 单机开局）。</summary>
 public sealed record OrcxV5DeckInfo(string Name, string FilePath, IReadOnlyList<string> CardIds);
 
+/// <summary>新建卡牌时可选的 Orc 母版。</summary>
+public sealed record OrcxCardTemplateInfo(string Key, string Title, string Description);
+
 /// <summary>effect.on 可选触发时机说明。</summary>
 public sealed record OrcxTriggerInfo(string Value, string Label, string Group);
 

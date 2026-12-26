@@ -254,6 +254,34 @@ public class OrcxOrcDocumentTests
     }
 
     [Fact]
+    public void CardTemplates_AllCompileAndNewCardUsesUnitMaster()
+    {
+        var (service, root) = MakeService();
+        try
+        {
+            var templates = service.ListCardTemplates();
+            Assert.Equal(3, templates.Count);
+            foreach (var template in templates)
+            {
+                var source = service.BuildCardTemplateSource("zz_tpl_" + template.Key, template.Key);
+                Assert.True(OrcxOrcDocument.IsOrcSource(source));
+                var compiled = service.CompileOrcSource(source);
+                Assert.True(compiled.Ok, string.Join("；", compiled.Diagnostics.Select(d => d.Message)));
+                Assert.Equal(template.Key, compiled.Card!.Head.Type);
+                Assert.NotEmpty(compiled.Card.Effects);
+            }
+
+            var path = service.CreateCardInSource(root, "zz_tpl_default");
+            var starter = File.ReadAllText(path);
+            Assert.True(OrcxOrcDocument.IsOrcSource(starter));
+            Assert.Contains("UnitCard.id = \"zz_tpl_default\";", starter, StringComparison.Ordinal);
+            Assert.Contains("单位卡母版", starter, StringComparison.Ordinal);
+            Assert.True(service.CompileOrcSource(starter).Ok);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void CreateCardInSource_DefaultsToOrcAndCopyCardSupportsOrc()
     {
         var (service, root) = MakeService();

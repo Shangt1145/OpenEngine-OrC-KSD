@@ -504,7 +504,7 @@ public sealed partial class OrcxV5ContentService
             string content;
             if (string.IsNullOrWhiteSpace(templateJson))
             {
-                content = BuildStarterOrcardSource(cardId.Trim());
+                content = BuildCardTemplateSource(cardId.Trim(), "unit");
             }
             else if (OrcxOrcDocument.IsOrcSource(templateJson))
             {
@@ -1112,30 +1112,83 @@ public sealed partial class OrcxV5ContentService
     private static bool PathEquals(string a, string b)
         => string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
 
-    private static string BuildStarterOrcardSource(string id)
+    public IReadOnlyList<OrcxCardTemplateInfo> ListCardTemplates() =>
+    [
+        new("unit", "单位卡母版", "含攻防/行动费/兵种/词条与 Deploy 触发示例"),
+        new("order", "指令卡母版", "含 Play 触发示例，无攻防字段"),
+        new("counter", "反制卡母版", "含 Counter 触发示例，无攻防字段"),
+    ];
+
+    /// <summary>按母版生成新版 Orc 源码；未知 key 回退单位卡母版。</summary>
+    public string BuildCardTemplateSource(string cardId, string? templateKey = "unit")
     {
-        return $$"""
-            using Kards.Core;
+        var id = EscapeOrcString(cardId);
+        return (templateKey ?? "unit").Trim().ToLowerInvariant() switch
+        {
+            "order" or "指令" => $$"""
+                using Kards.Core;
 
-            UnitCard.id = "{{id.Replace("\\", "\\\\").Replace("\"", "\\\"")}}";
-            UnitCard.name = "新建 DIY 卡牌";
-            UnitCard.faction = "Germany";
-            UnitCard.rarity = "Standard";
-            UnitCard.cost = 2;
-            UnitCard.operationCost = 1;
-            UnitCard.attack = 2;
-            UnitCard.defense = 3;
-            UnitCard.unitTypes = ["infantry"];
-            UnitCard.keywords = [];
-            UnitCard.text = "部署：对敌方总部造成 2 点伤害。";
-            UnitCard.set = "UserDiy";
+                // ── 指令卡母版：修改字段与 Play() 方法体即可 ──
+                // 常用触发方法：Play() / TurnStart() / TurnEnd() / Destroyed() 等
+                OrderCard.id = "{{id}}";
+                OrderCard.name = "新建指令卡";
+                OrderCard.faction = "Germany";
+                OrderCard.rarity = "Standard";
+                OrderCard.cost = 2;
+                OrderCard.text = "对敌方总部造成 2 点伤害。";
+                OrderCard.set = "UserDiy";
 
-            void Deploy()
-            {
-                Std.Damage(target: enemyHq, amount: 2);
-            }
-            """.Replace("\r\n", "\n") + "\n";
+                void Play()
+                {
+                    Std.Damage(target: enemyHq, amount: 2);
+                }
+                """.Replace("\r\n", "\n") + "\n",
+            "counter" or "countermeasure" or "反制" => $$"""
+                using Kards.Core;
+
+                // ── 反制卡母版：修改字段与 Counter() 方法体即可 ──
+                // Counter() 对应“敌方使用指令时”触发；可改为其它触发方法并加 [Trigger("...")]。
+                CountermeasureCard.id = "{{id}}";
+                CountermeasureCard.name = "新建反制卡";
+                CountermeasureCard.faction = "Germany";
+                CountermeasureCard.rarity = "Standard";
+                CountermeasureCard.cost = 2;
+                CountermeasureCard.text = "敌方使用指令时，抽 1 张牌。";
+                CountermeasureCard.set = "UserDiy";
+
+                void Counter()
+                {
+                    Std.Draw(seat: ownerSeat, count: 1);
+                }
+                """.Replace("\r\n", "\n") + "\n",
+            _ => $$"""
+                using Kards.Core;
+
+                // ── 单位卡母版：修改字段与 Deploy() 方法体即可 ──
+                // 常用触发方法：Deploy() / TurnStart() / TurnEnd() / Destroyed() / [OncePerTurn] / [StaticEffect]
+                UnitCard.id = "{{id}}";
+                UnitCard.name = "新建单位卡";
+                UnitCard.faction = "Germany";
+                UnitCard.rarity = "Standard";
+                UnitCard.cost = 2;
+                UnitCard.operationCost = 1;
+                UnitCard.attack = 2;
+                UnitCard.defense = 3;
+                UnitCard.unitTypes = ["infantry"];
+                UnitCard.keywords = [];
+                UnitCard.text = "部署：对敌方总部造成 2 点伤害。";
+                UnitCard.set = "UserDiy";
+
+                void Deploy()
+                {
+                    Std.Damage(target: enemyHq, amount: 2);
+                }
+                """.Replace("\r\n", "\n") + "\n",
+        };
     }
+
+    private static string EscapeOrcString(string value)
+        => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
     private static string BuildStrikeModTemplate(string op, string title, string signal)
     {
