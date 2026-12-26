@@ -29,7 +29,7 @@ public sealed partial class StudioMainForm : Form
     private readonly List<OrcxSourceFileItem> _sourceItems = new();
     private readonly List<OrcxActionInfo> _actions = new();
 
-    private readonly ComboBox _sourceBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
+    private readonly StudioCombo _sourceBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
     private readonly ListBox _fileList = new() { Dock = DockStyle.Fill };
     private readonly Label _projectLabel = new() { Dock = DockStyle.Top, Height = 44, ForeColor = Gold, Padding = new Padding(4) };
     private readonly RichTextBox _editor = new()
@@ -252,10 +252,10 @@ public sealed partial class StudioMainForm : Form
             var (key, label, choices) = specs[i];
             var col = (i % 2) * 2;
             var row = i / 2;
-            var lbl = new Label { Text = label, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Dim };
+            var lbl = new Label { Text = label, Dock = DockStyle.Fill, TextAlign = ContentAlignment.TopLeft, ForeColor = Dim };
             Control input = choices is null
                 ? new TextBox { Dock = DockStyle.Fill }
-                : new ComboBox { Dock = DockStyle.Fill, DropDownStyle = choices[0] is "unit" or "Standard" ? ComboBoxStyle.DropDownList : ComboBoxStyle.DropDown };
+                : new StudioCombo { Dock = DockStyle.Fill, DropDownStyle = choices[0] is "unit" or "Standard" ? ComboBoxStyle.DropDownList : ComboBoxStyle.DropDown };
             if (input is ComboBox cb) { cb.Items.AddRange(choices!); }
             layout.Controls.Add(lbl, col, row);
             layout.Controls.Add(input, col + 1, row);

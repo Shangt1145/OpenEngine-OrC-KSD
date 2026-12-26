@@ -34,7 +34,7 @@ public sealed partial class StudioMainForm
                 if(doc.GetEffectJson(index) is not {} token||!JsonNode.DeepEquals(token,row["effect"]))continue;
                 var graph=OrcxEffectGraphSerializer.FromJson(row["graph"]!.AsObject());
                 if(OrcxEffectGraphGroups.ValidateGroups(graph).Count!=0)continue;
-                var expected=doc.GetEffectGraph(index,_actions);
+                var expected=ReadGraph(doc,index);
                 if(!expected.IsRepresentable||!JsonNode.DeepEquals(OrcxEffectGraphCompiler.CompileToEffect(graph,_actions),
                     OrcxEffectGraphCompiler.CompileToEffect(expected,_actions)))continue;
                 _graphs[index]=(token,graph);

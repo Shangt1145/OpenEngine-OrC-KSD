@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 
 namespace OrC.Studio;
 
-internal sealed class FlowCanvas : Panel
+internal sealed partial class FlowCanvas : Panel
 {
     internal OrcxEffectGraph Graph=new();
     internal IReadOnlyList<OrcxActionInfo> Catalog=[];
@@ -11,44 +11,56 @@ internal sealed class FlowCanvas : Panel
     internal Func<string,string,string,string> Ask=(_,_,_)=>"";
     internal Action Changed=()=>{};
     internal OrcxGraphNode? Selected;
+    readonly Dictionary<string,OrcxGraphNode> lookup=new();
+    readonly Dictionary<(string,string),OrcxGraphNode> inputs=new();
+    readonly Dictionary<string,string[]> ports=new();
     readonly Dictionary<string,Point> positions=new();
     readonly Dictionary<(string id,string key),Point> pins=new();
-    Point offset, pointer;
+    Point pointer;
     OrcxGraphNode? moving, wire;
     static readonly Color Gold=Color.FromArgb(244,183,80), Cyan=Color.FromArgb(86,203,207);
     public FlowCanvas()
     {
-        DoubleBuffered=true;AutoScroll=true;Dock=DockStyle.Fill;
+        DoubleBuffered=true;AutoScroll=false;TabStop=true;ResizeRedraw=true;Dock=DockStyle.Fill;
         BackColor=Color.FromArgb(21,25,30);
     }
     internal void LoadGraph(OrcxEffectGraph g)
     {
-        Graph=g;Selected=moving=wire=null;positions.Clear();AutoScrollPosition=Point.Empty;
-        LayoutNodes();
+        Graph=g;ResetInteraction();LayoutNodes();history.Reset(Graph);
     }
-    int HeightOf(OrcxGraphNode n)=>n.Kind=="action"?62+28*n.Args.Count:68;
+    int HeightOf(OrcxGraphNode n)=>n.Kind=="action"?62+28*KeysOf(n).Length+(n.Condition!=null||n.RawCondition!=null?26:0):68;
     Rectangle Box(OrcxGraphNode n)=>new(positions[n.Id],new(212,HeightOf(n)));
     void LayoutNodes()
     {
-        int a=74,b=74;
+        lookup.Clear();inputs.Clear();ports.Clear();
+        foreach(var n in Graph.Nodes)lookup[n.Id]=n;
+        foreach(var edge in Graph.Edges)
+            if(lookup.TryGetValue(edge.FromNodeId,out var src))inputs[(edge.ToNodeId,edge.ToPort)]=src;
+        var bound=Graph.Edges.ToLookup(e=>e.ToNodeId,e=>e.ToPort);
+        foreach(var n in Graph.Nodes)ports[n.Id]=n.Args.Keys.Concat(bound[n.Id]).Distinct().ToArray();
+        int a=90,b=90;
         foreach(var n in Graph.Nodes)
         {
             bool action=n.Kind=="action";
-            positions.TryAdd(n.Id,n.X>0?new Point((int)n.X,(int)n.Y):new Point(action?303:24,action?a:b));
-            if(action)a+=HeightOf(n)+40;else b+=108;
+            positions.TryAdd(n.Id,n.X!=0||n.Y!=0?new Point((int)n.X,(int)n.Y):new Point(action?303:24,action?a:b));
+            var point=positions[n.Id];n.X=point.X;n.Y=point.Y;
+            if(action)a=Math.Max(a,point.Y+HeightOf(n)+106);else b=Math.Max(b,point.Y+110);
         }
         pins.Clear();
         foreach(var n in Graph.Nodes)
         {
             var r=Box(n);int y=r.Top+51;
-            foreach(var k in n.Args.Keys){pins[(n.Id,k)]=new Point(r.Left,y);y+=28;}
+            foreach(var k in KeysOf(n)){pins[(n.Id,k)]=new Point(r.Left,y);y+=28;}
         }
-        AutoScrollMinSize=new Size(Graph.Nodes.Select(n=>Box(n).Right+30).DefaultIfEmpty(540).Max(),Graph.Nodes.Select(n=>Box(n).Bottom+50).DefaultIfEmpty(200).Max());
         Invalidate();
     }
-    void Commit()
+    string[] KeysOf(OrcxGraphNode n)=>ports.GetValueOrDefault(n.Id)??n.Args.Keys.ToArray();
+    void Commit(bool logic=true)
     {
-        LayoutNodes();Changed();
+        LayoutNodes();
+        if(history.Record(Graph)){
+            if(logic)Changed();else LayoutEdited();
+        }
     }
     internal void Add(string kind,string op)
     {
@@ -56,12 +68,13 @@ internal sealed class FlowCanvas : Panel
         var n=new OrcxGraphNode{Id=Guid.NewGuid().ToString("N"),Kind=kind,Op=op};
         if(kind=="action" && Catalog.FirstOrDefault(x=>x.Op==op) is {} info)
             foreach(var pin in info.Pins.Where(x=>x.Required)) n.Args[pin.Name]=pin.Type switch{"number"=>"1","bool"=>"true",_=>"$self"};
-        Graph.Nodes.Add(n);Selected=n;ResetLayout();Commit();
-        AutoScrollPosition=new Point(0,Math.Max(0,Box(n).Bottom-Height+32));
+        Graph.Nodes.Add(n);Pick(n);Commit();
+        Reveal(n);
     }
-    void ResetLayout(){
+    internal void Arrange(){
         positions.Clear();
         foreach(var n in Graph.Nodes)n.X=n.Y=0;
+        Commit(false);Pick(null);Fit();
     }
     internal void MoveStep(int direction)
     {
@@ -71,13 +84,17 @@ internal sealed class FlowCanvas : Panel
         if(at<0||at>=list.Count)return;
         int i=Graph.Nodes.IndexOf(n),j=Graph.Nodes.IndexOf(list[at]);
         (Graph.Nodes[i],Graph.Nodes[j])=(Graph.Nodes[j],Graph.Nodes[i]);
-        ResetLayout();Commit();
+        Commit();
     }
     internal void RemoveNode()
     {
-        if(Selected is not {} n)return;
-        if(Graph.Edges.Any(e=>e.FromNodeId==n.Id)){Message("请先双击输入端修改参数并断开连线");return;}
-        Graph.Nodes.Remove(n);Graph.Edges.RemoveAll(e=>e.ToNodeId==n.Id);Selected=null;Commit();
+        if(selection.Count==0)return;
+        if(Graph.Edges.Any(e=>selection.Contains(e.FromNodeId)&&!selection.Contains(e.ToNodeId))){Message("数据仍在使用，双击参数修改并断开连线");return;}
+        Graph.Nodes.RemoveAll(n=>selection.Contains(n.Id));
+        Graph.Edges.RemoveAll(e=>selection.Contains(e.ToNodeId));
+        foreach(var folder in Graph.Groups)folder.NodeIds.RemoveAll(selection.Contains);
+        Graph.Groups.RemoveAll(f=>f.NodeIds.Count==0);
+        Pick(null);Commit();
     }
     internal void Connect(OrcxGraphNode from,OrcxGraphNode to,string key)
     {
@@ -88,10 +105,11 @@ internal sealed class FlowCanvas : Panel
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-        g.TranslateTransform(AutoScrollPosition.X,AutoScrollPosition.Y);
-        using var grid=new Pen(Color.FromArgb(38,44,50));
-        for(int x=0;x<DisplayRectangle.Width;x+=24)g.DrawLine(grid,x,0,x,DisplayRectangle.Height);
-        for(int y=0;y<DisplayRectangle.Height;y+=24)g.DrawLine(grid,0,y,DisplayRectangle.Width,y);
+        g.TranslateTransform(pan.X,pan.Y);g.ScaleTransform(zoom,zoom);
+        using var grid=new Pen(Color.FromArgb(37,44,49),1/zoom);
+        var view=Rectangle.Ceiling(g.VisibleClipBounds);
+        for(int x=view.Left/24*24;x<view.Right;x+=24)g.DrawLine(grid,x,view.Top,x,view.Bottom);
+        for(int y=view.Top/24*24;y<view.Bottom;y+=24)g.DrawLine(grid,view.Left,y,view.Right,y);
         void TextAt(string t,int x,int y,int w,Color c)
         {
             using var brush=new SolidBrush(c);
@@ -103,43 +121,71 @@ internal sealed class FlowCanvas : Panel
         using var data=new Pen(Cyan,2);
         using var fill=new SolidBrush(Color.FromArgb(42,49,57));
         using var port=new SolidBrush(Cyan);
-        TextAt("数据  ·  拖动蓝色端口连接参数",20,20,270,Cyan);
-        TextAt("触发   "+Graph.On,305,20,210,Gold);
-        Point last=new(409,45);
+        using var accent=new Pen(Gold,2);
+        using var goldBrush=new SolidBrush(Gold);
+        using var folderFill=new SolidBrush(Color.FromArgb(110,56,83,91));
+        foreach(var f in Graph.Groups){
+            var r=FolderBox(f);
+            g.FillRectangle(folderFill,r);g.DrawRectangle(data,r);
+            TextAt((f.Collapsed?"▸ ":"▾ ")+f.Title+"   ·   "+f.NodeIds.Count,r.Left+8,r.Top+4,r.Width-14,Cyan);
+        }
+        TextAt("数据源",24,16,210,Cyan);
+        TextAt("触发   "+Graph.On,302,10,234,Gold);
+        g.FillEllipse(goldBrush,403,38,12,12);
+        Point last=Start;
         foreach(var n in Graph.Nodes.Where(n=>n.Kind=="action"))
         {
-            var r=Box(n);g.DrawBezier(flow,last,new(last.X,last.Y+25),new(r.X+106,r.Y-25),new(r.X+106,r.Top));last=new(r.X+106,r.Bottom);
+            var r=VisibleBox(n);
+            var input=new Point(r.X+r.Width/2,r.Top);
+            var output=new Point(input.X,r.Bottom);
+            if(last!=output)DrawFlow(g,flow,last,input);
+            last=output;
         }
+        if(executing)DrawFlow(g,flow,execSource,pointer);
         void Line(OrcxGraphNode n,Point to)
         {
-            var r=Box(n);g.DrawBezier(data,new Point(r.Right,r.Y+32),new(r.Right+50,r.Y+32),new(to.X-50,to.Y),to);
+            var r=VisibleBox(n);int y=r.Y+Math.Min(32,r.Height/2);
+            g.DrawBezier(data,new Point(r.Right,y),new(r.Right+50,y),new(to.X-50,to.Y),to);
         }
-        foreach(var edge in Graph.Edges)
-            if(Graph.Nodes.FirstOrDefault(n=>n.Id==edge.FromNodeId) is {} src&&pins.TryGetValue((edge.ToNodeId,edge.ToPort),out var dest))Line(src,dest);
+        foreach(var edge in Graph.Edges){
+            var src=lookup.GetValueOrDefault(edge.FromNodeId);
+            var dst=lookup.GetValueOrDefault(edge.ToNodeId);
+            if(src==null||dst==null||!pins.TryGetValue((edge.ToNodeId,edge.ToPort),out var dest))continue;
+            var r=VisibleBox(dst);
+            if(Hidden(dst)){if(r==VisibleBox(src))continue;dest=new(r.X,r.Y+16);}
+            Line(src,dest);
+        }
         if(wire!=null)Line(wire,pointer);
         foreach(var n in Graph.Nodes)
         {
-            var r=Box(n);g.FillRectangle(fill,r);g.DrawRectangle(n==Selected?Pens.White:grid,r);
+            if(Hidden(n))continue;
+            var r=Box(n);if(!view.IntersectsWith(Rectangle.Inflate(r,10,10)))continue;
+            g.FillRectangle(fill,r);using(var header=new SolidBrush(n.Kind=="action"?Color.FromArgb(82,62,37):Color.FromArgb(30,77,81)))
+                g.FillRectangle(header,r.X,r.Y,r.Width,31);
+            g.DrawRectangle(selection.Contains(n.Id)?accent:grid,r);
             bool act=n.Kind=="action";
             TextAt(act?Catalog.FirstOrDefault(a=>a.Op==n.Op)?.Title??n.Op:n.Kind=="bind"?"取值":"常量",r.X+11,r.Y+8,190,act?Gold:Cyan);
             if(!act){TextAt(n.Op,r.X+10,r.Y+34,190,Color.White);g.FillEllipse(port,r.Right-6,r.Y+26,12,12);}
-            foreach(var kv in n.Args)
+            else{
+                foreach(var y in new[]{r.Top,r.Bottom})g.FillPolygon(goldBrush,new Point[]{new(r.X+98,y-5),new(r.X+114,y-5),new(r.X+106,y+6)});
+                if(n.Condition is {} c)TextAt($"若 {c.Lhs} {c.Op} {c.Rhs}",r.X+10,r.Bottom-28,195,Gold);
+                else if(n.RawCondition!=null)TextAt("条件 · 详见代码",r.X+10,r.Bottom-28,195,Gold);
+            }
+            foreach(var key in KeysOf(n))
             {
-                var p=pins[(n.Id,kv.Key)];g.FillEllipse(port,p.X-5,p.Y-5,10,10);
-                var edge=Graph.Edges.FirstOrDefault(x=>x.ToNodeId==n.Id&&x.ToPort==kv.Key);
-                var v=edge==null?kv.Value:Graph.Nodes.FirstOrDefault(x=>x.Id==edge.FromNodeId)?.Op;
-                TextAt(kv.Key+"    "+v,p.X+12,p.Y-10,193,edge==null?Color.White:Cyan);
+                var p=pins[(n.Id,key)];g.FillEllipse(port,p.X-5,p.Y-5,10,10);
+                var edge=inputs.GetValueOrDefault((n.Id,key));
+                var v=edge==null?n.Args.GetValueOrDefault(key):edge.Op;
+                TextAt(key+"    "+v,p.X+12,p.Y-10,193,edge==null?Color.White:Cyan);
             }
         }
+        if(boxing){g.FillRectangle(folderFill,Marquee);g.DrawRectangle(data,Marquee);}
+        g.ResetTransform();
+        TextAt($"{zoom:P0}   ·   已选 {selection.Count}    右键平移   F 聚焦    Ctrl+G 分组",12,Height-24,Width-20,Color.LightGray);
     }
-    Point Local(MouseEventArgs e)=>new(e.X-AutoScrollPosition.X,e.Y-AutoScrollPosition.Y);
-    protected override void OnMouseDown(MouseEventArgs e)
+    void Edit(OrcxGraphNode node,Point p)
     {
-        base.OnMouseDown(e);var p=Local(e);
-        Selected=Graph.Nodes.LastOrDefault(n=>Rectangle.Inflate(Box(n),8,0).Contains(p));Invalidate();
-        if(Selected is not {} node)return;
-        var r=Box(node);
-        if(e.Clicks==2){
+        {
             if(node.Kind!="action"){
                 var value=Ask("数据","数值或取值表达式",node.Op);
                 if(value.Length>0){node.Op=value;Commit();}
@@ -155,22 +201,5 @@ internal sealed class FlowCanvas : Panel
             }
             return;
         }
-        if(node.Kind!="action"&&p.X>=r.Right-14)wire=node;else moving=node;
-        offset=new(p.X-r.X,p.Y-r.Y);pointer=p;Capture=true;
-    }
-    protected override void OnMouseMove(MouseEventArgs e)
-    {
-        base.OnMouseMove(e);pointer=Local(e);
-        if(moving!=null){positions[moving.Id]=new(Math.Max(12,pointer.X-offset.X),Math.Max(52,pointer.Y-offset.Y));moving.X=positions[moving.Id].X;moving.Y=positions[moving.Id].Y;LayoutNodes();}
-        if(wire!=null)Invalidate();
-    }
-    protected override void OnMouseUp(MouseEventArgs e)
-    {
-        base.OnMouseUp(e);var p=Local(e);
-        if(wire!=null)foreach(var pin in pins.ToArray())
-            if(Math.Abs(pin.Value.X-p.X)<18&&Math.Abs(pin.Value.Y-p.Y)<16){
-                Connect(wire,Graph.Nodes.First(n=>n.Id==pin.Key.id),pin.Key.key);break;
-            }
-        moving=wire=null;Capture=false;Invalidate();
     }
 }

@@ -7,8 +7,8 @@ namespace OrC.Studio;
 public sealed partial class StudioMainForm
 {
     readonly FlowCanvas _canvas=new();
-    readonly ComboBox _effects=new(){Width=122,DropDownStyle=ComboBoxStyle.DropDownList};
-    readonly ComboBox _trials=new(){Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};
+    readonly StudioCombo _effects=new(){Width=122,DropDownStyle=ComboBoxStyle.DropDownList};
+    readonly StudioCombo _trials=new(){Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};
     readonly PictureBox _preview=new(){Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom};
     readonly TextBox _graphOrcPreview=new(){Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Font=new Font("Consolas",9.5f),BackColor=EditorBg,ForeColor=Fg,BorderStyle=BorderStyle.None};
     readonly System.Windows.Forms.Timer _delay=new(){Interval=160};
@@ -44,6 +44,7 @@ public sealed partial class StudioMainForm
         bar.Controls.Add(Tool("分组",()=>_canvas.Group(Prompt("文件夹","名称","新建分组"))));
         bar.Controls.Add(Tool("解组",_canvas.Ungroup));
         bar.Controls.Add(Tool("聚焦",_canvas.Fit));
+        bar.Controls.Add(Tool("整理",_canvas.Arrange));
         bar.Controls.Add(Tool("前移",()=>_canvas.MoveStep(-1)));
         bar.Controls.Add(Tool("后移",()=>_canvas.MoveStep(1)));
         bar.Controls.Add(Tool("删除",_canvas.RemoveNode));
@@ -157,9 +158,32 @@ public sealed partial class StudioMainForm
     }
     void UpdateGraphOrcPreview()
     {
-        _graphOrcPreview.Text = _canvas.Graph.IsRepresentable
-            ? OrcxEffectGraphCompiler.ToOrcPreview(_canvas.Graph, _actions).Replace("\r\n", "\n").TrimEnd()
-            : "// 当前效果暂时只能直接用 Orc 代码编辑\n// " + (_canvas.Graph.UnrepresentableReason ?? "未知原因");
+        if(!_canvas.Graph.IsRepresentable){
+            _graphOrcPreview.Text="// 仅代码编辑 · "+_canvas.Graph.UnrepresentableReason;
+            return;
+        }
+        try{
+            if(IsOrcMode){
+                var orc=OrcxOrcDocument.Parse(_editor.Text);
+                ApplyGraphToOrc(orc);
+                _graphOrcPreview.Text=OrcxOrcDocument.Parse(orc.ToSource()).GetEffectBody(_effect).ReplaceLineEndings();
+            }else{
+                _graphOrcPreview.Text=OrcxEffectGraphCompiler.CompileToEffect(_canvas.Graph,_actions).ToJsonString().ReplaceLineEndings();
+            }
+        }catch(Exception ex){_graphOrcPreview.Text="// "+ex.Message;}
+    }
+    OrcxEffectGraph ReadGraph(OrcxDiyDocument doc,int index)
+    {
+        var graph=doc.GetEffectGraph(index,_actions);
+        if(IsOrcMode && (!graph.IsRepresentable || doc.GetEffectBody(index).Contains("if",StringComparison.Ordinal))){
+            var result=_service.CompileOrcSource(_editor.Text,_currentProject?.RootPath);
+            if(result.Card!=null){
+                var compiled=OrcxOrcDocument.ToDiyDocument(result.Card);
+                if(compiled.GetEffectAt(index)?["on"]?.ToString()==doc.GetEffectAt(index)?["on"]?.ToString())
+                    return compiled.GetEffectGraph(index,_actions);
+            }
+        }
+        return graph;
     }
     void LoadGraph(int index)
     {
@@ -172,7 +196,7 @@ public sealed partial class StudioMainForm
             if(effects.Count==0)_effects.Items.Add("1 · deploy");
             _effect=effects.Count==0?0:index;_effects.SelectedIndex=_effect<_effects.Items.Count?_effect:-1;
             var graph=_graphs.TryGetValue(_effect,out var last)&&JsonNode.DeepEquals(last.Effect,d.GetEffectAt(_effect))
-                ?last.Graph:d.GetEffectGraph(_effect,_actions);
+                ?last.Graph:ReadGraph(d,_effect);
             _canvas.LoadGraph(OrcxEffectGraphSerializer.Clone(graph));_canvas.Fit();_graphDirty=false;
             if(_canvas.Parent is TabPage page && page.Controls.OfType<FlowLayoutPanel>().FirstOrDefault() is { } graphBar)
                 graphBar.Enabled=!_editor.ReadOnly;

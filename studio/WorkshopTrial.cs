@@ -23,7 +23,7 @@ public sealed partial class StudioMainForm
         return p;
     }
     void RunTrial()=>StartTrial(false);
-    Process StartTrial(bool verify)
+    Process StartTrial(bool verify,bool window=false)
     {
         EnsureSaved();
         var id=_trials.SelectedIndex<=0?CurrentCardId():"";
@@ -31,7 +31,10 @@ public sealed partial class StudioMainForm
         var deck=_trials.SelectedIndex>0?_service.ListV5Decks().Single(d=>d.Name==_trials.Text).CardIds:Enumerable.Repeat(id,20).ToArray();
         var pack=_service.BuildRuntimePack();
         try{
-            var psi=OrcxTrialLauncher.BuildTrialProcessStartInfo(OrcxTrialLauncher.LocateClientExe(),pack,deck,null,firstSeat:0,requestDir:Path.Combine(pack,"trial"),headlessVerify:verify);
+            var psi=OrcxTrialLauncher.BuildTrialProcessStartInfo(OrcxTrialLauncher.LocateClientExe(),pack,deck,
+                verify&&!window?Enumerable.Repeat("1_infantry_regiment",12).ToArray():null,
+                firstSeat:verify&&!window?1:0,requestDir:Path.Combine(pack,"trial"),headlessVerify:verify&&!window);
+            if(window)psi.ArgumentList.Add("--verify-entry");
             var p=Process.Start(psi)??throw new IOException("无法启动游戏");
             if(!verify){
                 p.Exited+=(_,_)=>{_service.CleanupRuntimePack(pack);p.Dispose();};
@@ -97,6 +100,10 @@ public sealed partial class StudioMainForm
         void Deploy()
         {
             Std.Damage(target: enemyHq, amount: 2);
+            if (ownerSeat != enemySeat)
+            {
+                Std.Damage(target: enemyHq, amount: 16);
+            }
         }
 
         [OncePerTurn]
@@ -106,11 +113,13 @@ public sealed partial class StudioMainForm
         }
         """;
         _centerTabs.SelectedIndex=1;
-        SetFormValue("cost","1");SetFormValue("name","协同火力组");SetFormValue("keywords","guard, heavyArmor1");SetFormValue("text","部署：造成 4 点伤害。");
+        SetFormValue("cost","1");SetFormValue("name","协同火力组");SetFormValue("keywords","guard, heavyArmor1");SetFormValue("text","部署：造成4点伤害，敌我不同席时追加16点。回合开始抽1张。");
         await Task.Delay(300);Shot("form");
         _centerTabs.SelectedIndex=2;
         if(_effects.Items.Count!=2)throw new Exception("多效果未载入");
         var action=_canvas.Graph.Nodes.First(n=>n.Kind=="action");
+        if(_canvas.Graph.Nodes.Count(n=>n.Kind=="action")!=2||!_canvas.Graph.Nodes.Any(n=>n.Condition!=null||n.RawCondition!=null))
+            throw new Exception("条件未加载 "+_canvas.Graph.UnrepresentableReason);
         var key=action.Args.Single(x=>x.Value=="2").Key;
         _canvas.Add("const","4");_canvas.Connect(_canvas.Selected!,action,key);
         _canvas.CheckGestures();
@@ -140,10 +149,13 @@ public sealed partial class StudioMainForm
         _centerTabs.SelectedIndex=2;
         if(!JsonNode.DeepEquals(savedGraph,OrcxEffectGraphSerializer.ToJson(_canvas.Graph)))
             throw new Exception("重开后拓扑或布局不一致");
+        if(!_graphOrcPreview.Text.Contains("16")||!_graphOrcPreview.Text.Contains("4"))throw new Exception("条件伤害预览未同步");
         await Task.Delay(300);Shot("reopen");
         await Wait(OpenBuilder(true));
         ReloadDecks();_trials.SelectedIndex=1;
         if(_service.ListV5Decks().Single().CardIds.Count!=12)throw new Exception("组牌失败");
         await Wait(StartTrial(true));
+        Console.WriteLine("WORKSHOP HEADLESS OK");
+        await Wait(StartTrial(true,true));
     }
 }
