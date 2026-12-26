@@ -28,9 +28,9 @@ internal sealed partial class FlowCanvas : Panel
         SetupPalette();DoubleBuffered=true;AutoScroll=false;TabStop=true;ResizeRedraw=true;Dock=DockStyle.Fill;
         BackColor=Color.FromArgb(21,25,30);
     }
-    internal void LoadGraph(OrcxEffectGraph g)
+    internal void LoadGraph(OrcxEffectGraph g,Point? entry=null)
     {
-        Graph=g;ResetInteraction();LayoutNodes();history.Reset(Graph);
+        Graph=g;EntryPosition=entry??new Point(303,-12);ResetInteraction();LayoutNodes();Snapshot(true);
     }
     int HeightOf(OrcxGraphNode n)=>n.Kind=="action"?62+28*KeysOf(n).Length+(n.Condition!=null||n.RawCondition!=null?26:0):68;
     Rectangle Box(OrcxGraphNode n)=>new(positions[n.Id],new(212,HeightOf(n)));
@@ -62,7 +62,7 @@ internal sealed partial class FlowCanvas : Panel
     void Commit(bool logic=true)
     {
         LayoutNodes();
-        if(history.Record(Graph)){
+        if(Snapshot(false)){
             if(logic){Changed();Inspect();}else LayoutEdited();
         }
     }
@@ -76,7 +76,7 @@ internal sealed partial class FlowCanvas : Panel
         Reveal(n);
     }
     internal void Arrange(){
-        positions.Clear();
+        EntryPosition=new(303,-12);positions.Clear();
         var placed=new HashSet<string>();
         int row=102;
         var incoming=Graph.Edges.ToLookup(e=>e.ToNodeId);
@@ -159,8 +159,7 @@ internal sealed partial class FlowCanvas : Panel
             TextAt((f.Collapsed?"▸ ":"▾ ")+f.Title+"   ·   "+f.NodeIds.Count,r.Left+8,r.Top+4,r.Width-14,Cyan);
         }
         TextAt("数据源",24,16,210,Cyan);
-        TextAt("触发   "+TriggerName(Graph.On),302,10,234,Gold);
-        g.FillEllipse(goldBrush,403,38,12,12);
+        DrawEntry(g,TextAt);
         Point last=Start;
         foreach(var n in Graph.Nodes.Where(n=>n.Kind=="action"))
         {
@@ -225,7 +224,7 @@ internal sealed partial class FlowCanvas : Panel
         }
         if(boxing){g.FillRectangle(folderFill,Marquee);g.DrawRectangle(data,Marquee);}
         g.ResetTransform();
-        if(Graph.Nodes.Count==0)TextAt("右键或空格搜索节点，拖动金色端口添加第一步",28,Height/2,Width-48,Cyan);
+        if(Graph.Nodes.Count==0)TextAt("从金色引脚拖出第一步",28,Height-54,Width-48,Cyan);
         TextAt($"{zoom:P0}   ·   已选 {selection.Count}    右键搜索   拖动端口连线   双击改值   F 聚焦",12,Height-24,Width-20,Color.LightGray);
     }
 }

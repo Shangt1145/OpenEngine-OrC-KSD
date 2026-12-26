@@ -7,7 +7,10 @@ namespace OrC.Studio;
 public sealed partial class StudioMainForm
 {
     readonly FlowCanvas _canvas=new();
-    readonly StudioCombo _effects=new(){Width=122,DropDownStyle=ComboBoxStyle.DropDownList};
+    readonly List<string> eventNames=new();
+    void SwitchEvent(int index){
+        if(index>=0&&index<eventNames.Count&&Flush())LoadGraph(index);
+    }
     readonly StudioCombo _trials=new(){Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};
     readonly PictureBox _preview=new(){Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom};
     readonly System.Windows.Forms.Timer _delay=new(){Interval=160};
@@ -15,11 +18,11 @@ public sealed partial class StudioMainForm
     bool _sync,_graphDirty,_formDirty;
     int _effect;
     // Compilation folds constants into arguments. Keep the editor topology outside the runtime JSON.
-    readonly Dictionary<int,(JsonObject Effect,OrcxEffectGraph Graph)> _graphs=new();
+    readonly Dictionary<int,(JsonObject Effect,OrcxEffectGraph Graph,Point Entry)> _graphs=new();
     void RememberGraph(OrcxDiyDocument doc)
     {
         if(doc.GetEffectJson(_effect) is {} token)
-            _graphs[_effect]=(token,_canvas.Graph);
+            _graphs[_effect]=(token,_canvas.Graph,_canvas.EntryPosition);
     }
     void Note(string text)=>_statusLabel.Text=text;
     Button Tool(string title, Action click)
@@ -31,7 +34,7 @@ public sealed partial class StudioMainForm
     {
         var tab=new TabPage("节点图"){BackColor=Bg};
         var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=46,WrapContents=false,AutoScroll=true,Padding=new Padding(4,4,0,0)};
-        bar.Controls.Add(_effects);
+        _canvas.AddEvent=on=>SafeRun(()=>AddEvent(on));
         bar.Controls.Add(Tool("＋ 节点",_canvas.SearchHere));
         bar.Controls.Add(Tool("◇ 条件",_canvas.EditBranch));
         bar.Controls.Add(Tool("撤销",()=>_canvas.History(false)));
@@ -41,15 +44,15 @@ public sealed partial class StudioMainForm
             ("解组",_canvas.Ungroup),("聚焦    F",_canvas.Fit),("前移",()=>_canvas.MoveStep(-1)),("后移",()=>_canvas.MoveStep(1)),
             ("删除",_canvas.RemoveNode),("还原本次编辑",()=>{_graphs.Remove(_effect);LoadGraph(_effect);})));
         bar.Controls.Add(Tool("应用",()=>Flush()));
-        tab.Controls.Add(_canvas);tab.Controls.Add(bar);
+        tab.Controls.Add(_canvas);tab.Controls.Add(eventTabs);tab.Controls.Add(bar);
         _canvas.Catalog=_actions;_canvas.Ask=Prompt;_canvas.Message=Note;
         _canvas.LayoutEdited=()=>{if(TryGetDiyDocument(out var doc,out _)&&doc is not null)RememberGraph(doc);_dirty=true;UpdateTitle();};
-        _canvas.Changed=()=>{_graphDirty=true;Dirty();};
-        _effects.SelectedIndexChanged+=(_,_)=>{
-            if(_sync||_effects.SelectedIndex<0)return;
-            int next=_effects.SelectedIndex;
-            if(Flush())LoadGraph(next);
-            else{_sync=true;_effects.SelectedIndex=_effect;_sync=false;}
+        _canvas.Changed=()=>{
+            _graphDirty=true;Dirty();
+            string label=$"{_effect+1} · {FlowCanvas.TriggerName(_canvas.Graph.On)}";
+            if(_effect<eventNames.Count&&eventNames[_effect]!=label){
+                _sync=true;try{eventNames[_effect]=label;RefreshEvents();}finally{_sync=false;}
+            }
         };
         return tab;
     }
@@ -164,16 +167,15 @@ public sealed partial class StudioMainForm
         _sync=true;
         try{
             if(!TryGetDiyDocument(out var d,out var error)||d is null)throw new InvalidDataException(error);
-            _effects.Items.Clear();
+            eventNames.Clear();
             var effects=d.GetEffects();
-            foreach(var e in effects)_effects.Items.Add($"{_effects.Items.Count+1} · {FlowCanvas.TriggerName(e["on"]?.ToString())}");
-            if(effects.Count==0)_effects.Items.Add("1 · 部署时");
-            _effect=effects.Count==0?0:index;_effects.SelectedIndex=_effect<_effects.Items.Count?_effect:-1;
-            var graph=_graphs.TryGetValue(_effect,out var last)&&JsonNode.DeepEquals(last.Effect,d.GetEffectAt(_effect))
-                ?last.Graph:ReadGraph(d,_effect);
-            _canvas.LoadGraph(OrcxEffectGraphSerializer.Clone(graph));_canvas.Fit();_graphDirty=false;
-            if(_canvas.Parent is TabPage page && page.Controls.OfType<FlowLayoutPanel>().FirstOrDefault() is { } graphBar)
-                graphBar.Enabled=!_editor.ReadOnly;
+            foreach(var e in effects)eventNames.Add($"{eventNames.Count+1} · {FlowCanvas.TriggerName(e["on"]?.ToString())}");
+            if(effects.Count==0)eventNames.Add("1 · 部署时");
+            _effect=effects.Count==0?0:index;
+            var cached=_graphs.TryGetValue(_effect,out var last)&&JsonNode.DeepEquals(last.Effect,d.GetEffectAt(_effect));
+            var graph=cached?last.Graph:ReadGraph(d,_effect);
+            _canvas.LoadGraph(OrcxEffectGraphSerializer.Clone(graph),cached?last.Entry:null);_canvas.Fit();RefreshEvents();_graphDirty=false;
+            if(_canvas.Parent is TabPage page)foreach(var graphBar in page.Controls.OfType<FlowLayoutPanel>())graphBar.Enabled=!_editor.ReadOnly;
 
             Note(graph.IsRepresentable?"金色输出拖到动作顶部插入下一步 · 蓝线传值 · 双击组标题折叠 · Ctrl+C/V 复制粘贴":graph.UnrepresentableReason??"仅代码可编辑");
         }finally{_sync=false;}

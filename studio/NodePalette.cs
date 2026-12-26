@@ -4,10 +4,11 @@ namespace OrC.Studio;
 
 internal sealed partial class FlowCanvas
 {
-    sealed record Choice(string Caption,Action Run,string Alias="");
+    sealed record Choice(string Caption,Action Run,string Alias="",string Group="");
+    string category="",caption="";
     static readonly Color Ink=Color.FromArgb(23,29,36),Raised=Color.FromArgb(39,49,60);
     readonly Panel palette=new(){BackColor=Raised,Width=318,Height=292,Padding=new Padding(8),Visible=false};
-    readonly TextBox search=new(){Dock=DockStyle.Top,BorderStyle=BorderStyle.None,BackColor=Ink,ForeColor=Color.White,PlaceholderText="搜索动作或参数"};
+    readonly TextBox search=new(){Dock=DockStyle.Top,BorderStyle=BorderStyle.None,BackColor=Ink,ForeColor=Color.White,PlaceholderText="搜索事件、动作、目标…"};
     readonly ListBox results=new(){Dock=DockStyle.Fill,BorderStyle=BorderStyle.None,DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=28,BackColor=Raised,ForeColor=Color.White,IntegralHeight=false};
     readonly Label heading=new(){Dock=DockStyle.Top,Height=26,ForeColor=Cyan};
     readonly TextBox editor=new(){Visible=false,BorderStyle=BorderStyle.None,BackColor=Color.FromArgb(54,72,88),ForeColor=Color.White};
@@ -33,10 +34,12 @@ internal sealed partial class FlowCanvas
         return dest==type||dest=="any"||type=="any"||dest is not ("entity" or "seat" or "number" or "bool" or "string");
     }
     static Color PinColor(string type)=>type switch{"number"=>Color.FromArgb(130,218,149),"bool"=>Color.Salmon,"seat"=>Color.Plum,"string"=>Color.Khaki,_=>Cyan};
-    static readonly IReadOnlyList<OrcxTriggerInfo> triggers=OrcxV5ContentService.GetTriggerCatalog();
+    static readonly IReadOnlyList<OrcxTriggerInfo> triggers=EventCatalog().DistinctBy(x=>x.Value).ToArray();
     internal static string TriggerName(string? on)=>on switch{
         "deploy"=>"部署时","turn_start" or "turnStart"=>"回合开始","turn_end" or "turnEnd"=>"回合结束",
-        _=>triggers.FirstOrDefault(t=>t.Value==on)?.Label??"自定义时机"};
+        "destruction"=>"亡计 · 自身被消灭时","friendly_destroyed"=>"友方单位被消灭时","friendly_drawn" or "card.drawn"=>"友方抽牌时",
+        "order"=>"指令结算时","static"=>"常驻效果",
+        _=>triggers.FirstOrDefault(t=>t.Value==on)?.Label.Split('（')[0]??"自定义时机"};
     internal string NodeName(OrcxGraphNode n)=>n.Kind=="action"?Info(n)?.Title??"自定义动作":LabelOf(ValueTypeOf(n.Op));
     string PinName(OrcxGraphNode n,string key)=>Info(n)?.Pins.FirstOrDefault(p=>p.Name==key)?.Label??"参数";
     static readonly (string Code,string Text)[] comparisons=[("!=","不等于"),("==","等于"),(">=","大于等于"),("<=","小于等于"),(">","大于"),("<","小于")];
@@ -56,15 +59,18 @@ internal sealed partial class FlowCanvas
         };
         search.TextChanged+=(_,_)=>Filter();
         search.KeyDown+=(_,e)=>{
-            if(e.KeyCode==Keys.Escape)CloseOverlay();
+            if(e.KeyCode==Keys.Escape&&category!=""){category="";search.Clear();Filter();}
+            else if(e.KeyCode==Keys.Escape)CloseOverlay();
             else if(e.KeyCode==Keys.Enter)Choose();
             else if(e.KeyCode is Keys.Down or Keys.Up&&results.Items.Count>0)
                 results.SelectedIndex=Math.Clamp(results.SelectedIndex+(e.KeyCode==Keys.Down?1:-1),0,results.Items.Count-1);
             else return;
             e.SuppressKeyPress=true;
         };
+        results.MouseMove+=(_,e)=>{int i=results.IndexFromPoint(e.Location);if(i>=0&&results.SelectedIndex!=i)results.SelectedIndex=i;};
         results.MouseClick+=(_,e)=>{if(results.IndexFromPoint(e.Location)>=0)Choose();};
-        results.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter)Choose();if(e.KeyCode==Keys.Escape)CloseOverlay();};
+        results.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter)Choose();if(e.KeyCode==Keys.Escape&&category!=""){category="";search.Clear();Filter();}
+            else if(e.KeyCode==Keys.Escape)CloseOverlay();};
         editor.KeyDown+=(_,e)=>{
             if(e.KeyCode==Keys.Enter){FinishEdit();e.SuppressKeyPress=true;}
             if(e.KeyCode==Keys.Escape){CloseOverlay();e.SuppressKeyPress=true;}
@@ -74,23 +80,35 @@ internal sealed partial class FlowCanvas
     void Filter(){
         var q=search.Text.Trim();
         results.BeginUpdate();results.Items.Clear();
-        foreach(var c in choices)if(c.Caption.Contains(q,StringComparison.OrdinalIgnoreCase)||c.Alias.Contains(q,StringComparison.OrdinalIgnoreCase))results.Items.Add(c);
-        if(results.Items.Count>0)results.SelectedIndex=0;
+        if(q.Length==0){
+            if(category!="")results.Items.Add(new Choice("‹  返回分类",()=>{category="";Filter();},"","nav"));
+            foreach(var c in choices.Where(x=>x.Group==category))results.Items.Add(c);
+            if(category=="")foreach(var g in choices.Where(x=>x.Group!=""&&x.Group!="事件入口").GroupBy(x=>x.Group))
+                results.Items.Add(new Choice($"›  {g.Key}    ·    {g.Count()}",()=>{category=g.Key;Filter();},"","nav"));
+        }else{
+            var terms=q.Split(' ',StringSplitOptions.RemoveEmptyEntries);
+            foreach(var c in choices.Where(x=>terms.All(t=>(x.Caption+" "+x.Alias+" "+x.Group).Contains(t,StringComparison.OrdinalIgnoreCase)))
+                .OrderByDescending(x=>x.Alias.Equals(q,StringComparison.OrdinalIgnoreCase)||x.Caption.StartsWith(q,StringComparison.OrdinalIgnoreCase)))
+                results.Items.Add(c);
+        }
+        if(results.Items.Count>0)results.SelectedIndex=category!=""&&q==""&&results.Items.Count>1?1:0;
         results.EndUpdate();
-        heading.Text=heading.Text.Split("    ·")[0]+"    ·    "+results.Items.Count;
-        palette.Height=Math.Min(Height,70+Math.Clamp(results.Items.Count,2,9)*results.ItemHeight);
+        heading.Text=q!=""?$"搜索结果    ·    {results.Items.Count}":category==""?caption:$"{category}    ·    {results.Items.Count-1}";
+        palette.Height=Math.Min(Height,70+Math.Clamp(results.Items.Count,2,14)*results.ItemHeight);
+        palette.Top=Math.Min(palette.Top,Height-palette.Height);
         if(results.Items.Count==0)Message("未找到兼容节点，可换用动作 ID 搜索");
     }
     void Choose(){
         if(results.SelectedItem is not Choice item)return;
-        CloseOverlay();item.Run();
+        if(item.Group!="nav")CloseOverlay();
+        item.Run();if(item.Group=="nav")search.Focus();
     }
     internal void DismissPalette()=>palette.Hide();
     void CloseOverlay(){
         accept=null;editor.Hide();palette.Hide();Focus();
     }
     void ShowList(Point screen,string caption,List<Choice> list){
-        choices.Clear();choices.AddRange(list);
+        category="";this.caption=caption;choices.Clear();choices.AddRange(list);
         heading.Text=caption+"    ·    "+list.Count;
         palette.Size=new(Math.Min(344,Width),Math.Min(315,Height));
         palette.Location=new(Math.Clamp(screen.X,0,Width-palette.Width),Math.Clamp(screen.Y,0,Height-palette.Height));
@@ -107,11 +125,27 @@ internal sealed partial class FlowCanvas
         editor.SetBounds(Math.Clamp((int)(world.X*zoom)+pan.X,0,Math.Max(0,Width-size)),Math.Clamp((int)(world.Y*zoom)+pan.Y,0,Math.Max(0,Height-24)),size,24);
         editor.Show();editor.BringToFront();editor.Focus();editor.SelectAll();
     }
-    internal void SearchHere()=>OpenMenu(new Point(Width/3,50));
+    static string Category(OrcxActionInfo a){
+        var name=a.Op.ToLowerInvariant();
+        if(name.Contains("damage")||name.Contains("heal")||name.Contains("destroy")||name.Contains("attack"))return "战斗与伤害";
+        if(name.Contains("draw")||name.Contains("card")||name.Contains("discard")||name.Contains("deck"))return "手牌与牌库";
+        if(name.Contains("move")||name.Contains("deploy")||name.Contains("summon")||name.Contains("place"))return "部署与移动";
+        if(name.Contains("point")||name.Contains("cost")||name.Contains("credit"))return "资源与费用";
+        if(name.Contains("buff")||name.Contains("keyword")||name.Contains("stat"))return "属性与关键词";
+        return name.StartsWith("std.")?"其他动作":"扩展动作";
+    }
+    internal void SearchHere(){
+        var p=PointToClient(Cursor.Position);
+        OpenMenu(ClientRectangle.Contains(p)?p:new Point(Width/3,Height/3));
+    }
     void OpenMenu(Point screen,OrcxGraphNode? data=null,OrcxGraphNode? after=null,bool exec=false){
         var p=Local(screen);
         var options=new List<Choice>();
         if(!exec&&data==null){
+
+            foreach(var t in triggers)
+                options.Add(new("事件 · "+TriggerName(t.Value),()=>AddEvent(WireName(t.Value)),t.Value+" "+t.Label,"事件入口"));
+            options.Add(new($"＋ 事件库    {triggers.Count} 种",()=>EventMenu(screen,true)));
             options.Add(new("＋ 常量    数值 / 文本",()=>CreateAt("const","1",p)));
             options.Add(new("◎ 目标选择器",()=>Sources(screen,null,"","entity")));
             if(Selected is {Kind:"action"} n){
@@ -127,8 +161,8 @@ internal sealed partial class FlowCanvas
         foreach(var action in Catalog){
             if(data!=null){
                 foreach(var pin in action.Pins.Where(x=>Compatible(PinType(x),data.Op)))
-                    options.Add(new($"{action.Title} › {pin.Label}",()=>CreateAt("action",action.Op,p,data,pin.Name),action.Op));
-            }else options.Add(new(action.Title,()=>CreateAt("action",action.Op,p,null,"",exec,after),action.Op));
+                    options.Add(new($"{action.Title} › {pin.Label}",()=>CreateAt("action",action.Op,p,data,pin.Name),action.Op,Category(action)));
+            }else options.Add(new(action.Title,()=>CreateAt("action",action.Op,p,null,"",exec,after),action.Op,Category(action)));
         }
         ShowList(screen,data!=null?"接收 · "+LabelOf(ValueTypeOf(data.Op)):exec?"下一步":"创建节点",options);
     }

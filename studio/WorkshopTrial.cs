@@ -14,7 +14,7 @@ public sealed partial class StudioMainForm
     Process OpenBuilder(bool verify)
     {
         EnsureSaved();
-        var start=new ProcessStartInfo(OrcxTrialLauncher.LocateClientExe(),verify?"--verify-studio-builder":"--collection-web"){UseShellExecute=false};
+        var start=new ProcessStartInfo(OrcxTrialLauncher.LocateClientExe(),verify?"--verify-studio-builder":"--collection-web"){UseShellExecute=false,CreateNoWindow=true};
         var p=Process.Start(start)??throw new IOException("无法打开组牌器");
         if(!verify){
             p.Exited+=(_,_)=>{if(!IsDisposed&&IsHandleCreated)BeginInvoke(()=>{ReloadDecks();Note("牌组已刷新");});p.Dispose();};
@@ -35,6 +35,7 @@ public sealed partial class StudioMainForm
                 verify&&!window?Enumerable.Repeat("1_infantry_regiment",12).ToArray():null,
                 firstSeat:verify&&!window?1:0,requestDir:Path.Combine(pack,"trial"),headlessVerify:verify&&!window);
             if(window)psi.ArgumentList.Add("--verify-entry");
+            psi.CreateNoWindow=true;
             var p=Process.Start(psi)??throw new IOException("无法启动游戏");
             if(!verify){
                 p.Exited+=(_,_)=>{_service.CleanupRuntimePack(pack);p.Dispose();};
@@ -50,6 +51,7 @@ public sealed partial class StudioMainForm
         Environment.SetEnvironmentVariable("ORC_WORKSPACE_ROOT",root);
         int result=1;
         try{
+            Console.SetError(new StreamWriter(Console.OpenStandardError(),System.Text.Encoding.UTF8){AutoFlush=true});
             using var f=new StudioMainForm();
             f.Shown+=async (_,_)=>{
                 try{
@@ -81,6 +83,7 @@ public sealed partial class StudioMainForm
         OpenFile(path);
         if(!IsOrcMode)throw new Exception("新建卡牌应为新版 Orc 源码");
         VerifyIdeSmoke();
+        FlowCanvas.VerifyCatalog();
         _editor.Text="""
         using Kards.Core;
 
@@ -118,7 +121,8 @@ public sealed partial class StudioMainForm
         for(int i=0;i<10;i++)RefreshPreview();
         Console.WriteLine($"PREVIEW unchanged x10 {timer.ElapsedMilliseconds}ms");
         _centerTabs.SelectedIndex=2;
-        if(_effects.Items.Count!=2)throw new Exception("多效果未载入");
+        if(eventNames.Count!=2)throw new Exception("多效果未载入");
+        _canvas.CheckEventBrowser(Shot);
         await _canvas.CheckPalette(Shot);
         if(_canvas.Graph.Nodes.Count(n=>n.Kind=="action")!=2||!_canvas.Graph.Nodes.Any(n=>n.Condition!=null||n.RawCondition!=null))
             throw new Exception("条件未加载 "+_canvas.Graph.UnrepresentableReason);
@@ -133,9 +137,10 @@ public sealed partial class StudioMainForm
             for(int i=0;i<20;i++)_canvas.DrawToBitmap(frame,_canvas.ClientRectangle);
         }
         Console.WriteLine($"CANVAS draw x20 {frameWatch.ElapsedMilliseconds}ms nodes={_canvas.Graph.Nodes.Count}");
-        _effects.SelectedIndex=1;
+        SwitchEvent(1);
         if(_effect!=1)throw new Exception(_statusLabel.Text);
-        _effects.SelectedIndex=0;
+        foreach(var on in new[]{"destruction","friendly_destroyed","friendly_drawn"})_canvas.CheckEvent(on);
+        SwitchEvent(0);
         _centerTabs.SelectedIndex=0;
         if(_centerTabs.SelectedIndex!=0)throw new Exception(_statusLabel.Text);
         var source=_editor.Text;
@@ -144,7 +149,7 @@ public sealed partial class StudioMainForm
             ||!source.Contains("[OncePerTurn]",StringComparison.Ordinal)||_preview.Image==null)
             throw new Exception("Orc 局部写回/注释保留/预览验证失败");
         var orc=OrcxOrcDocument.Parse(source);
-        if(orc.Methods.Count!=2||!orc.Methods[1].OncePerTurn)throw new Exception("效果方法或特性丢失");
+        if(orc.Methods.Count!=5||!orc.Methods[1].OncePerTurn)throw new Exception("效果方法或特性丢失");
         _centerTabs.SelectedIndex=2;
         if(_canvas.Graph.Edges.Count!=2||_canvas.Graph.Nodes.All(n=>n.Kind!="const"||n.Op!="4"))
             throw new Exception("数据接线丢失");
@@ -165,6 +170,8 @@ public sealed partial class StudioMainForm
         OpenFile(second);
         if(!_editor.Text.EndsWith("// draft"))throw new Exception("草稿丢失");
         _dirty=false;CloseTab(second);File.Delete(second);RefreshFileList();
+        var validation=_service.CompileOrcSource(_editor.Text,activeProject?.RootPath);
+        if(!validation.Ok)throw new Exception(_editor.Text+" "+string.Join(" / ",validation.Diagnostics.Select(d=>d.Message)));
         EnsureSaved();
         var savedGraph=OrcxEffectGraphSerializer.ToJson(_canvas.Graph);
         OpenFile(path);
@@ -173,6 +180,13 @@ public sealed partial class StudioMainForm
         if(!JsonNode.DeepEquals(savedGraph,OrcxEffectGraphSerializer.ToJson(_canvas.Graph)))
             throw new Exception("重开后拓扑或布局不一致");
         if(!_editor.Text.Contains("amount: 16")||!_editor.Text.Contains("amount: 4"))throw new Exception("条件伤害未写回");
+        foreach(var (i,on) in new[]{(2,"destruction"),(3,"friendly_destroyed"),(4,"friendly_drawn")}){
+            SwitchEvent(i);
+            if(_canvas.Graph.On!=FlowCanvas.WireName(on)||_canvas.Graph.Nodes.Single().Op!="std.damage"||_canvas.EntryPosition.X==303)
+                throw new Exception("监听事件重开失败 "+on);
+        }
+        SwitchEvent(0);
+        Console.WriteLine("EVENTS OK deploy turn_start destruction friendly_destroyed friendly_drawn");
         await Task.Delay(300);Shot("reopen");
         await Wait(OpenBuilder(true));
         ReloadDecks();_trials.SelectedIndex=1;

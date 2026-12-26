@@ -11,7 +11,7 @@ internal sealed partial class FlowCanvas
     float zoom=1;
     bool boxing,panning,executing,dragged;
     OrcxGraphNode? source;
-    static readonly Point Start=new(409,44);
+
     Rectangle Marquee=>Rectangle.FromLTRB(Math.Min(anchor.X,pointer.X),Math.Min(anchor.Y,pointer.Y),Math.Max(anchor.X,pointer.X),Math.Max(anchor.Y,pointer.Y));
     Point Local(Point p)=>new((int)Math.Round((p.X-pan.X)/zoom),(int)Math.Round((p.Y-pan.Y)/zoom));
     internal void Pick(OrcxGraphNode? node){
@@ -19,7 +19,7 @@ internal sealed partial class FlowCanvas
     }
     void ResetInteraction(){
         Pick(null);positions.Clear();moving=wire=source=null;
-        boxing=panning=executing=dragged=false;Capture=false;
+        draggingEvent=boxing=panning=executing=dragged=false;Capture=false;
     }
     void Reveal(OrcxGraphNode n){
         var r=Box(n);
@@ -30,7 +30,7 @@ internal sealed partial class FlowCanvas
     internal void Fit(){
         var nodes=Graph.Nodes.Where(n=>selection.Count==0||selection.Contains(n.Id)).ToArray();
         var bounds=nodes.Select(VisibleBox).DefaultIfEmpty(new Rectangle(0,0,540,280)).Aggregate(Rectangle.Union);
-        if(selection.Count==0)bounds=Rectangle.Union(bounds,new Rectangle(0,0,530,50));
+        if(selection.Count==0)bounds=Rectangle.Union(bounds,EntryBox);
         zoom=Math.Clamp(Math.Min((Width-50f)/bounds.Width,(Height-90f)/bounds.Height),.32f,1.35f);
         pan=new(Width/2-(int)((bounds.X+bounds.Width/2)*zoom),Height/2-12-(int)((bounds.Y+bounds.Height/2)*zoom));
         Invalidate();
@@ -61,6 +61,10 @@ internal sealed partial class FlowCanvas
     internal void History(bool redo){
         var state=redo?history.Redo():history.Undo();
         if(state==null)return;
+        var entry=state.Nodes.Last();
+        if(entry.Kind=="editor-entry"){
+            EntryPosition=new((int)entry.X,(int)entry.Y);state.Nodes.Remove(entry);
+        }
         Graph=state;ResetInteraction();LayoutNodes();Changed();
     }
     internal void CopyNodes(){
@@ -115,7 +119,7 @@ internal sealed partial class FlowCanvas
             case Keys.F:Fit();break;
             case Keys.Escape:
                 if(dragged)Commit(false);
-                wire=moving=source=null;reverse=null;rightClick=boxing=executing=dragged=panning=Capture=false;
+                wire=moving=source=null;reverse=null;draggingEvent=rightClick=boxing=executing=dragged=panning=Capture=false;
                 Cursor=Cursors.Default;Pick(null);break;
             default:return base.ProcessCmdKey(ref msg,keys);
         }
@@ -131,13 +135,15 @@ internal sealed partial class FlowCanvas
         if(button is MouseButtons.Middle or MouseButtons.Right){panning=true;Cursor=Cursors.Hand;return;}
         if(!Graph.IsRepresentable){Capture=false;return;}
         var p=anchor;
+        if(Hit(p,Start)){source=null;executing=true;execSource=Start;return;}
+        if(EntryBox.Contains(p)){Pick(null);draggingEvent=true;Cursor=Cursors.SizeAll;return;}
         if(!multi&&clicks==1)foreach(var pair in pins){
             if(Hit(pair.Value,p)&&!Hidden(lookup[pair.Key.id])&&lookup[pair.Key.id].Args.ContainsKey(pair.Key.key)){
                 reverse=(lookup[pair.Key.id],pair.Key.key);return;
             }
         }
         source=Graph.Nodes.LastOrDefault(n=>!Hidden(n)&&n.Kind=="action"&&Hit(p,Out(n)));
-        if(Hit(p,Start)||source!=null){executing=true;execSource=source==null?Start:Out(source);return;}
+        if(source!=null){executing=true;execSource=Out(source);return;}
         foreach(var f in Graph.Groups){
             var box=FolderBox(f);
             if(!box.Contains(p)||p.Y>box.Top+29)continue;
@@ -160,6 +166,11 @@ internal sealed partial class FlowCanvas
     internal void Drag(Point screen){
         if(panning){if(rightClick&&Math.Abs(screen.X-startScreen.X)+Math.Abs(screen.Y-startScreen.Y)<5)return;rightClick=false;pan.Offset(screen.X-previous.X,screen.Y-previous.Y);previous=screen;Invalidate();return;}
         var p=Local(screen);
+        if(draggingEvent){
+            if(!dragged&&Math.Abs(screen.X-startScreen.X)+Math.Abs(screen.Y-startScreen.Y)<5)return;
+            EntryPosition=new(EntryPosition.X+p.X-pointer.X,EntryPosition.Y+p.Y-pointer.Y);pointer=p;dragged=true;Invalidate();return;
+        }
+        if(Hit(pointer,Start)!=Hit(p,Start))Invalidate();
         if(moving!=null&&p!=pointer){
             if(!dragged&&Math.Abs(p.X-anchor.X)+Math.Abs(p.Y-anchor.Y)<4)return;
             foreach(var n in Graph.Nodes.Where(n=>selection.Contains(n.Id))){
@@ -185,7 +196,9 @@ internal sealed partial class FlowCanvas
             Selected=Graph.Nodes.Find(n=>selection.Contains(n.Id));
         }
         Action? popup=null;
-        if(rightClick&&Graph.IsRepresentable){
+        if((draggingEvent&&!dragged)||(rightClick&&EntryBox.Contains(p)&&Graph.IsRepresentable))
+            popup=()=>EventMenu(screen,false);
+        else if(rightClick&&Graph.IsRepresentable){
             var hit=Graph.Nodes.LastOrDefault(n=>!Hidden(n)&&Box(n).Contains(p));
             if(hit!=null)Pick(hit);
             popup=()=>OpenMenu(screen);
@@ -206,7 +219,7 @@ internal sealed partial class FlowCanvas
             if(hit.Key.id!=null)Connect(data,lookup[hit.Key.id],hit.Key.key);
             else popup=()=>OpenMenu(screen,data);
         }
-        reverse=null;rightClick=false;
+        reverse=null;draggingEvent=rightClick=false;
         if(dragged)Commit(false);
         moving=wire=source=null;boxing=executing=panning=dragged=false;
         Capture=false;Cursor=Cursors.Default;Invalidate();popup?.Invoke();
