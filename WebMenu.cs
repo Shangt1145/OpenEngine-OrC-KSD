@@ -13,6 +13,11 @@ internal sealed class WebMenu : IGameMenu
     internal BattleReport? Report;
     internal int Selected;
     internal bool Check;
+    internal bool ShowIntro;
+    internal bool VerifyNavigation;
+    internal bool NavigationVerified;
+    internal Func<int?,Task>? PrepareMatch;
+    internal Func<BattleReport?>? RunMatch;
     public MenuOrder Open(OrcxV5ContentService service,int selected,BattleReport? report,bool check)
     {
         Selected=selected;Report=report;Check=check;

@@ -26,7 +26,12 @@
   let chosen=state.selected||0, decks=[], route='';
   const back=button('leaveArchive','‹  主页',()=>show('home'));
   archive.querySelector('.topbar').prepend(back);
-  const cards=new Map((await collectionStore.cards()).cards.map(c=>[c.id,c]));
+  const cards=new Map();
+  const cardsReady=collectionStore.cards().then(result=>{
+    for(const c of result.cards)cards.set(c.id,c);
+    const count=find('[data-card-count]');
+    if(count)count.textContent='◆  '+cards.size+' 张';
+  }).catch(console.error);
   const art=id=>collectionStore.art(id);
   const sortie=document.getElementById('sortie');
   sortie.hidden=false;
@@ -35,8 +40,11 @@
     selectedFile=e.detail?.filePath;
     if(!selectedFile)chosen=Math.max(0,state.presets.findIndex(d=>d.name===e.detail?.name));
   });
-  function openLibrary(build,source){
-    if(source!==undefined&&!window.orcLoadDeck(source))return;
+  async function openLibrary(build,source){
+    if(source!==undefined){
+      await cardsReady;
+      if(!window.orcLoadDeck(source))return;
+    }
     filter='all';route='archive';shell.hidden=true;archive.hidden=false;
     window.dispatchEvent(new Event('resize'));
     if(build)document.getElementById('deckName').focus();
@@ -108,7 +116,7 @@
       dlg.showModal();
     });
     add(panel,'start',mobile?'离线组牌':'开始对战',()=>{
-      find('#start').disabled=true;send('start:'+chosen);
+      startMatch('start:'+chosen,find('#start'));
     });
     populate();
     find('#pick'+chosen)?.scrollIntoView({block:'nearest'});
@@ -119,8 +127,32 @@
     add(board,'library','收藏与组牌',()=>openLibrary(false));
     if(!mobile)add(board,'studio','DIY 工坊',()=>send('studio'));
   }
+  let pending=false;
+  function startMatch(message,button){
+    if(pending)return;
+    pending=true;
+    button.disabled=true;
+    button.textContent='正在准备对战…';
+    send(message);
+  }
+  window.orcMatchFinished=report=>{
+    pending=false;
+    if(!report){show('room');return;}
+    state.report=report;
+    show('report');
+  };
+  window.orcMatchFailed=message=>{
+    pending=false;
+    const button=find('#start')||find('#again');
+    if(button){button.disabled=false;button.textContent=button.id==='start'?'开始对战':'再来一局';}
+    let status=find('[role=alert]');
+    if(!status){status=document.createElement('p');status.setAttribute('role','alert');shell.append(status);}
+    status.textContent=message;
+  };
+  let transition=0;
   async function show(page){
     if(route==='archive'&&!window.orcLeaveDeck())return;
+    const current=++transition;
     document.getElementById('magnifier').hidden=true;
     route=page;
     archive.hidden=true;shell.hidden=false;
@@ -133,16 +165,32 @@
       find('h1').textContent=r.Title;
       find('p').textContent='总部耐久     我方 '+(r.Self??'—')+'   /   敌方 '+(r.Enemy??'—');
       for(const [id,title] of [['again','再来一局'],['home','返回总部'],['exit','退出游戏']])
-        add(find('nav'),id,title,()=>send(id));
+        add(find('nav'),id,title,()=>{
+          if(state.persistent && id==='home')show('home');
+          else if(id==='again')startMatch(id,find('#again'));
+          else send(id);
+        });
       return;
     }
-    const saved=(await collectionStore.decks()).decks;
-    if(route!==page)return;
-    decks=[...state.presets,...saved];
+    if(page==='room'){
+      shell.dataset.page=page;
+      shell.innerHTML='<header><button id="backToHome">返回总部</button><span role="status">正在加载牌组…</span></header>';
+      find('#backToHome').onclick=()=>show('home');
+      try{
+        const {decks:saved}=await collectionStore.decks();
+        if(current!==transition || route!==page)return;
+        decks=[...state.presets,...saved];
+      }catch(error){
+        if(current!==transition)return;
+        find('[role=status]').textContent=error.message;
+        add(find('header'),'retry','重试',()=>show('room'));
+        return;
+      }
+    }else if(!decks.length)decks=[...state.presets];
     if(selectedFile)chosen=decks.findIndex(d=>d.filePath===selectedFile);
     if(!decks[chosen])chosen=0;
     shell.dataset.page=page;
-    shell.innerHTML=`<header><button id="logo" aria-label="返回总部">★</button><b>本地指挥官</b><span>◆  ${cards.size} 张</span><span>◈  ${decks.length} 副</span></header>
+    shell.innerHTML=`<header><button id="logo" aria-label="返回总部">★</button><b>本地指挥官</b><span data-card-count>◆  ${cards.size || '…'} 张</span></header>
       <div class="board">${page==='room'?
       '<nav class="modes"></nav><div class="grid"></div><div class="tools"></div><section class="selected"><h2></h2><i></i><p></p><strong>训练模式</strong></section>':
       ''}</div>
@@ -156,5 +204,27 @@
     if(e.key!=='Escape'||e.isComposing||find('dialog[open]')||['INPUT','SELECT'].includes(e.target.tagName))return;
     if(route==='room'||route==='archive')show('home');
   });
+  if(state.intro){
+    const intro=document.createElement('video');
+    intro.id='engineIntro';
+    intro.style.cssText='position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:black;z-index:10000';
+    intro.muted=true;
+    intro.playsInline=true;
+    intro.src='https://intro.orc.local/OpenEngine.webm';
+    function finish(reason){
+      clearTimeout(deadline);
+      document.removeEventListener('keydown',skip);
+      intro.remove();
+      send('intro:'+reason);
+    }
+    const skip=e=>{if(e.key==='Escape')finish('skipped');};
+    const deadline=setTimeout(()=>finish('timeout'),7500);
+    document.addEventListener('keydown',skip);
+    intro.addEventListener('playing',()=>send('intro:playing'),{once:true});
+    intro.addEventListener('ended',()=>finish('ended'),{once:true});
+    intro.addEventListener('error',()=>finish('error'),{once:true});
+    document.body.append(intro);
+    intro.play().catch(()=>{if(intro.isConnected)finish('error');});
+  }
   await show(state.report?'report':'home');
 })();

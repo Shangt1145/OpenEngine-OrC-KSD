@@ -164,20 +164,11 @@ internal sealed partial class CollectionWebPrototype
         return map;
     }
 
-    private CoreWebView2WebResourceResponse HandleRequest(Uri uri, CoreWebView2Environment env)
-    {
-        var path = uri.AbsolutePath;
-        if (path.StartsWith("/api/", StringComparison.Ordinal))
-        {
-            return HandleApi(uri, env);
-        }
-        return HandleStaticFile(path, env);
-    }
-
-    private CoreWebView2WebResourceResponse HandleStaticFile(string path, CoreWebView2Environment env)
+    private static CoreWebView2WebResourceResponse HandleStaticFile(string path, CoreWebView2Environment env)
     {
         try
         {
+            var webRoot = Path.Combine(AppContext.BaseDirectory, "web", "collection");
             var rel = path.TrimStart('/');
             if (rel.Length == 0) { rel = "index.html"; }
             var full = Path.GetFullPath(Path.Combine(webRoot, rel.Replace('/', Path.DirectorySeparatorChar)));
@@ -198,7 +189,7 @@ internal sealed partial class CollectionWebPrototype
                 ".ico" => "image/x-icon",
                 _ => "application/octet-stream",
             };
-            return BytesResponse(env, 200, mime, ReadFileCached(full), noStore: false);
+            return BytesResponse(env, 200, mime, File.ReadAllBytes(full), noStore: false);
         }
         catch (Exception ex)
         {
@@ -206,18 +197,18 @@ internal sealed partial class CollectionWebPrototype
         }
     }
 
-    private CoreWebView2WebResourceResponse HandleApi(Uri uri, CoreWebView2Environment env)
+    private ResourcePayload HandleApi(Uri uri)
     {
         try
         {
             var path = uri.AbsolutePath;
             if (path == "/api/cards")
             {
-                return BytesResponse(env, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(cardsJson), noStore: true);
+                return new ResourcePayload( 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(cardsJson), NoStore: true);
             }
             if (path == "/api/decks")
             {
-                return BytesResponse(env, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(BuildDecksJson()), noStore: true);
+                return new ResourcePayload( 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(BuildDecksJson()), NoStore: true);
             }
             if (path == "/api/deck/save")
             {
@@ -234,11 +225,11 @@ internal sealed partial class CollectionWebPrototype
                         ["path"] = savedPath,
                         ["decks"] = BuildDecksArray(),
                     }.ToJsonString(JsonOpts);
-                    return BytesResponse(env, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(payload), noStore: true);
+                    return new ResourcePayload( 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(payload), NoStore: true);
                 }
                 catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
                 {
-                    return BytesResponse(env, 400, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson(ex.Message)), noStore: true);
+                    return new ResourcePayload( 400, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson(ex.Message)), NoStore: true);
                 }
             }
             if (path == "/api/deck/delete")
@@ -249,28 +240,28 @@ internal sealed partial class CollectionWebPrototype
                 {
                     service.DeleteV5Deck(file);
                     var payload = new JsonObject { ["ok"] = true, ["decks"] = BuildDecksArray() }.ToJsonString(JsonOpts);
-                    return BytesResponse(env, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(payload), noStore: true);
+                    return new ResourcePayload( 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(payload), NoStore: true);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
                 {
-                    return BytesResponse(env, 400, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson(ex.Message)), noStore: true);
+                    return new ResourcePayload( 400, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson(ex.Message)), NoStore: true);
                 }
             }
             if(path.StartsWith("/api/frame/",StringComparison.Ordinal))
             {
                 var name=path["/api/frame/".Length..];
                 if(System.Text.RegularExpressions.Regex.IsMatch(name,@"^[a-z-]+[.]png$"))
-                    return BytesResponse(env,200,"image/png",ReadFileCached(Path.Combine(AppContext.BaseDirectory,"Astral",name)),noStore:false);
+                    return new ResourcePayload(200,"image/png",ReadFileCached(Path.Combine(AppContext.BaseDirectory,"Astral",name)),NoStore:false);
             }
             if (path.StartsWith("/api/art/", StringComparison.Ordinal))
             {
                 var id = Uri.UnescapeDataString(path["/api/art/".Length..]);
                 if (!resolvedArt.TryGetValue(id, out var file) || !File.Exists(file))
                 {
-                    return BytesResponse(env, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("art not found")), noStore: true);
+                    return new ResourcePayload( 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("art not found")), NoStore: true);
                 }
                 if(officialArtIds.Contains(id))
-                    return BytesResponse(env,200,"image/jpeg",CachedThumbnail(id,file),noStore:false);
+                    return new ResourcePayload(200,"image/jpeg",CachedThumbnail(id,file),NoStore:false);
                 var ext = Path.GetExtension(file).ToLowerInvariant();
                 var mime = ext switch
                 {
@@ -280,28 +271,28 @@ internal sealed partial class CollectionWebPrototype
                     ".bmp" => "image/bmp",
                     _ => "application/octet-stream",
                 };
-                return BytesResponse(env, 200, mime, ReadFileCached(file), noStore: false);
+                return new ResourcePayload( 200, mime, ReadFileCached(file), NoStore: false);
             }
             if (path.StartsWith("/api/font/", StringComparison.Ordinal))
             {
                 var name = Uri.UnescapeDataString(path["/api/font/".Length..]);
                 if (name is not ("SourceHanSansCN-Normal.otf" or "SourceHanSansCN-Bold.otf" or "Roboto-Black.ttf"))
                 {
-                    return BytesResponse(env, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("font not found")), noStore: true);
+                    return new ResourcePayload( 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("font not found")), NoStore: true);
                 }
                 var fontFile = Path.Combine(AppContext.BaseDirectory, "Battle", name);
                 if (!File.Exists(fontFile))
                 {
-                    return BytesResponse(env, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("font file missing")), noStore: true);
+                    return new ResourcePayload( 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("font file missing")), NoStore: true);
                 }
                 var mime = name.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase) ? "font/ttf" : "font/otf";
-                return BytesResponse(env, 200, mime, ReadFileCached(fontFile), noStore: false);
+                return new ResourcePayload( 200, mime, ReadFileCached(fontFile), NoStore: false);
             }
-            return BytesResponse(env, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("not found")), noStore: true);
+            return new ResourcePayload( 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("not found")), NoStore: true);
         }
         catch (Exception ex)
         {
-            return BytesResponse(env, 500, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson(ex.Message)), noStore: true);
+            return new ResourcePayload( 500, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson(ex.Message)), NoStore: true);
         }
     }
 
@@ -323,6 +314,8 @@ internal sealed partial class CollectionWebPrototype
         }
         return bytes;
     }
+
+    private sealed record ResourcePayload(int Status, string ContentType, byte[] Data, bool NoStore);
 
     private static CoreWebView2WebResourceResponse BytesResponse(
         CoreWebView2Environment env, int status, string contentType, byte[] bytes, bool noStore)
@@ -350,7 +343,7 @@ internal sealed partial class CollectionWebPrototype
             service = content??new OrcxV5ContentService(basePack);
         }
 
-        var app = new CollectionWebPrototype(service);
+        var appTask = Task.Run(() => new CollectionWebPrototype(service));
         var exitCode = 0;
         using var form = new Form
         {
@@ -382,13 +375,31 @@ internal sealed partial class CollectionWebPrototype
                 core.Settings.AreDefaultContextMenusEnabled = true;
                 core.Settings.IsZoomControlEnabled = true;
                 core.Settings.AreBrowserAcceleratorKeysEnabled = true;
+                var root = Path.Combine(AppContext.BaseDirectory, "web", "collection");
+                core.SetVirtualHostNameToFolderMapping("intro.orc.local", Path.Combine(root,"startup"), CoreWebView2HostResourceAccessKind.Allow);
                 core.AddWebResourceRequestedFilter("https://orc.local/*", CoreWebView2WebResourceContext.All);
-                core.WebResourceRequested += (_, e) =>
+                core.WebResourceRequested += async (_, e) =>
                 {
-                    if (e.Request.Uri.StartsWith("https://orc.local/", StringComparison.Ordinal))
+                    var deferral = e.GetDeferral();
+                    try
                     {
-                        e.Response = app.HandleRequest(new Uri(e.Request.Uri), env);
+                        var uri = new Uri(e.Request.Uri);
+                        if (!uri.AbsolutePath.StartsWith("/api/", StringComparison.Ordinal))
+                        {
+                            if (!form.IsDisposed) e.Response = HandleStaticFile(uri.AbsolutePath, env);
+                            return;
+                        }
+                        var app = await appTask;
+                        var payload = await Task.Run(() => app.HandleApi(uri));
+                        if (!form.IsDisposed) e.Response = BytesResponse(env, payload.Status, payload.ContentType,
+                            payload.Data, payload.NoStore);
                     }
+                    catch (Exception ex)
+                    {
+                        if (!form.IsDisposed) e.Response = BytesResponse(env, 500, "application/json; charset=utf-8",
+                            Encoding.UTF8.GetBytes(ErrorJson(ex.Message)), noStore: true);
+                    }
+                    finally { deferral.Complete(); }
                 };
 
                 var nav = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -400,12 +411,44 @@ internal sealed partial class CollectionWebPrototype
                 core.NavigationCompleted += OnNav;
                 if(menu!=null)
                 {
-                    var state=JsonSerializer.Serialize(new { presets=MatchDecks.Presets(),selected=menu.Selected,report=menu.Report });
+                    var state=JsonSerializer.Serialize(new { presets=MatchDecks.Presets(),selected=menu.Selected,report=menu.Report,intro=menu.ShowIntro,persistent=menu.RunMatch!=null });
                     await core.AddScriptToExecuteOnDocumentCreatedAsync("window.orcMenu="+state);
                     core.NavigationStarting+=(_,e)=>e.Cancel=e.Uri!="https://orc.local/index.html";
-                    core.WebMessageReceived+=(_,e)=>{
+                    bool launching = false;
+                    core.WebMessageReceived+=async (_,e)=>{
                         if(e.Source!="https://orc.local/index.html") return;
                         var msg=e.TryGetWebMessageAsString();
+                        if(msg.StartsWith("intro:")){Console.WriteLine("OPENENGINE_INTRO "+msg[6..]);return;}
+                        if(menu.PrepareMatch != null && (msg=="again" || msg.StartsWith("start:")))
+                        {
+                            int? selection = null;
+                            if(msg!="again")
+                            {
+                                if(!int.TryParse(msg.AsSpan(6), out var selected) || selected<0) return;
+                                selection=selected;
+                            }
+                            if(launching) return;
+                            launching=true;
+                            try
+                            {
+                                await menu.PrepareMatch(selection);
+                                if(form.IsDisposed) return;
+                                await Task.Yield();
+                                form.Hide();
+                                var report = menu.RunMatch!();
+                                await core.ExecuteScriptAsync("window.orcMatchFinished("+JsonSerializer.Serialize(report)+")");
+                            }
+                            catch(Exception ex)
+                            {
+                                if(!form.IsDisposed) await core.ExecuteScriptAsync("window.orcMatchFailed("+JsonSerializer.Serialize(ex.Message)+")");
+                            }
+                            finally
+                            {
+                                launching=false;
+                                if(!form.IsDisposed){form.Show();form.Activate();}
+                            }
+                            return;
+                        }
                         if(msg=="studio"){Sortie.OpenStudio(form);return;}
                         if(msg.StartsWith("start:") && int.TryParse(msg[6..],out int choice) &&
                             choice>=0 && choice<2+service.ListV5Decks().Count)
@@ -428,6 +471,32 @@ internal sealed partial class CollectionWebPrototype
                     throw new InvalidOperationException("卡牌收藏 Web 页面初始化超时：" + diag);
                 }
 
+                if(menu?.VerifyNavigation==true)
+                {
+                    async Task ClickOnce(string id)
+                    {
+                        if (!await WaitUntilAsync(webView, $"!!document.getElementById('{id}')", 8000))
+                            throw new InvalidOperationException("Missing button " + id);
+                        if (await EvalAsync(webView, $"(() => {{const b=document.getElementById('{id}'),r=b.getBoundingClientRect();return !b.disabled && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}})()") != "true")
+                            throw new InvalidOperationException("Blocked button " + id);
+                        await EvalAsync(webView, $"document.getElementById('{id}').click()");
+                    }
+                    await EvalAsync(webView, "window.launcherProbeIdentity = 42");
+                    for (int i=0; i<3; i++)
+                    {
+                        await ClickOnce("battle");
+                        await ClickOnce("library");
+                        await ClickOnce("leaveArchive");
+                    }
+                    await ClickOnce("battle");
+                    await ClickOnce("start");
+                    if (!await WaitUntilAsync(webView, "window.launcherProbeIdentity===42 && !document.querySelector('#start')?.disabled && !!document.querySelector('#pick0')", 40000))
+                        throw new InvalidOperationException("Battle did not return to the original launcher");
+                    menu.NavigationVerified = true;
+                    Console.WriteLine("LAUNCHER_OK 3 navigation cycles and battle return in one document");
+                    form.Close();
+                    return;
+                }
                 if(menu?.Check==true)
                 {
                     async Task Click(string id)
@@ -515,7 +584,7 @@ internal sealed partial class CollectionWebPrototype
                 }
                 if (check)
                 {
-                    exitCode = await RunVerifyAsync(form, webView, app,offline).ConfigureAwait(true) ? 0 : 1;
+                    exitCode = await RunVerifyAsync(form, webView, await appTask,offline).ConfigureAwait(true) ? 0 : 1;
                     form.Close();
                 }
             }
@@ -527,7 +596,10 @@ internal sealed partial class CollectionWebPrototype
             }
         };
 
-        if(menu!=null) form.ShowDialog(); else if(owner==null) Application.Run(form); else form.ShowDialog(owner);
+        if (menu?.RunMatch != null) Application.Run(form);
+        else if(menu!=null) form.ShowDialog();
+        else if(owner==null) Application.Run(form);
+        else form.ShowDialog(owner);
         if (verifyWorkspace is not null) { TryDeleteDir(verifyWorkspace); }
         if (verifyUserData is not null) { TryDeleteDir(verifyUserData); }
         return exitCode;

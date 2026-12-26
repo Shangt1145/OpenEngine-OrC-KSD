@@ -116,15 +116,39 @@ internal sealed class Sortie : Form
         ActionButton("开始对战",713,480,187,DialogResult.OK,true);
     }
 
+    private static Process? studioProcess;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr window);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr window);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr window, int command);
+
     internal static void OpenStudio(Form owner)
     {
             try
             {
+                if (studioProcess is { HasExited: false })
+                {
+                    studioProcess.Refresh();
+                    var handle = studioProcess.MainWindowHandle;
+                    if (handle != IntPtr.Zero)
+                    {
+                        if (IsIconic(handle)) ShowWindow(handle, 9);
+                        SetForegroundWindow(handle);
+                    }
+                    return;
+                }
+                studioProcess?.Dispose();
+                studioProcess = null;
                 var dir=new DirectoryInfo(AppContext.BaseDirectory);
                 while(dir!=null && !Directory.Exists(Path.Combine(dir.FullName,"studio"))) dir=dir.Parent;
                 var root=Path.Combine(dir?.FullName??AppContext.BaseDirectory,"studio");
                 var exe=new[]{"OrC.Studio.exe",@"bin\Debug\net8.0-windows\OrC.Studio.exe"}.Select(n=>Path.Combine(root,n)).First(File.Exists);
-                using var process=Process.Start(new ProcessStartInfo(exe){WorkingDirectory=Path.GetDirectoryName(exe)!});
+                studioProcess=Process.Start(new ProcessStartInfo(exe){WorkingDirectory=Path.GetDirectoryName(exe)!});
             }
             catch(Exception ex){MessageBox.Show(owner,"无法打开 DIY 工坊\n"+ex.Message);}
     }

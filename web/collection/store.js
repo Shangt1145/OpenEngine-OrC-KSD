@@ -15,6 +15,12 @@
     }
     return data;
   }
+  let cardRequest;
+  let deckRequest;
+  const refreshDecks = result => {
+    deckRequest = Promise.resolve({decks:result.decks});
+    return result;
+  };
   window.collectionStore = snapshot ? {
     cards: async () => snapshot,
     decks: async () => ({decks:read()}),
@@ -22,10 +28,11 @@
     save: async (name,cardIds) => write([...read().filter(d=>d.name!==name),{name,cardIds,filePath:name}]),
     remove: async id => write(read().filter(d=>d.filePath!==id))
   } : {
-    cards: () => api('cards'),
-    decks: () => api('decks'),
+    cards: () => cardRequest ??= api('cards').catch(error => {cardRequest=null;throw error;}),
+    decks: () => deckRequest ??= api('decks').catch(error => {deckRequest=null;throw error;}),
     art: id => '/api/art/' + encodeURIComponent(id),
-    save: (name,ids) => api('deck/save?name='+encodeURIComponent(name)+'&cards='+encodeURIComponent(ids.join(','))),
-    remove: id => api('deck/delete?file='+encodeURIComponent(id))
+    save: (name,ids) => api('deck/save?name='+encodeURIComponent(name)+'&cards='+encodeURIComponent(ids.join(','))).then(refreshDecks),
+    remove: id => api('deck/delete?file='+encodeURIComponent(id)).then(refreshDecks),
+    invalidateDecks: () => {deckRequest=null;}
   };
 })();

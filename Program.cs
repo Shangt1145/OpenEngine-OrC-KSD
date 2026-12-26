@@ -37,6 +37,7 @@ internal static class Program
             {
                 FileName = dotnet,
                 UseShellExecute = false,
+                CreateNoWindow = true,
                 WorkingDirectory = AppContext.BaseDirectory,
             };
             psi.ArgumentList.Add(dll);
@@ -55,8 +56,8 @@ internal static class Program
     {
         try
         {
-            args = args.Where(a => a != "--no-dotnet-relaunch").ToArray();
             if (TryRelaunchThroughDotnet(args)) return 0;
+            args = args.Where(a => a != "--no-dotnet-relaunch").ToArray();
             var trial=OrcxTrialCli.Parse(args);
             if(args.Contains("--headless-verify") && trial==null) throw new Exception("缺少 --trial");
             if(trial!=null)
@@ -93,9 +94,9 @@ internal static class Program
                 Console.WriteLine("DECK_SAVE_OK "+svc.WorkspaceRoot);
                 return 0;
             }
+            if (args.Contains("--verify-launcher")) return RunLauncher(true);
             if (args.Length != 0) return Play(args,null);
-            StartupIntro.Play();
-            return Lobby(args,null,null);
+            return RunLauncher();
         }
         catch(Exception ex)
         {
@@ -104,6 +105,34 @@ internal static class Program
                 MessageBox.Show(ex.Message,"无法启动对局");
             return 1;
         }
+    }
+
+    private static int RunLauncher(bool verify = false)
+    {
+        var service = new OrcxV5ContentService(OrcxV5ContentService.ResolveBasePackRoot());
+        OrcxMatchOptions? prepared = null;
+        string? ownedPack = null;
+        var menu = new WebMenu
+        {
+            ShowIntro = !verify,
+            VerifyNavigation = verify,
+            PrepareMatch = async choice =>
+            {
+                if (choice == null && prepared != null) return;
+                var next = await Task.Run(() => MatchDecks.Start(service, choice ?? 0));
+                service.CleanupRuntimePack(ownedPack);
+                prepared = next;
+                ownedPack = choice >= 2 ? next.RuntimePackDir : null;
+            },
+            RunMatch = () =>
+            {
+                BattleReport? result = null;
+                Play(verify ? ["--verify-launcher-battle"] : [], prepared!, service, report => result = report);
+                return result;
+            },
+        };
+        try { menu.Open(service, 0, null, false); return verify && !menu.NavigationVerified ? 1 : 0; }
+        finally { service.CleanupRuntimePack(ownedPack); }
     }
 
     private static IGameMenu MenuView()=>new WebMenu();
@@ -147,7 +176,7 @@ internal static class Program
     }
     private static int checks;
 
-    private static int Play(string[] args,OrcxMatchOptions? options,OrcxV5ContentService? menuService=null)
+    private static int Play(string[] args,OrcxMatchOptions? options,OrcxV5ContentService? menuService=null, Action<BattleReport>? showReport=null)
     {
         if (args.Contains("--verify-match"))
         {
@@ -246,6 +275,12 @@ internal static class Program
             int navigation=0;
             bool check=args.Contains("--verify-entry");
             bool miniPlayed=false;
+            using var launcherProbe = new System.Windows.Forms.Timer { Interval = 1200 };
+            if(args.Contains("--verify-launcher-battle"))
+            {
+                launcherProbe.Tick += (_,_) => { launcherProbe.Stop(); window.Close(); };
+                window.Shown += (_,_) => launcherProbe.Start();
+            }
             using var deadline=new System.Windows.Forms.Timer{Interval=45000};
             if(check || miniCheck)
             {
@@ -294,7 +329,8 @@ internal static class Program
                     window.BeginInvoke(()=>{
                         var report=new BattleReport(end.Outcome.ToString()=="Win"?"胜利":end.ResultTitle??"对局结束",
                             end.Turn,end.SelfHq?.Health,end.EnemyHq?.Health);
-                        if(!check || (report.Enemy==0 && report.Turn==1))
+                        if(showReport!=null) showReport(report);
+                        else if(!check || (report.Enemy==0 && report.Turn==1))
                         {
                             var order=MenuView().Open(menuService!,
                                 check?++checks:0,report,check);
@@ -352,7 +388,7 @@ internal static class Program
                 WindowCheck.Attach(window,feed,board,args.Contains("--verify-mixed"),timeline,args.Contains("--verify-advance"));
             if (combined) CombinedCheck.Attach(window,feed,timeline,board,Ready,Send);
             if(keyword) KeywordCheck.Attach(window,feed,board,timeline,Ready,Send);
-            try { Application.Run(window); }
+            try { if (showReport == null) Application.Run(window); else window.ShowDialog(); }
             finally
             {
                 feed.SequenceReady-=timeline.Enqueue;

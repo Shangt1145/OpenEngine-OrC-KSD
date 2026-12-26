@@ -109,3 +109,7 @@ Studio 锁构建 0 警告错误。--verify-ui-init、--verify-backend、--verify
 
 ## OpenEngine 最终版开屏接入
 正常启动播放 OE-Pipe/variants/frames/0001-0120.mkv 的静音 WebM 转码版本，播完进入菜单。试打及自动测试走原有入口。隔离构建验证正常窗口播放完成并显示主菜单，试打进入战斗且无开屏事件。Studio 全流程自检另遇 Index was outside the bounds of the array，需单独排查。
+
+## 客户端启动与窗口复用
+开屏和主菜单共用 WebView，后台准备卡池，卡图与牌组接口离开窗口线程。单击切页立即反馈，正常对战保留同一菜单和文档。重复点击 DIY 工坊会复用本局启动的 Studio。根目录启动游戏.cmd 以无控制台方式启动普通游戏，有参数时保留诊断输出。
+默认构建 0 警告错误，实窗记录开屏 playing / ended。--verify-launcher 三轮单击导航并在对战后返回原文档。根目录脚本已验证退出，客户端窗口继续存在。
