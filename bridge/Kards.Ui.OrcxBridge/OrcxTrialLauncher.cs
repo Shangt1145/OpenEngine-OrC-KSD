@@ -12,7 +12,27 @@ public sealed record OrcxTrialLaunchRequest(
     IReadOnlyList<string>? OpponentDeckIds,
     int FirstSeat,
     int OpeningHandSize,
-    bool HeadlessVerify);
+    bool HeadlessVerify)
+{
+    /// <summary>
+    /// 组装 <see cref="OrcxMatchOptions"/>（游戏端 Program.cs 接 --trial 时直接调用）：
+    /// FirstSeat=-1 时随机先后手；OpeningHandSize=0 时用 defaultOpeningHandSize。
+    /// artLookup 传游戏侧卡图解析（如 CardFaces.FindArt）；自定义插画可用 OrcxV5ContentService.BuildArtMap() 优先映射。
+    /// </summary>
+    public OrcxMatchOptions ToMatchOptions(Func<string, string>? artLookup = null, int defaultOpeningHandSize = 4, int seed = 61)
+    {
+        return new OrcxMatchOptions
+        {
+            RuntimePackDir = RuntimePackDir,
+            PlayerDeckCardIds = PlayerDeckIds,
+            OpponentDeckCardIds = OpponentDeckIds,
+            ArtLookup = artLookup,
+            Seed = seed,
+            FirstPlayerSeat = FirstSeat < 0 ? Random.Shared.Next(2) : FirstSeat,
+            OpeningHandSize = OpeningHandSize > 0 ? OpeningHandSize : defaultOpeningHandSize,
+        };
+    }
+}
 
 /// <summary>
 /// 试打命令行后端：解析游戏 Client.exe 的 --trial 参数（供 GPT 的 Program.cs 直接调用，避免在 UI 层重复写业务逻辑）。

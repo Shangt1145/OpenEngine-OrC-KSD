@@ -127,8 +127,70 @@ public static class OrcxStudioBackendSmoke
             {
                 throw new InvalidOperationException("非 --trial 调用不应被解析为试打请求。");
             }
+            var options = parsed.ToMatchOptions();
+            if (options.RuntimePackDir != parsed.RuntimePackDir || options.PlayerDeckCardIds?.Count != 1
+                || options.FirstPlayerSeat != 0 || options.OpeningHandSize != 4)
+            {
+                throw new InvalidOperationException("ToMatchOptions 组装异常。");
+            }
 
-            Console.WriteLine("STUDIO_SMOKE OK nonDestructive=1 packByteExact=1 projectCheck=1 trialSeam=1 graphCompile=1");
+            // 5) P0：orc body ↔ 节点图 ↔ 回写 body（传入动作目录）
+            var catalog = service.GetActionCatalog(proj.RootPath);
+            const string bodyText = "// 注释应保留\n造成伤害(对谁: $enemyHq, 多少: 1)";
+            var bodyEffect = new JsonObject { ["on"] = "deploy", ["body"] = bodyText, ["customBodyFx"] = "keep-body-fx" };
+            var bodyGraph = OrcxEffectGraphCompiler.FromEffect(bodyEffect, catalog);
+            if (!bodyGraph.IsRepresentable || bodyGraph.SourceFormat != "body"
+                || bodyGraph.Nodes.Count(n => n.Kind == "action") != 1)
+            {
+                throw new InvalidOperationException("orc body 效果应可无损转成节点图：" + bodyGraph.UnrepresentableReason);
+            }
+            if (OrcxEffectGraphCompiler.Validate(bodyGraph, catalog).Count != 0)
+            {
+                throw new InvalidOperationException("body 转图后校验不应报错：" + string.Join(" | ", OrcxEffectGraphCompiler.Validate(bodyGraph, catalog)));
+            }
+            var unchanged = OrcxEffectGraphCompiler.CompileToEffect(bodyGraph, catalog);
+            if (unchanged["body"]?.ToString() != bodyText || unchanged.ContainsKey("steps") || unchanged["customBodyFx"]?.ToString() != "keep-body-fx")
+            {
+                throw new InvalidOperationException("未改动的 body 图回写应原样保留 body/注释/未知字段：\n" + unchanged.ToJsonString());
+            }
+            var actionNode = bodyGraph.Nodes.First(n => n.Kind == "action");
+            var amountPin = catalog.First(a => a.Op == actionNode.Op).Pins.First(p => p.Name is "amount" or "count" or "value" || p.Label == "多少");
+            actionNode.Args[amountPin.Name] = "3";
+            var edited = OrcxEffectGraphCompiler.CompileToEffect(bodyGraph, catalog);
+            if (edited["body"]?.ToString() is not { } editedBody || !editedBody.Contains("3") || edited.ContainsKey("steps"))
+            {
+                throw new InvalidOperationException("改动后的 body 图应格式化回写为 body：\n" + edited.ToJsonString());
+            }
+            var preview = OrcxEffectGraphCompiler.ToOrcPreview(bodyGraph, catalog);
+            if (!preview.Contains("造成伤害(", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("带目录的 orc 预览应使用中文动作标题：\n" + preview);
+            }
+            var badBodyGraph = OrcxEffectGraphCompiler.FromEffect(new JsonObject { ["on"] = "deploy", ["body"] = "不存在的动作(数量: 1)" }, catalog);
+            if (badBodyGraph.IsRepresentable)
+            {
+                throw new InvalidOperationException("无法解析的 body 不应被标记为可无损转图。");
+            }
+            var staticOnly = OrcxEffectGraphCompiler.FromEffect(
+                new JsonObject { ["on"] = "static", ["static"] = new JsonArray(new JsonObject { ["op"] = "limitUnitTypes" }) }, catalog);
+            if (!staticOnly.IsRepresentable || staticOnly.SourceFormat != "static")
+            {
+                throw new InvalidOperationException("纯 static 效果应可转成空节点图并保留 static。");
+            }
+            var staticEffect = OrcxEffectGraphCompiler.CompileToEffect(staticOnly, catalog);
+            if (staticEffect["static"] is null || staticEffect.ContainsKey("steps"))
+            {
+                throw new InvalidOperationException("纯 static 效果回写不应输出空 steps。");
+            }
+            if (OrcxResourceMath.RefundResources(5, 5, 2) != 5
+                || OrcxResourceMath.RefundResources(3, 5, 4) != 5
+                || OrcxResourceMath.RefundResources(6, 5, 2) != 6
+                || OrcxResourceMath.RefundResources(2, 5, 0) != 2)
+            {
+                throw new InvalidOperationException("OrcxResourceMath.RefundResources 退费边界异常。");
+            }
+
+            Console.WriteLine("STUDIO_SMOKE OK nonDestructive=1 packByteExact=1 projectCheck=1 trialSeam=1 graphCompile=1 bodyGraph=1 trialOptions=1 refundEdge=1");
         }
         finally
         {

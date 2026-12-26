@@ -598,7 +598,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
         var cap = (int)Num(Kernel.GetField(seat, "pointSlots"));
         var cur = (int)Num(Kernel.GetField(seat, "resources"));
         // 退费后不超过指挥点上限；若当前已高于上限（临时溢出）则保留当前值，不吞退费也不倒扣。
-        var next = cur >= cap ? cur : Math.Min(cap, cur + refund);
+        var next = OrcxResourceMath.RefundResources(cur, cap, refund);
         Kernel.SetField(seat, "resources", (long)next);
         Kernel.Emit("countermeasure.disarmed",new Dictionary<string,object?> { ["card"]=card.Value });
         return true;

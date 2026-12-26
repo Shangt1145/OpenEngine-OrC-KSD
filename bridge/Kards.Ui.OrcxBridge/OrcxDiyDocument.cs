@@ -133,6 +133,33 @@ public sealed class OrcxDiyDocument
         if (Root["effect"] is JsonObject single && single["body"] is JsonValue bs) { return bs.ToString(); }
         return "";
     }
+
+    /// <summary>取指定效果的 orc 语句 body（无 body 返回空串）。</summary>
+    public string GetEffectBody(int index)
+        => GetEffectAt(index)?["body"] is JsonValue v ? v.ToString() : "";
+
+    /// <summary>
+    /// 用 orc 语句 body 写入指定效果（移除同效果旧 steps，保留 on/if/static/oncePerTurn 等其它字段）。
+    /// </summary>
+    public void SetEffectBody(int index, string body)
+    {
+        var effects = GetEffects();
+        if (index < 0) { throw new ArgumentOutOfRangeException(nameof(index)); }
+        JsonObject target;
+        if (index < effects.Count)
+        {
+            target = effects[index];
+        }
+        else
+        {
+            target = new JsonObject { ["on"] = "deploy" };
+            if (Root["effect"] is JsonArray arr) { arr.Add(target); }
+            else if (Root["effect"] is JsonObject single) { Root["effect"] = new JsonArray(single.DeepClone(), target); }
+            else { Root["effect"] = target; }
+        }
+        target.Remove("steps");
+        target["body"] = body;
+    }
 }
 
 /// <summary>把当前效果 JSON 渲染为只读树状结构预览（不丢失未知字段）。</summary>
