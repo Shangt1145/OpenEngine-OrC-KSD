@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>OrC-KSD · 手机 DIY 工坊</title>
+  <link rel="stylesheet" href="mobile-diy.css">
+</head>
+<body>
+  <header class="diy-top">
+    <a class="diy-back" href="OrC-Mobile.html">‹ 收藏</a>
+    <div class="diy-title">手机 DIY 工坊</div>
+    <button id="newCard" class="diy-primary" type="button">＋ 新建</button>
+  </header>
+
+  <main class="diy-main">
+    <p class="diy-hint">在手机本地创建和编辑 Orc 卡牌，支持导出 <code>.orcard</code> 到 PC 继续校验与试打；导入 PC 制作的 <code>.orcard</code> 也可在这里查看和修改。</p>
+    <div class="diy-toolbar">
+      <label class="diy-btn" for="importFile">导入 .orcard</label>
+      <input id="importFile" type="file" accept=".orcard,.txt,.json,application/json,text/plain" hidden>
+      <button id="pasteImport" class="diy-btn" type="button">粘贴源码导入</button>
+      <button id="exportAll" class="diy-btn" type="button">导出全部（JSON）</button>
+      <span id="diyCount" class="diy-count"></span>
+    </div>
+    <section id="cardList" class="diy-list"></section>
+    <div id="emptyList" class="diy-empty" hidden>还没有本地 DIY 卡牌，点右上角「＋ 新建」开始。</div>
+  </main>
+
+  <section id="editor" class="diy-editor" hidden>
+    <div class="diy-editor-head">
+      <button id="closeEditor" class="diy-btn" type="button">‹ 返回列表</button>
+      <div id="editorTitle" class="diy-editor-title">编辑卡牌</div>
+      <button id="saveCard" class="diy-primary" type="button">保存</button>
+    </div>
+    <div class="diy-form">
+      <label>类型
+        <select id="fType">
+          <option value="unit">单位 Unit</option>
+          <option value="order">指令 Order</option>
+          <option value="counter">反制 Counter</option>
+        </select>
+      </label>
+      <label>卡牌 ID（英文/数字/下划线，唯一）
+        <input id="fId" type="text" placeholder="diy_my_card" autocomplete="off" spellcheck="false">
+      </label>
+      <label>名称
+        <input id="fName" type="text" placeholder="卡牌中文名" autocomplete="off">
+      </label>
+      <label>英文名（可选）
+        <input id="fNameEn" type="text" placeholder="CARD NAME" autocomplete="off">
+      </label>
+      <div class="diy-row">
+        <label>费用
+          <input id="fCost" type="number" min="0" max="12" value="1">
+        </label>
+        <label>稀有度
+          <select id="fRarity">
+            <option value="Standard">Standard</option>
+            <option value="Limited">Limited</option>
+            <option value="Special">Special</option>
+            <option value="Elite">Elite</option>
+          </select>
+        </label>
+        <label>阵营
+          <input id="fFaction" type="text" value="Soviet" list="factionList" autocomplete="off">
+          <datalist id="factionList">
+            <option value="USA"></option>
+            <option value="Germany"></option>
+            <option value="Soviet"></option>
+            <option value="Britain"></option>
+            <option value="Japan"></option>
+            <option value="France"></option>
+            <option value="Italy"></option>
+            <option value="China"></option>
+            <option value="Neutral"></option>
+          </datalist>
+        </label>
+      </div>
+      <div class="diy-row" id="unitStats">
+        <label>行动费
+          <input id="fOpCost" type="number" min="0" max="9" value="0">
+        </label>
+        <label>攻击
+          <input id="fAttack" type="number" min="0" max="20" value="2">
+        </label>
+        <label>防御
+          <input id="fDefense" type="number" min="1" max="20" value="2">
+        </label>
+      </div>
+      <label id="unitTypesRow">兵种（逗号分隔，如 infantry）
+        <input id="fUnitTypes" type="text" value="infantry" autocomplete="off" spellcheck="false">
+      </label>
+      <label id="keywordsRow">关键词（逗号分隔，如 guard, heavyArmor: 2, blitz）
+        <input id="fKeywords" type="text" placeholder="guard, blitz" autocomplete="off" spellcheck="false">
+      </label>
+      <label>卡牌描述（中文）
+        <textarea id="fText" rows="3" placeholder="卡牌上显示的效果文本"></textarea>
+      </label>
+      <label>卡牌描述（英文，可选）
+        <textarea id="fTextEn" rows="2" placeholder="English card text"></textarea>
+      </label>
+      <label>效果函数（Orc 语言，如 <code>void Deploy() { Draw(2); }</code>）
+        <textarea id="fBody" class="diy-code" rows="7" spellcheck="false"></textarea>
+      </label>
+      <div class="diy-graph-entry">
+        <button id="openGraph" class="diy-btn" type="button">打开节点图编辑</button>
+        <span class="diy-graph-hint">用节点和连线编辑效果，自动生成 Orc 代码</span>
+      </div>
+      <details class="diy-preview">
+        <summary>查看生成的 .orcard 源码</summary>
+        <pre id="sourcePreview"></pre>
+      </details>
+      <div class="diy-actions">
+        <button id="validateCard" class="diy-primary" type="button">校验 Orc</button>
+        <button id="exportCard" class="diy-btn" type="button">导出 .orcard</button>
+        <button id="copyCard" class="diy-btn" type="button">复制源码</button>
+        <button id="deleteCard" class="diy-danger" type="button">删除</button>
+      </div>
+      <pre id="diagnostics" class="diy-diagnostics" hidden></pre>
+      <p id="editorMsg" class="diy-msg" role="status"></p>
+    </div>
+  </section>
+
+  <section id="graphPanel" class="graph-panel" hidden>
+    <div class="graph-top">
+      <button id="graphBack" class="diy-btn" type="button">‹ 返回表单</button>
+      <div class="graph-title">节点图 · 效果</div>
+      <button id="graphApply" class="diy-primary" type="button">应用到源码</button>
+    </div>
+    <div class="graph-meta">
+      <span id="graphTrigger" class="graph-tag">触发：deploy</span>
+      <span id="graphStatus" class="graph-tag">就绪</span>
+    </div>
+    <div class="graph-toolbar">
+      <button id="graphAddAction" class="diy-btn" type="button">＋ 动作节点</button>
+      <button id="graphAddBind" class="diy-btn" type="button">＋ 取值节点</button>
+      <button id="graphAddConst" class="diy-btn" type="button">＋ 常量节点</button>
+      <button id="graphAutoLayout" class="diy-btn" type="button">自动排列</button>
+    </div>
+    <div id="graphCanvas" class="graph-canvas">
+      <div id="graphStage" class="graph-stage">
+        <svg id="graphEdges" class="graph-edges" width="1400" height="1000"></svg>
+        <div id="graphNodes"></div>
+      </div>
+    </div>
+    <div class="graph-bottom">
+      <div class="graph-section-title">Orc 代码预览</div>
+      <pre id="graphPreview" class="graph-preview"></pre>
+      <pre id="graphDiag" class="diy-diagnostics" hidden></pre>
+    </div>
+    <section id="nodeSheet" class="node-sheet" hidden>
+      <div class="node-sheet-head">
+        <span id="nodeSheetTitle">节点</span>
+        <button id="nodeSheetClose" class="diy-btn" type="button">完成</button>
+      </div>
+      <div id="nodeSheetBody" class="node-sheet-body"></div>
+    </section>
+    <section id="actionPicker" class="node-sheet" hidden>
+      <div class="node-sheet-head">
+        <span>选择动作</span>
+        <button id="actionPickerClose" class="diy-btn" type="button">关闭</button>
+      </div>
+      <input id="actionSearch" class="graph-search" type="text" placeholder="搜索动作名称或 op…" autocomplete="off">
+      <div id="actionList" class="action-list"></div>
+    </section>
+  </section>
+
+  <div id="toast" class="diy-toast" hidden></div>
+  <script src="mobile-diy.js"></script>
+  <script src="mobile-graph.js"></script>
+</body>
+</html>

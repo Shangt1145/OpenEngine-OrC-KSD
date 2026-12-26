@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
+    <ApplicationId>com.orckds.mobile</ApplicationId>
+    <ApplicationTitle>OrC-KSD 收藏</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>3.0.0-alpha.1</ApplicationDisplayVersion>
+    <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <AndroidStoreUncompressedFileExtensions>.so;.blob;</AndroidStoreUncompressedFileExtensions>
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+    <AndroidLinkMode>None</AndroidLinkMode>
+    <OrcEngineRoot Condition="'$(OrcEngineRoot)' == '' and Exists('$(MSBuildThisFileDirectory)../../../OrC-KSD-github/src/Orc.Game/Orc.Game.csproj')">$(MSBuildThisFileDirectory)../../../OrC-KSD-github/src/Orc.Game</OrcEngineRoot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\bridge\Kards.Ui.Contracts\Kards.Ui.Contracts.csproj" />
+    <ProjectReference Include="..\..\bridge\Kards.Ui.OrcxBridge\Kards.Ui.OrcxBridge.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AndroidAsset Include="..\..\bin\Debug\net10.0-windows\OrC-Mobile.html" Link="Assets\OrC-Mobile.html" Condition="Exists('..\..\bin\Debug\net10.0-windows\OrC-Mobile.html')" />
+    <AndroidAsset Include="..\..\bin\Debug\net10.0-windows\OrC-Mobile-DIY.html" Link="Assets\OrC-Mobile-DIY.html" Condition="Exists('..\..\bin\Debug\net10.0-windows\OrC-Mobile-DIY.html')" />
+    <AndroidAsset Include="..\..\bin\Debug\net10.0-windows\OrC-Mobile-Battle.html" Link="Assets\OrC-Mobile-Battle.html" Condition="Exists('..\..\bin\Debug\net10.0-windows\OrC-Mobile-Battle.html')" />
+    <AndroidAsset Include="..\..\..\OrC-KSD-github\packages\kards.core\**\*" Link="Assets\kards.core\%(RecursiveDir)%(Filename)%(Extension)" />
+    <AndroidAsset Include="refs\*.dll" Link="Assets\ref\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

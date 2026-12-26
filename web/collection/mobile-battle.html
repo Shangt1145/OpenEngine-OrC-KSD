@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>OrC-KSD · 手机对战</title>
+  <link rel="stylesheet" href="mobile-battle.css">
+</head>
+<body>
+  <header class="bt-top">
+    <a class="bt-back" href="OrC-Mobile.html">‹ 收藏</a>
+    <div class="bt-title">本地对战</div>
+    <button id="btMenu" class="bt-btn" type="button" hidden>返回牌组</button>
+  </header>
+
+  <main id="setupView" class="bt-main">
+    <p class="bt-hint">使用手机内置的 v5 规则引擎与本地 DIY 卡牌进行单机对战。DIY 卡牌会从手机工作区自动加载进运行期规则包。</p>
+    <section class="bt-panel">
+      <div class="bt-panel-title">选择我方牌组</div>
+      <div id="deckList" class="bt-deck-list"></div>
+      <div class="bt-row">
+        <button id="quickStart" class="bt-primary" type="button">快速开始（默认牌组）</button>
+        <button id="refreshDecks" class="bt-btn" type="button">刷新牌组</button>
+      </div>
+      <div id="setupMsg" class="bt-msg" role="status"></div>
+    </section>
+  </main>
+
+  <main id="battleView" class="bt-battle" hidden>
+    <div class="bt-status">
+      <div id="btTurn" class="bt-status-main">第 1 回合</div>
+      <div id="btSide" class="bt-status-side"></div>
+      <div id="btCredits" class="bt-credits"></div>
+    </div>
+    <div class="bt-board">
+      <div class="bt-line-head">敌方总部 / 阵线</div>
+      <div id="enemyHq" class="bt-hq-row"></div>
+      <div id="enemyLine" class="bt-line"></div>
+      <div class="bt-divider"></div>
+      <div class="bt-line-head">我方阵线 / 总部</div>
+      <div id="selfLine" class="bt-line"></div>
+      <div id="selfHq" class="bt-hq-row"></div>
+    </div>
+    <div class="bt-actions">
+      <button id="endTurn" class="bt-primary" type="button">结束回合</button>
+      <button id="concede" class="bt-danger" type="button">认输</button>
+    </div>
+    <div id="unitBar" class="bt-action-bar" hidden></div>
+    <div class="bt-hand-head">手牌 <span id="handCount"></span></div>
+    <div id="handBar" class="bt-action-bar" hidden></div>
+    <div id="selfHand" class="bt-hand"></div>
+    <div id="battleMsg" class="bt-msg" role="status"></div>
+
+    <div id="targetOverlay" class="bt-overlay" hidden>
+      <div class="bt-overlay-card">
+        <div id="targetTitle" class="bt-overlay-title">请选择目标</div>
+        <div id="targetPrompt" class="bt-overlay-prompt"></div>
+        <div id="targetChoices" class="bt-choice-list"></div>
+        <div class="bt-row">
+          <button id="targetConfirm" class="bt-primary" type="button">确认</button>
+          <button id="targetCancel" class="bt-btn" type="button">取消</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="resultOverlay" class="bt-overlay" hidden>
+      <div class="bt-overlay-card">
+        <div id="resultTitle" class="bt-result-title"></div>
+        <div id="resultDetail" class="bt-overlay-prompt"></div>
+        <div class="bt-row">
+          <button id="againBtn" class="bt-primary" type="button">再来一局</button>
+          <button id="backBtn" class="bt-btn" type="button">返回牌组</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="btToast" class="bt-toast" hidden></div>
+  <script src="mobile-battle.js"></script>
+</body>
+</html>

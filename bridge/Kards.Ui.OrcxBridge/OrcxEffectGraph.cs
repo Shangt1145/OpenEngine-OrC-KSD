@@ -20,6 +20,7 @@ public sealed class OrcxGraphCondition
 /// Kind = "bind"    ：取值表达式（如 $select(side=any;type=unit;count=1;pick=player)），连接到 action 引脚时绑定为 $v:&lt;pin&gt;。
 /// Kind = "const"   ：字面常量（连接到 action 引脚时直接作为该引脚值）。
 /// Kind = "subgraph"：共享子图引用（Op = 子图 id，Args/连线提供子图输入；编译前由 <see cref="OrcxEffectGraphCompiler.ExpandSubgraphs"/> 展开）。
+/// Kind = "control" ：结构化控制流（Op = if/for/foreach/while/return/break/continue）；子节点通过 ParentId + Branch 挂在本节点下。
 /// </summary>
 public sealed class OrcxGraphNode
 {
@@ -33,11 +34,25 @@ public sealed class OrcxGraphNode
     /// <summary>复杂 if 条件（all/any/not 等）原样保留；设置后编译时优先于 <see cref="Condition"/>。</summary>
     public JsonObject? RawCondition { get; set; }
 
-    /// <summary>该 step 上节点图未识别的额外字段，编译时原样写回，绝不丢失。</summary>
+    /// <summary>该 step 上节点图未识别的额外字段，编译时原样写回，绝不丢失。控制节点用它保存 for/foreach 等控制字段。</summary>
     public JsonObject? ExtraFields { get; set; }
 
-    /// <summary>源节点定位：body 文本中该动作所在行（1 起）；steps 来源为 null。</summary>
+    /// <summary>控制流嵌套：父控制节点 id；顶层节点为 null。</summary>
+    public string? ParentId { get; set; }
+
+    /// <summary>控制流分支：if 的 "then"/"else"，循环的 "body"；顶层节点为 null。</summary>
+    public string? Branch { get; set; }
+
+    /// <summary>control=if 时是否原本带有 else 分支（含空 else）。</summary>
+    public bool HasElseBranch { get; set; }
+
+    /// <summary>源节点定位：body 文本中该节点所在行（1 起）；steps 来源为 null。</summary>
     public int? SourceLine { get; set; }
+
+    /// <summary>源节点定位扩展：起始列/结束行/结束列（1 起）；由编译器 StepSpans 填充。</summary>
+    public int? SourceColumn { get; set; }
+    public int? SourceEndLine { get; set; }
+    public int? SourceEndColumn { get; set; }
 
     public float X { get; set; }
     public float Y { get; set; }
@@ -107,10 +122,23 @@ public static partial class OrcxEffectGraphCompiler
             throw new InvalidOperationException("该效果无法无损转成节点图：" + graph.UnrepresentableReason);
         }
         var warnings = new List<string>();
-        var steps = new JsonArray();
+        var steps = CompileBranch(graph, null, null, warnings);
+        return new OrcxGraphCompileResult(steps, warnings);
+    }
 
+    private static JsonArray CompileBranch(OrcxEffectGraph graph, string? parentId, string? branch, List<string> warnings)
+    {
+        var steps = new JsonArray();
         foreach (var node in graph.Nodes)
         {
+            if (!string.Equals(NormalizeBranchToken(node.ParentId), NormalizeBranchToken(parentId), StringComparison.Ordinal)) { continue; }
+            if (!string.Equals(NormalizeBranchToken(node.Branch), NormalizeBranchToken(branch), StringComparison.Ordinal)) { continue; }
+            if (IsControlNode(node))
+            {
+                var control = CompileControlNode(graph, node, warnings);
+                if (control is not null) { steps.Add(control); }
+                continue;
+            }
             if (string.Equals(node.Kind, "subgraph", StringComparison.OrdinalIgnoreCase))
             {
                 warnings.Add($"节点 {node.Id} 引用了共享子图 \"{node.Op}\"，但未提供共享子图库，已跳过。");
@@ -122,72 +150,129 @@ public static partial class OrcxEffectGraphCompiler
                 warnings.Add($"节点 {node.Id} 尚未选择动作 op，已跳过。");
                 continue;
             }
+            steps.Add(CompileActionNode(graph, node, warnings));
+        }
+        return steps;
+    }
 
-            var args = new JsonObject();
-            var bind = new JsonObject();
+    private static string? NormalizeBranchToken(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-            foreach (var kv in node.Args)
+    private static JsonObject CompileActionNode(OrcxEffectGraph graph, OrcxGraphNode node, List<string> warnings)
+    {
+        var args = new JsonObject();
+        var bind = new JsonObject();
+
+        foreach (var kv in node.Args)
+        {
+            if (kv.Key.StartsWith("if.", StringComparison.Ordinal)) { continue; }
+            args[kv.Key] = ParseLiteralOrRef(kv.Value);
+        }
+
+        foreach (var edge in graph.Edges)
+        {
+            if (!string.Equals(edge.ToNodeId, node.Id, StringComparison.Ordinal)) { continue; }
+            if (string.IsNullOrWhiteSpace(edge.ToPort)) { continue; }
+            var src = graph.Nodes.FirstOrDefault(n => string.Equals(n.Id, edge.FromNodeId, StringComparison.Ordinal));
+            if (src is null) { continue; }
+
+            if (string.Equals(src.Kind, "bind", StringComparison.OrdinalIgnoreCase))
             {
-                if (kv.Key.StartsWith("if.", StringComparison.Ordinal)) { continue; }
-                args[kv.Key] = ParseLiteralOrRef(kv.Value);
+                if (string.IsNullOrWhiteSpace(src.Op)) { warnings.Add($"取值节点 {src.Id} 为空，引脚 {edge.ToPort} 未绑定。"); continue; }
+                // 投影后的 bind 节点用 Title 保留原 bind 键名（当 bind 键与 args 引脚名不一致时，边可投影到真实参数引脚）。
+                var bindKey = string.IsNullOrWhiteSpace(src.Title) ? edge.ToPort : src.Title;
+                bind[bindKey] = src.Op;
+                // 若某个参数已引用 $v:<bindKey>（如 args.target = "$v:t"），沿用该引用，不额外生成同名的参数键
+                var alreadyReferenced = node.Args.Any(kv =>
+                    string.Equals(kv.Value, "$v:" + bindKey, StringComparison.Ordinal));
+                if (!alreadyReferenced) { args[edge.ToPort] = "$v:" + bindKey; }
             }
-
-            foreach (var edge in graph.Edges)
+            else if (string.Equals(src.Kind, "const", StringComparison.OrdinalIgnoreCase))
             {
-                if (!string.Equals(edge.ToNodeId, node.Id, StringComparison.Ordinal)) { continue; }
-                if (string.IsNullOrWhiteSpace(edge.ToPort)) { continue; }
-                var src = graph.Nodes.FirstOrDefault(n => string.Equals(n.Id, edge.FromNodeId, StringComparison.Ordinal));
-                if (src is null) { continue; }
-
-                if (string.Equals(src.Kind, "bind", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (string.IsNullOrWhiteSpace(src.Op)) { warnings.Add($"取值节点 {src.Id} 为空，引脚 {edge.ToPort} 未绑定。"); continue; }
-                    // 投影后的 bind 节点用 Title 保留原 bind 键名（当 bind 键与 args 引脚名不一致时，边可投影到真实参数引脚）。
-                    var bindKey = string.IsNullOrWhiteSpace(src.Title) ? edge.ToPort : src.Title;
-                    bind[bindKey] = src.Op;
-                    // 若某个参数已引用 $v:<bindKey>（如 args.target = "$v:t"），沿用该引用，不额外生成同名的参数键
-                    var alreadyReferenced = node.Args.Any(kv =>
-                        string.Equals(kv.Value, "$v:" + bindKey, StringComparison.Ordinal));
-                    if (!alreadyReferenced) { args[edge.ToPort] = "$v:" + bindKey; }
-                }
-                else if (string.Equals(src.Kind, "const", StringComparison.OrdinalIgnoreCase))
-                {
-                    args[edge.ToPort] = ParseLiteralOrRef(src.Op);
-                }
-                else
-                {
-                    warnings.Add($"节点 {node.Id} 的引脚 {edge.ToPort} 连到了非取值节点 {src.Id}（动作节点不能直接作为值输入），已忽略。");
-                }
+                args[edge.ToPort] = ParseLiteralOrRef(src.Op);
             }
+            else
+            {
+                warnings.Add($"节点 {node.Id} 的引脚 {edge.ToPort} 连到了非取值节点 {src.Id}（动作节点不能直接作为值输入），已忽略。");
+            }
+        }
 
-            var step = new JsonObject { ["op"] = node.Op };
-            if (bind.Count > 0) { step["bind"] = bind; }
-            step["args"] = args;
+        var step = new JsonObject { ["op"] = node.Op };
+        if (bind.Count > 0) { step["bind"] = bind; }
+        step["args"] = args;
+        if (node.RawCondition is not null)
+        {
+            step["if"] = node.RawCondition.DeepClone();
+        }
+        else if (node.Condition is { } cond && !string.IsNullOrWhiteSpace(cond.Lhs))
+        {
+            step["if"] = new JsonObject
+            {
+                ["lhs"] = cond.Lhs,
+                ["op"] = string.IsNullOrWhiteSpace(cond.Op) ? "==" : cond.Op,
+                ["rhs"] = ParseLiteralOrRef(cond.Rhs),
+            };
+        }
+        if (node.ExtraFields is not null)
+        {
+            foreach (var kv in node.ExtraFields)
+            {
+                if (kv.Key is "op" or "args" or "bind" or "if" or "control" or "cond" or "then" or "else" or "steps") { continue; }
+                step[kv.Key] = kv.Value?.DeepClone();
+            }
+        }
+        return step;
+    }
+
+    private static JsonObject? CompileControlNode(OrcxEffectGraph graph, OrcxGraphNode node, List<string> warnings)
+    {
+        var op = node.Op?.Trim() ?? "";
+        if (op is not ("if" or "for" or "foreach" or "while" or "return" or "break" or "continue"))
+        {
+            warnings.Add($"控制节点 {node.Id} 的 control 未知：{node.Op}");
+            return null;
+        }
+        var step = new JsonObject { ["control"] = op };
+        if (op is "if" or "while")
+        {
             if (node.RawCondition is not null)
             {
-                step["if"] = node.RawCondition.DeepClone();
+                step["cond"] = node.RawCondition.DeepClone();
             }
             else if (node.Condition is { } cond && !string.IsNullOrWhiteSpace(cond.Lhs))
             {
-                step["if"] = new JsonObject
+                step["cond"] = new JsonObject
                 {
                     ["lhs"] = cond.Lhs,
                     ["op"] = string.IsNullOrWhiteSpace(cond.Op) ? "==" : cond.Op,
                     ["rhs"] = ParseLiteralOrRef(cond.Rhs),
                 };
             }
-            if (node.ExtraFields is not null)
-            {
-                foreach (var kv in node.ExtraFields)
-                {
-                    if (kv.Key is "op" or "args" or "bind" or "if") { continue; }
-                    step[kv.Key] = kv.Value?.DeepClone();
-                }
-            }
-            steps.Add(step);
         }
-
-        return new OrcxGraphCompileResult(steps, warnings);
+        if (node.ExtraFields is not null)
+        {
+            foreach (var kv in node.ExtraFields)
+            {
+                if (kv.Key is "control" or "cond" or "then" or "else" or "steps" or "if") { continue; }
+                step[kv.Key] = kv.Value?.DeepClone();
+            }
+        }
+        if (op == "if")
+        {
+            step["then"] = CompileBranch(graph, node.Id, "then", warnings);
+            var hasElseNodes = graph.Nodes.Any(n =>
+                string.Equals(n.ParentId, node.Id, StringComparison.Ordinal)
+                && string.Equals(n.Branch, "else", StringComparison.Ordinal));
+            if (node.HasElseBranch || hasElseNodes)
+            {
+                step["else"] = CompileBranch(graph, node.Id, "else", warnings);
+            }
+        }
+        else if (op is "for" or "foreach" or "while")
+        {
+            step["steps"] = CompileBranch(graph, node.Id, "body", warnings);
+        }
+        return step;
     }
 
     /// <summary>一条 bind 投影：bind 节点及其键名，投影到目标动作节点的真实参数引脚（若存在）。</summary>
@@ -378,10 +463,10 @@ public static partial class OrcxEffectGraphCompiler
             {
                 // 新版 Orc 源码方法体（Std.Damage(target: enemyHq, amount: 2)）走 OrcLanguageCompiler 解析，
                 // 旧版“动作标题(引脚: 值)” body 仍走 OrcBodyCodec。
-                if (TryParseOrcBody(bodyText, engineCatalog, out var orcSteps, out var orcError))
+                if (TryParseOrcBody(bodyText, engineCatalog, out var orcSteps, out var orcSpans, out var orcError))
                 {
-                    if (!TryBuildFromSteps(graph, orcSteps)) { return graph; }
-                    AssignBodySourceLines(graph, bodyText);
+                    if (!TryBuildFromSteps(graph, orcSteps, orcSpans)) { return graph; }
+                    if (orcSpans is null) { AssignBodySourceLines(graph, bodyText); }
                     graph.SourceFormat = "body-orc";
                     graph.OriginalBody = bodyText;
                     graph.OriginalSteps = orcSteps.DeepClone().AsArray();
@@ -423,11 +508,12 @@ public static partial class OrcxEffectGraphCompiler
         return graph;
     }
 
-    private static bool TryParseOrcBody(string bodyText, OrcActionCatalog catalog, out JsonArray steps, out string error)
+    private static bool TryParseOrcBody(string bodyText, OrcActionCatalog catalog, out JsonArray steps, out IReadOnlyList<OrcStepSpan>? spans, out string error)
     {
         steps = new JsonArray();
+        spans = null;
         error = "";
-        var source = "using Kards.Core;\n\n"
+        var prefix = "using Kards.Core;\n\n"
             + "UnitCard.id = \"__graph_body\";\n"
             + "UnitCard.name = \"__graph_body\";\n"
             + "UnitCard.faction = \"Germany\";\n"
@@ -439,7 +525,8 @@ public static partial class OrcxEffectGraphCompiler
             + "UnitCard.unitTypes = [\"infantry\"];\n"
             + "UnitCard.keywords = [];\n"
             + "UnitCard.text = \"\";\n\n"
-            + "void Deploy()\n{\n" + bodyText + "\n}\n";
+            + "void Deploy()\n{\n";
+        var source = prefix + bodyText + "\n}\n";
         var result = OrcLanguageCompiler.Compile(source, catalog);
         if (!result.Ok || result.Card is null)
         {
@@ -448,6 +535,14 @@ public static partial class OrcxEffectGraphCompiler
                 : "新版 Orc 语句解析失败";
             return false;
         }
+        var lineOffset = prefix.Count(ch => ch == '\n');
+        spans = result.Card.Effects.Count > 0 && result.Card.Effects[0].StepSpans is { Count: > 0 } rawSpans
+            ? rawSpans.Select(s => new OrcStepSpan(
+                Math.Max(1, s.Line - lineOffset),
+                s.Column,
+                Math.Max(1, s.EndLine - lineOffset),
+                s.EndColumn)).ToArray()
+            : null;
         var doc = OrcxOrcDocument.ToDiyDocument(result.Card);
         if (doc.GetEffectAt(0)?["steps"] is JsonArray parsed && parsed.Count > 0)
         {
@@ -458,26 +553,108 @@ public static partial class OrcxEffectGraphCompiler
         return false;
     }
 
-    private static bool TryBuildFromSteps(OrcxEffectGraph graph, JsonArray steps)
+    private static bool TryBuildFromSteps(OrcxEffectGraph graph, JsonArray steps, IReadOnlyList<OrcStepSpan>? spans = null)
+    {
+        var spanIndex = 0;
+        return TryBuildStepsCore(graph, steps, null, null, spans, ref spanIndex);
+    }
+
+    private static string NextGraphNodeId(OrcxEffectGraph graph)
+    {
+        var count = graph.Nodes.Count(n => n.Kind is "action" or "control" or "subgraph");
+        return "n" + (count + 1).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static bool TryBuildStepsCore(
+        OrcxEffectGraph graph,
+        JsonArray steps,
+        string? parentId,
+        string? branch,
+        IReadOnlyList<OrcStepSpan>? spans,
+        ref int spanIndex)
     {
         var idx = 0;
         foreach (var item in steps)
         {
             idx++;
-            if (item is not JsonObject step || step["op"] is not JsonValue opv || string.IsNullOrWhiteSpace(opv.ToString()))
+            if (item is not JsonObject step)
+            {
+                graph.IsRepresentable = false;
+                graph.UnrepresentableReason = $"第 {idx} 步不是对象，无法转成节点图。";
+                return false;
+            }
+            var span = spans is not null && spanIndex < spans.Count ? spans[spanIndex] : null;
+            spanIndex++;
+            var control = step["control"] is JsonValue cv && !string.IsNullOrWhiteSpace(cv.ToString()) ? cv.ToString() : null;
+            if (control is not null)
+            {
+                if (control is not ("if" or "for" or "foreach" or "while" or "return" or "break" or "continue"))
+                {
+                    graph.IsRepresentable = false;
+                    graph.UnrepresentableReason = $"第 {idx} 步 control=\"{control}\" 无法转成节点图。";
+                    return false;
+                }
+                var controlNode = new OrcxGraphNode
+                {
+                    Id = NextGraphNodeId(graph),
+                    Kind = "control",
+                    Op = control,
+                    ParentId = parentId,
+                    Branch = branch,
+                    SourceLine = span?.Line,
+                    SourceColumn = span?.Column,
+                    SourceEndLine = span?.EndLine,
+                    SourceEndColumn = span?.EndColumn,
+                };
+                if (step["cond"] is JsonObject condObj)
+                {
+                    controlNode.RawCondition = condObj.DeepClone().AsObject();
+                }
+                foreach (var kv in step)
+                {
+                    if (kv.Key is "control" or "cond" or "then" or "else" or "steps") { continue; }
+                    controlNode.ExtraFields ??= new JsonObject();
+                    controlNode.ExtraFields[kv.Key] = kv.Value?.DeepClone();
+                }
+                if (control == "if" && step.ContainsKey("else")) { controlNode.HasElseBranch = true; }
+                graph.Nodes.Add(controlNode);
+                if (control == "if")
+                {
+                    if (step["then"] is JsonArray thenSteps && !TryBuildStepsCore(graph, thenSteps, controlNode.Id, "then", spans, ref spanIndex)) { return false; }
+                    if (step["else"] is JsonArray elseSteps && !TryBuildStepsCore(graph, elseSteps, controlNode.Id, "else", spans, ref spanIndex)) { return false; }
+                }
+                else if (control is "for" or "foreach" or "while")
+                {
+                    if (step["steps"] is JsonArray bodySteps && !TryBuildStepsCore(graph, bodySteps, controlNode.Id, "body", spans, ref spanIndex)) { return false; }
+                }
+                continue;
+            }
+
+            if (step["op"] is not JsonValue opv || string.IsNullOrWhiteSpace(opv.ToString()))
             {
                 graph.IsRepresentable = false;
                 graph.UnrepresentableReason = $"第 {idx} 步缺少 op，无法转成节点图。";
                 return false;
             }
 
-            var nodeId = "n" + idx.ToString(CultureInfo.InvariantCulture);
-            var node = new OrcxGraphNode { Id = nodeId, Kind = "action", Op = opv.ToString() };
+            var nodeId = NextGraphNodeId(graph);
+            var node = new OrcxGraphNode
+            {
+                Id = nodeId,
+                Kind = "action",
+                Op = opv.ToString(),
+                ParentId = parentId,
+                Branch = branch,
+                SourceLine = span?.Line,
+                SourceColumn = span?.Column,
+                SourceEndLine = span?.EndLine,
+                SourceEndColumn = span?.EndColumn,
+            };
 
             // step 上节点图未识别的额外字段原样挂到节点，编译时写回，绝不丢失。
             foreach (var kv in step)
             {
-                if (kv.Key is "op" or "args" or "bind" or "if") { continue; }
+                if (kv.Key is "op" or "args" or "bind" or "if" or "control" or "cond" or "then" or "else" or "steps") { continue; }
                 node.ExtraFields ??= new JsonObject();
                 node.ExtraFields[kv.Key] = kv.Value?.DeepClone();
             }
@@ -492,7 +669,7 @@ public static partial class OrcxEffectGraphCompiler
                 {
                     var expr = StringifyValue(kv.Value);
                     var bindId = nodeId + "_bind_" + kv.Key;
-                    graph.Nodes.Add(new OrcxGraphNode { Id = bindId, Kind = "bind", Op = expr, Title = kv.Key });
+                    graph.Nodes.Add(new OrcxGraphNode { Id = bindId, Kind = "bind", Op = expr, Title = kv.Key, ParentId = parentId, Branch = branch });
                     graph.Edges.Add(new OrcxGraphEdge { FromNodeId = bindId, FromPort = "value", ToNodeId = nodeId, ToPort = kv.Key });
                     // 不再把 bind 键名塞进 Args：参数本身已用 "$v:<键名>" 引用时由参数保留；未引用时由 Compile 补齐
                 }
@@ -578,8 +755,59 @@ public static partial class OrcxEffectGraphCompiler
 
         var byOp = catalog?.ToDictionary(a => a.Op, StringComparer.Ordinal);
         var stepNo = 0;
+        AppendPreviewBranch(graph, null, null, 0, sb, byOp, ref stepNo);
+        return sb.ToString();
+    }
+
+    private static void AppendPreviewBranch(
+        OrcxEffectGraph graph,
+        string? parentId,
+        string? branch,
+        int indent,
+        StringBuilder sb,
+        Dictionary<string, OrcxActionInfo>? byOp,
+        ref int stepNo)
+    {
+        var pad = new string(' ', indent * 2);
         foreach (var node in graph.Nodes)
         {
+            if (!string.Equals(NormalizeBranchToken(node.ParentId), NormalizeBranchToken(parentId), StringComparison.Ordinal)) { continue; }
+            if (!string.Equals(NormalizeBranchToken(node.Branch), NormalizeBranchToken(branch), StringComparison.Ordinal)) { continue; }
+            if (IsControlNode(node))
+            {
+                stepNo++;
+                if (node.Op == "if")
+                {
+                    sb.AppendLine($"{pad}{stepNo}. if ({FormatPreviewCondition(node)}) {{");
+                    AppendPreviewBranch(graph, node.Id, "then", indent + 1, sb, byOp, ref stepNo);
+                    var hasElseNodes = graph.Nodes.Any(n =>
+                        string.Equals(n.ParentId, node.Id, StringComparison.Ordinal)
+                        && string.Equals(n.Branch, "else", StringComparison.Ordinal));
+                    if (node.HasElseBranch || hasElseNodes)
+                    {
+                        sb.AppendLine($"{pad}}} else {{");
+                        AppendPreviewBranch(graph, node.Id, "else", indent + 1, sb, byOp, ref stepNo);
+                    }
+                    sb.AppendLine($"{pad}}}");
+                }
+                else if (node.Op is "for" or "foreach" or "while")
+                {
+                    var header = node.Op switch
+                    {
+                        "for" => $"for ({node.ExtraFields?["var"]} = {node.ExtraFields?["from"]}; {node.ExtraFields?["var"]} {node.ExtraFields?["op"]} {node.ExtraFields?["to"]}; +={node.ExtraFields?["step"]})",
+                        "foreach" => $"foreach ({node.ExtraFields?["var"]} in {node.ExtraFields?["in"]})",
+                        _ => $"while ({FormatPreviewCondition(node)})",
+                    };
+                    sb.AppendLine($"{pad}{stepNo}. {header} {{");
+                    AppendPreviewBranch(graph, node.Id, "body", indent + 1, sb, byOp, ref stepNo);
+                    sb.AppendLine($"{pad}}}");
+                }
+                else
+                {
+                    sb.AppendLine($"{pad}{stepNo}. {node.Op};");
+                }
+                continue;
+            }
             if (!string.Equals(node.Kind, "action", StringComparison.OrdinalIgnoreCase)) { continue; }
             stepNo++;
 
@@ -592,8 +820,9 @@ public static partial class OrcxEffectGraphCompiler
                 if (src is null) { continue; }
                 if (string.Equals(src.Kind, "bind", StringComparison.OrdinalIgnoreCase))
                 {
-                    boundPins[edge.ToPort] = "$v:" + edge.ToPort;
-                    bindNotes.Add($"{edge.ToPort} = {src.Op}");
+                    var bindKey = string.IsNullOrWhiteSpace(src.Title) ? edge.ToPort : src.Title;
+                    boundPins[edge.ToPort] = "$v:" + bindKey;
+                    bindNotes.Add($"{bindKey} = {src.Op}");
                 }
             }
 
@@ -623,7 +852,7 @@ public static partial class OrcxEffectGraphCompiler
                     parts.Add($"{kv.Key}: {FormatPreviewValue(kv.Value)}");
                 }
                 var bindComment = bindNotes.Count > 0 ? "  // 绑定：" + string.Join("；", bindNotes) : "";
-                sb.AppendLine($"{stepNo}. {info.Title}({string.Join(", ", parts)}){cond}{bindComment}");
+                sb.AppendLine($"{pad}{stepNo}. {info.Title}({string.Join(", ", parts)}){cond}{bindComment}");
             }
             else
             {
@@ -634,10 +863,19 @@ public static partial class OrcxEffectGraphCompiler
                     parts.Add($"{kv.Key}={kv.Value}");
                 }
                 var bindComment = bindNotes.Count > 0 ? "  // 绑定：" + string.Join("；", bindNotes) : "";
-                sb.AppendLine($"{stepNo}. {node.Op}({string.Join(", ", parts)}){cond}{bindComment}");
+                sb.AppendLine($"{pad}{stepNo}. {node.Op}({string.Join(", ", parts)}){cond}{bindComment}");
             }
         }
-        return sb.ToString();
+    }
+
+    private static string FormatPreviewCondition(OrcxGraphNode node)
+    {
+        if (node.RawCondition is not null) { return node.RawCondition.ToJsonString(); }
+        if (node.Condition is { } c && !string.IsNullOrWhiteSpace(c.Lhs))
+        {
+            return $"{c.Lhs} {c.Op} {c.Rhs}";
+        }
+        return "?";
     }
 
     // ── 校验（配合动作目录）─────────────────────────────────────

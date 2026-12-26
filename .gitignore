@@ -3,6 +3,10 @@ obj/
 .vs/
 .godot/
 artifacts/
+mobile/dotnet/bin/
+mobile/dotnet/obj/
+mobile/dotnet/refs/
+mobile/dotnet/build.log
 *.user
 *.cs.uid
 TestResults/

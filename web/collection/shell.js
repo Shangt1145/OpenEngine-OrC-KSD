@@ -125,7 +125,9 @@
     const board=find('.board');
     add(board,'battle','进入作战室',()=>show('room'));
     add(board,'library','收藏与组牌',()=>openLibrary(false));
-    if(!mobile)add(board,'studio','DIY 工坊',()=>send('studio'));
+    if(mobile)add(board,'studio','DIY 工坊',()=>{location.href='OrC-Mobile-DIY.html';});
+    else add(board,'studio','DIY 工坊',()=>send('studio'));
+    if(mobile)add(board,'battleMobile','本地对战',()=>{location.href='OrC-Mobile-Battle.html';});
   }
   let pending=false;
   function startMatch(message,button){

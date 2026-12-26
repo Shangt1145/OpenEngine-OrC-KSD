@@ -71,7 +71,18 @@ internal sealed partial class CollectionWebPrototype
                 .Replace("<script src=\"app.js\"></script>","<script>"+Read("app.js")+"</script>");
             var output=Path.Combine(AppContext.BaseDirectory,"OrC-Mobile.html");
             File.WriteAllText(output,html);
-            Console.WriteLine($"MOBILE OK cards={app.pool.Count} art={images.Count} bytes={new FileInfo(output).Length}");
+            string diyHtml=Read("mobile-diy.html")
+                .Replace("<link rel=\"stylesheet\" href=\"mobile-diy.css\">","<style>"+Read("mobile-diy.css")+"</style>")
+                .Replace("<script src=\"mobile-diy.js\"></script>","<script>"+Read("mobile-diy.js")+"</script>")
+                .Replace("<script src=\"mobile-graph.js\"></script>","<script>"+Read("mobile-graph.js")+"</script>");
+            var diyOutput=Path.Combine(AppContext.BaseDirectory,"OrC-Mobile-DIY.html");
+            File.WriteAllText(diyOutput,diyHtml);
+            string battleHtml=Read("mobile-battle.html")
+                .Replace("<link rel=\"stylesheet\" href=\"mobile-battle.css\">","<style>"+Read("mobile-battle.css")+"</style>")
+                .Replace("<script src=\"mobile-battle.js\"></script>","<script>"+Read("mobile-battle.js")+"</script>");
+            var battleOutput=Path.Combine(AppContext.BaseDirectory,"OrC-Mobile-Battle.html");
+            File.WriteAllText(battleOutput,battleHtml);
+            Console.WriteLine($"MOBILE OK cards={app.pool.Count} art={images.Count} bytes={new FileInfo(output).Length} diyBytes={new FileInfo(diyOutput).Length} battleBytes={new FileInfo(battleOutput).Length}");
             return 0;
         }
         finally {Directory.Delete(folder,true);}
