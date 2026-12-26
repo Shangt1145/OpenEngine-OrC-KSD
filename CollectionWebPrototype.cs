@@ -291,7 +291,7 @@ internal sealed partial class CollectionWebPrototype
         using var form = new Form
         {
             Text = "OrC-KSD",
-            ClientSize = new Size(1280, 820),
+            ClientSize = new Size(1280, menu!=null?720:820),
             MinimumSize = new Size(360, 560),
             StartPosition = FormStartPosition.CenterScreen,
             BackColor = Color.FromArgb(15, 25, 27),
@@ -370,6 +370,8 @@ internal sealed partial class CollectionWebPrototype
                     {
                         if(!await WaitUntilAsync(webView,$"!!document.getElementById('{id}')",4000))
                             throw new Exception("未找到 "+id);
+                        if(!await WaitUntilAsync(webView,$"(() => {{ const b=document.getElementById('{id}'),r=b.getBoundingClientRect();return !b.disabled && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)); }})()",2500))
+                            throw new Exception("按钮不可点击 "+id);
                         await EvalAsync(webView,$"document.getElementById('{id}').click()");
                     }
                     async Task Shot(string id)
@@ -377,14 +379,25 @@ internal sealed partial class CollectionWebPrototype
                         await Task.Delay(350);
                         await CaptureAsync(webView,Path.Combine(AppContext.BaseDirectory,id+".png"));
                     }
-                    if(menu.Report==null)
+                    if(menu.Report==null && menu.Selected==-1)
+                    {
+                        await Shot("ui-return");
+                        await Click("exit");
+                    }
+                    else if(menu.Report==null)
                     {
                         await Shot("ui-home");
                         await Click("battle");
                         await Shot("ui-room");
-                        await Click("choose");
-                        await Shot("ui-decks");
+                        await Click("custom");
+                        await Click("preset");
+                        await Click("pick1");
+                        await Click("all");
                         await Click("pick2");
+                        await Task.Delay(250);
+                        if(!await WaitUntilAsync(webView,"document.querySelector('#pick2').getAttribute('aria-pressed')==='true' && document.querySelector('.selected h2').textContent===document.querySelector('#pick2 span').textContent && !document.querySelector('#start').disabled",2000))
+                            throw new Exception("Selected deck did not update");
+                        await Shot("ui-decks");
                         await Click("start");
                     }
                     else
@@ -461,7 +474,7 @@ internal sealed partial class CollectionWebPrototype
         {
             var size=form.ClientSize;
             form.ClientSize=new Size(420,800);
-            foreach(var id in new[]{"battle","choose","pick1","home","library"})
+            foreach(var id in new[]{"battle","pick1","home","library"})
             {
                 if(!await WaitUntilAsync(webView,$"!!document.getElementById('{id}')",4000))
                     throw new Exception("Mobile menu missing "+id);

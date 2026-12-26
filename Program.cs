@@ -72,7 +72,11 @@ internal static class Program
                 service.CleanupRuntimePack(owned);
                 owned=null;
                 options=null;
-                if(test!=null) return games==2?0:1;
+                if(test!=null)
+                {
+                    if(games!=2)return 1;
+                    return MenuView().Open(service,-1,null,true).Action=="exit"?0:1;
+                }
                 continue;
             }
             return test==null?result:1;

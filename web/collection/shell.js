@@ -19,91 +19,143 @@
   const cards=new Map((await collectionStore.cards()).cards.map(c=>[c.id,c]));
   const art=id=>collectionStore.art(id);
   function openLibrary(build){
-    route='archive';shell.hidden=true;archive.hidden=false;
+    filter='all';route='archive';shell.hidden=true;archive.hidden=false;
     window.dispatchEvent(new Event('resize'));
     if(build)document.getElementById('deckName').focus();
+  }
+  let selectedFile, filter='all', slide=0;
+  const find=q=>shell.querySelector(q);
+  function add(parent,id,text,fn){
+    const b=button(id,text,fn);
+    parent.append(b);
+    return b;
+  }
+  const covers=['star','stripe','crown','red'];
+  function cover(index){
+    const el=document.createElement('i');
+    el.className='back '+covers[index%covers.length];
+    return el;
+  }
+  function renderRoom(){
+    const grid=find('.grid'), panel=find('.selected');
+    const preview=()=>{
+      const deck=decks[chosen];
+      panel.querySelector('h2').textContent=deck.name;
+      panel.querySelector('p').textContent=deck.cardIds.length+' 张 · '+new Set(deck.cardIds).size+' 种';
+      panel.querySelector('i').replaceWith(cover(chosen));
+      grid.querySelectorAll('button[data-index]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.index)===chosen));
+      const empty=filter==='custom' && decks.length===2;
+      panel.hidden=empty;
+      find('#details').disabled=empty;
+      find('#start').disabled=mobile||empty||!deck.cardIds.length;
+    };
+    const populate=()=>{
+      grid.replaceChildren();
+      if(filter==='custom' && chosen<2 && decks.length>2)chosen=2;
+      if(filter==='preset' && chosen>=2)chosen=0;
+      selectedFile=decks[chosen].filePath;
+      decks.forEach((d,i)=>{
+        if(filter==='preset'&&i>=2||filter==='custom'&&i<2)return;
+        const b=add(grid,'pick'+i,'',()=>{
+          chosen=i;selectedFile=d.filePath;preview();
+        });
+        b.dataset.index=i;b.title=d.name;
+        const name=document.createElement('span');name.textContent=d.name;
+        const count=document.createElement('small');count.textContent=(i<2?'预设':'自组')+' · '+d.cardIds.length+' 张';
+        b.append(cover(i),name,count);
+      });
+      add(grid,'create','＋',()=>openLibrary(true)).title='组建牌组';
+      preview();
+    };
+    for(const [key,title] of [['all','全部牌组'],['preset','预设牌组'],['custom','自组牌组']]){
+      const b=add(find('.modes'),key,title,()=>{
+        filter=key;
+        find('.modes .on').classList.remove('on');b.classList.add('on');populate();
+      });
+      b.classList.toggle('on',filter===key);
+    }
+    const tools=find('.tools');
+    add(tools,'home','总部',()=>show('home'));
+    add(tools,'edit','组牌',()=>openLibrary(true));
+    add(tools,'pool','收藏',()=>openLibrary(false));
+    add(tools,'details','详情',()=>{
+      const dlg=find('dialog'),list=dlg.querySelector('section');
+      const ids=decks[chosen].cardIds;
+      list.replaceChildren();
+      for(const id of new Set(ids)){
+        const row=document.createElement('div');
+        row.textContent=ids.filter(x=>x===id).length+' × '+(cards.get(id)?.name||id);
+        list.append(row);
+      }
+      dlg.showModal();
+    });
+    add(panel,'start',mobile?'离线组牌':'开始对战',()=>{
+      find('#start').disabled=true;send('start:'+chosen);
+    });
+    populate();
+    find('#pick'+chosen)?.scrollIntoView({block:'nearest'});
+  }
+  function renderHome(){
+    const board=find('.board');
+    const pages=[['联合兵种演习','进入作战室',()=>show('room')],['卡牌收藏',cards.size+' 张卡牌',()=>openLibrary(false)],['我的牌组',decks.length+' 副牌组',()=>openLibrary(true)]];
+    const hero=add(board,'battle','',()=>pages[slide][2]());
+    const dots=find('.dots');
+    function switchTo(i){
+      slide=i;hero.dataset.slide=i;
+      hero.textContent=pages[i][0]+'\n'+pages[i][1];
+      Array.from(dots.children).forEach((b,j)=>b.classList.toggle('on',i===j));
+    }
+    pages.forEach(([title],i)=>add(dots,'slide'+i,'',()=>switchTo(i)).ariaLabel=title);
+    switchTo(slide);
+    add(board,'library','收藏',()=>openLibrary(false));
+    add(board,'training','训练模式',()=>show('room'));
+    add(board,'edit','我的\n牌组',()=>openLibrary(true));
+    add(board,'box','卡牌库',()=>openLibrary(false));
+    add(board,'studio',mobile?'组牌':'工坊',()=>mobile?openLibrary(true):send('studio'));
+    decks.slice(0,5).forEach((d,i)=>{
+      const b=add(find('.rack'),'quick'+i,'',()=>{
+        chosen=i;selectedFile=d.filePath;filter='all';show('room');
+      });
+      b.title=d.name;b.ariaLabel=d.name;b.append(cover(i));
+    });
   }
   async function show(page){
     route=page;
     archive.hidden=true;shell.hidden=false;
-    if(page!=='report'){
-      decks=[...state.presets,...(await collectionStore.decks()).decks];
-      if(!decks[chosen])chosen=0;
-    }
-    const deck=decks[chosen];
-    const heading={home:'指挥部',room:'作战室',decks:'选择牌组',report:'战后报告'}[page];
-    shell.innerHTML='<header><strong>OrC <i>/</i> KSD</strong><span></span></header><section class="orders"><small></small><h1></h1><div class="brief"></div><nav></nav></section><footer></footer>';
-    const find=q=>shell.querySelector(q);
-    find('header span').textContent=heading;
-    const nav=find('nav'),brief=find('.brief'),footer=find('footer');
-    const hero=page==='report'?'1_infantry_regiment':'swordfish_mk_i';
-    shell.style.setProperty('--scene','url("'+art(hero)+'")');
-    shell.dataset.page=page;
-    const label=(sub,title)=>{find('small').textContent=sub;find('h1').textContent=title;};
-    if(page==='home'){
-      label('单人模式   /   联合兵种','前线指挥部');
-      brief.textContent=decks.length+' 副牌组    ·    '+cards.size+' 张卡牌';
-      nav.append(button('battle','进入作战室    →',()=>show('room'),true));
-      footer.append(button('library','卡牌收藏',()=>openLibrary(false)),button('edit','我的牌组',()=>openLibrary(true)));
-      if(!mobile)footer.append(button('studio','DIY 工坊  ↗',()=>send('studio')),button('exit','退出游戏',()=>send('exit')));
-    } else if(page==='report'){
+    if(page==='report'){
       const r=state.report;
-      label('战后报告    /    第 '+r.Turn+' 回合',r.Title);
-      brief.textContent='总部耐久      我方  '+(r.Self??'—')+'     /     敌方  '+(r.Enemy??'—');
-      nav.append(button('again','再来一局    ↻',()=>send('again'),true),button('home','返回指挥部',()=>send('home')));
-      footer.append(button('exit','退出游戏',()=>send('exit')));
-    } else if(page==='room'){
-      label('对手   /   AI 联合兵种',deck.name);
-      brief.textContent=deck.cardIds.length+' 张    ·    '+new Set(deck.cardIds).size+' 种    ·    我方先手';
-      nav.append(button('choose','更换牌组',()=>show('decks')));
-      const start=button('start',mobile?'离线版仅支持组牌':'开始对战    →',()=>send('start:'+chosen),true);
-      start.disabled=mobile;nav.append(start);
-      footer.append(button('home','‹  返回指挥部',()=>show('home')),button('edit','编辑牌组',()=>openLibrary(true)));
-    } else {
-      label('选择后返回作战室','出战牌组');
-      const list=document.createElement('div');list.className='deckChoices';
-      decks.forEach((d,i)=>{
-        const b=button('pick'+i,d.name,()=>{chosen=i;show('room');},i===chosen);
-        const info=document.createElement('span');
-        info.textContent=(i<2?'预设':'自组')+'   /   '+d.cardIds.length+' 张';
-        b.append(info);list.append(b);
-      });
-      brief.append(list);
-      footer.append(button('cancel','‹  返回作战室',()=>show('room')));
+      shell.dataset.page='report';
+      shell.style.setProperty('--scene','url("'+art('1_infantry_regiment')+'")');
+      shell.innerHTML='<section class="report"><small></small><h1></h1><p></p><nav></nav></section>';
+      find('small').textContent='战后报告    /    第 '+r.Turn+' 回合';
+      find('h1').textContent=r.Title;
+      find('p').textContent='总部耐久     我方 '+(r.Self??'—')+'   /   敌方 '+(r.Enemy??'—');
+      for(const [id,title] of [['again','再来一局'],['home','返回总部'],['exit','退出游戏']])
+        add(find('nav'),id,title,()=>send(id));
+      return;
     }
-    if(page!=='report'){
-      const rail=document.createElement('aside');
-      const play=button('playMode','开始',()=>show('room'),page!=='home');
-      rail.append(play,button('cardsMode','卡牌',()=>openLibrary(false)),button('baseMode','总部',()=>show('home'),page==='home'));
-      shell.append(rail);
-      const covers=page==='room'? [deck]:decks;
-      const grid=find('.deckChoices')||document.createElement('div');
-      grid.className='deckChoices';
-      covers.forEach((d,i)=>{
-        const b=grid.children[i]||button('cover'+i,d.name,()=>show('decks'));
-        const front=document.createElement('div');
-        front.className='cover';
-        front.dataset.back=(page==='room'?chosen:i)%3;
-        b.prepend(front);
-        if(!b.parentNode)grid.append(b);
-      });
-      if(page==='room'){
-        find('.orders').prepend(grid);
-        brief.append(document.createElement('hr'),document.createTextNode('训练模式   /   联合兵种'));
-      }
-      if(page==='home'){
-        find('h1').textContent='联合兵种演习';
-        find('small').textContent='训练模式';
-        find('header').append(button('profile','本地指挥官',()=>openLibrary(true)));
-      }
-    }
-    shell.scrollTop=0;
+    const saved=(await collectionStore.decks()).decks;
+    if(route!==page)return;
+    decks=[...state.presets,...saved];
+    if(selectedFile)chosen=decks.findIndex(d=>d.filePath===selectedFile);
+    if(!decks[chosen])chosen=0;
+    shell.dataset.page=page;
+    shell.innerHTML=`<header><button id="logo" aria-label="返回总部">★</button><b>本地指挥官</b><span>◆  ${cards.size} 张</span><span>◈  ${decks.length} 副</span></header>
+      <aside></aside><div class="board">${page==='room'?
+      '<nav class="modes"></nav><div class="grid"></div><div class="tools"></div><section class="selected"><h2></h2><i></i><p></p><strong>训练模式</strong></section>':
+      '<div class="dots"></div><div class="rack"></div>'}</div>
+      <dialog><section></section><form method="dialog"><button>关闭</button></form></dialog>`;
+    find('#logo').onclick=()=>show('home');
+    if(!mobile)add(find('header'),'exit','退出',()=>send('exit'));
+    const rail=find('aside');
+    add(rail,'playMode','开始',()=>show('room')).classList.toggle('on',page==='room');
+    add(rail,'cardsMode','卡牌',()=>openLibrary(false));
+    add(rail,'baseMode','总部',()=>show('home'));
+    if(page==='room')renderRoom();else renderHome();
   }
   document.addEventListener('keydown',e=>{
-    if(e.key==='Escape' && !e.isComposing && !['INPUT','SELECT'].includes(e.target.tagName)){
-      if(route==='decks')show('room');
-      else if(route==='archive'||route==='room')show('home');
-    }
+    if(e.key!=='Escape'||e.isComposing||find('dialog[open]')||['INPUT','SELECT'].includes(e.target.tagName))return;
+    if(route==='room'||route==='archive')show('home');
   });
   await show(state.report?'report':'home');
 })();

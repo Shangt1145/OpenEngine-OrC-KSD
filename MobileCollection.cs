@@ -34,9 +34,13 @@ internal sealed partial class CollectionWebPrototype
             string Read(string name)=>File.ReadAllText(Path.Combine(app.webRoot,name));
             string css=Read("styles.css");
             css=css[..css.IndexOf("@font-face",StringComparison.Ordinal)]+css[css.IndexOf("* { box-sizing",StringComparison.Ordinal)..];
-            foreach(var file in new[]{"wood.jpg","felt.jpg","flight.jpg","back228.jpg","back510.jpg","back800.jpg"})
+            foreach(var path in Directory.EnumerateFiles(app.webRoot,"*.jpg"))
+            {
+                var file=Path.GetFileName(path);
+                if(!css.Contains("url("+file+")"))continue;
                 css=css.Replace("url("+file+")","url(data:image/jpeg;base64,"+
                     Convert.ToBase64String(File.ReadAllBytes(Path.Combine(app.webRoot,file)))+")");
+            }
             string html=Read("index.html")
                 .Replace("<link rel=\"stylesheet\" href=\"styles.css\">","<style>"+css+"</style>")
                 .Replace("卡牌收藏</div>","离线收藏</div>")
