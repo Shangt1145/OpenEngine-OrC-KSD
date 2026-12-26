@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenEngine · 开屏动效研究 01</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#07090c;color:#e8edf0;font:14px "Segoe UI","Microsoft YaHei UI",sans-serif;overflow:hidden}
+main{height:100dvh;display:grid;place-items:center;cursor:pointer}
+svg{width:min(90vw,147vh);overflow:visible}
+footer{position:fixed;bottom:0;width:100%;padding:45px 5vw 24px;display:flex;align-items:center;gap:16px;background:linear-gradient(transparent,#080b10);opacity:0;transition:opacity .25s}
+footer:hover,footer:focus-within,body.done footer{opacity:1}
+button{background:#1e252c;border:0;border-radius:6px;color:inherit;cursor:pointer;padding:9px 14px;white-space:nowrap}
+input{min-width:0;flex:1;accent-color:#9feee2}output{font-variant-numeric:tabular-nums;color:#bbc4ce;white-space:nowrap}
+</style>
+<main title="点击重播">
+<svg viewBox="-600 -330 1200 660" role="img" aria-label="OpenEngine">
+<defs><radialGradient id="halo"><stop stop-color="#408286" stop-opacity=".18"/><stop offset="1" stop-color="#30565c" stop-opacity="0"/></radialGradient></defs>
+<g id="brand">
+<circle id="light" r="240" fill="url(#halo)"/>
+<g id="icon" fill="none" stroke="#f1f5f7" stroke-width="17">
+<path id="top" pathLength="1" stroke-dasharray="1" d="M-61 0 A61 61 0 0 1 48 -37"/>
+<path id="bottom" pathLength="1" stroke-dasharray="1" d="M-61 0 A61 61 0 0 0 48 37"/>
+<g id="rails">
+<path d="M5 -39H55 M5 39H55" stroke-width="16"/>
+<path d="M-14 0H69" stroke="#86e8db" stroke-width="16"/>
+</g></g>
+<g id="word" text-anchor="middle" fill="#f1f5f7" font-family="Segoe UI,Arial,sans-serif">
+<text y="139" font-size="47" font-weight="600" letter-spacing="-1.6">OpenEngine</text>
+</g>
+</g></svg></main>
+<footer><button id="play">暂停</button><button id="restart">重播</button><input type="range" min="0" max="2700" step="1" aria-label="时间轴"><output></output></footer>
+<script>
+const $=id=>document.getElementById(id),slider=document.querySelector('input'),total=2700;
+const clamp=x=>Math.min(1,Math.max(0,x)),smooth=x=>x*x*(3-2*x);
+let t=0,last=0,id;
+function draw(time){
+ t=Math.min(time,total);const at=(a,b)=>smooth(clamp((t-a)/(b-a)));
+ $('brand').style.opacity=at(100,230)*(1-at(2330,2700));
+ $('brand').setAttribute('transform','translate(0 '+(-36*at(790,1300))+')');
+ for(const name of ['top','bottom'])$(name).style.strokeDashoffset=1-at(130,850);
+ $('icon').setAttribute('transform','rotate('+(-54*(1-at(120,880)))+')');
+ $('rails').style.opacity=at(600,840);
+ $('rails').setAttribute('transform','translate('+(68*(1-at(580,1000)))+' 0)');
+ $('light').style.opacity=at(520,960)*(1-at(970,1560));
+ $('word').style.opacity=at(920,1360);
+ $('word').setAttribute('transform','translate(0 '+(13*(1-at(920,1360)))+')');
+ slider.value=t;document.querySelector('output').value=(t/1000).toFixed(2)+' / 2.70 s';
+}
+function pause(){cancelAnimationFrame(id);id=0;document.body.classList.add('done');$('play').textContent='播放'}
+function frame(now){draw(now-last);if(t>=total)pause();else id=requestAnimationFrame(frame)}
+function run(from=0){pause();document.body.classList.remove('done');$('play').textContent='暂停';last=performance.now()-from;id=requestAnimationFrame(frame)}
+$('play').onclick=()=>id?pause():run(t>=total?0:t);
+document.querySelector('main').onclick=$('restart').onclick=()=>run();
+slider.oninput=()=>{pause();draw(+slider.value)};
+document.onkeydown=e=>{if(e.code==='Space'){e.preventDefault();$('play').click()}};
+if(location.hash){draw(+location.hash.slice(1)||1550)}else if(matchMedia('(prefers-reduced-motion: reduce)').matches){draw(1550);pause()}else run();
+</script></html>

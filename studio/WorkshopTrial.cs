@@ -172,7 +172,7 @@ public sealed partial class StudioMainForm
         _centerTabs.SelectedIndex=2;
         if(!JsonNode.DeepEquals(savedGraph,OrcxEffectGraphSerializer.ToJson(_canvas.Graph)))
             throw new Exception("重开后拓扑或布局不一致");
-        if(!_graphOrcPreview.Text.Contains("16")||!_graphOrcPreview.Text.Contains("4"))throw new Exception("条件伤害预览未同步");
+        if(!_editor.Text.Contains("amount: 16")||!_editor.Text.Contains("amount: 4"))throw new Exception("条件伤害未写回");
         await Task.Delay(300);Shot("reopen");
         await Wait(OpenBuilder(true));
         ReloadDecks();_trials.SelectedIndex=1;

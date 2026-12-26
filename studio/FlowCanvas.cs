@@ -159,7 +159,7 @@ internal sealed partial class FlowCanvas : Panel
             TextAt((f.Collapsed?"▸ ":"▾ ")+f.Title+"   ·   "+f.NodeIds.Count,r.Left+8,r.Top+4,r.Width-14,Cyan);
         }
         TextAt("数据源",24,16,210,Cyan);
-        TextAt("触发   "+Graph.On,302,10,234,Gold);
+        TextAt("触发   "+TriggerName(Graph.On),302,10,234,Gold);
         g.FillEllipse(goldBrush,403,38,12,12);
         Point last=Start;
         foreach(var n in Graph.Nodes.Where(n=>n.Kind=="action"))
@@ -196,12 +196,12 @@ internal sealed partial class FlowCanvas : Panel
                 g.FillRectangle(header,r.X,r.Y,r.Width,31);
             g.DrawRectangle(selection.Contains(n.Id)?accent:grid,r);
             bool act=n.Kind=="action";
-            TextAt(act?Catalog.FirstOrDefault(a=>a.Op==n.Op)?.Title??n.Op:n.Op.StartsWith("$select(")?"目标选择器":LabelOf(ValueTypeOf(n.Op))+"  /  "+(n.Kind=="bind"?"取值":"常量"),r.X+11,r.Y+8,190,act?Gold:Cyan);
-            if(!act){TextAt(targets.FirstOrDefault(t=>t.Value==n.Op).Label??n.Op,r.X+10,r.Y+34,190,Color.White);port.Color=PinColor(ValueTypeOf(n.Op));g.FillEllipse(port,r.Right-6,r.Y+26,12,12);}
+            TextAt(act?NodeName(n):n.Op.StartsWith("$select(")?"目标选择器":LabelOf(ValueTypeOf(n.Op))+"  /  "+(n.Kind=="bind"?"取值":"常量"),r.X+11,r.Y+8,190,act?Gold:Cyan);
+            if(!act){TextAt(Pretty(n.Op),r.X+10,r.Y+34,190,Color.White);port.Color=PinColor(ValueTypeOf(n.Op));g.FillEllipse(port,r.Right-6,r.Y+26,12,12);}
             else{
                 foreach(var y in new[]{r.Top,r.Bottom})g.FillPolygon(goldBrush,new Point[]{new(r.X+98,y-5),new(r.X+114,y-5),new(r.X+106,y+6)});
                 if(n.Condition is {} c){
-                    TextAt($"◇ {Pretty(c.Lhs)} {c.Op} {Pretty(c.Rhs)}",r.X+8,r.Bottom-28,194,Gold);
+                    TextAt($"◇ {Pretty(c.Lhs)} {Compare(c.Op)} {Pretty(c.Rhs)}",r.X+8,r.Bottom-28,194,Gold);
                     using var skip=new Pen(Color.FromArgb(182,147,108),1.5f){DashStyle=DashStyle.Dash};
                     g.DrawLines(skip,new Point[]{new(r.Right,r.Top+15),new(r.Right+16,r.Top+15),new(r.Right+16,r.Bottom+14),new(r.X+106,r.Bottom+14)});
                     TextAt("否",r.Right+21,r.Y+36,30,Gold);
@@ -216,7 +216,7 @@ internal sealed partial class FlowCanvas : Panel
                 g.FillEllipse(port,p.X-5,p.Y-5,10,10);
                 var edge=inputs.GetValueOrDefault((n.Id,key));
                 var v=edge==null?n.Args.GetValueOrDefault(key):edge.Op;
-                var title=Info(n)?.Pins.FirstOrDefault(pin=>pin.Name==key)?.Label??key;
+                var title=PinName(n,key);
                 TextAt(title,p.X+12,p.Y-10,68,Color.Silver);
                 using var slot=new SolidBrush(Ink);
                 g.FillRectangle(slot,p.X+81,p.Y-11,122,22);

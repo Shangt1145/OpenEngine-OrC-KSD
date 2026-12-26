@@ -48,7 +48,7 @@ public sealed partial class StudioMainForm
         col.Width=col.Width>0?0:i==0?220:306;
     }
     void SetupWorkspace(){
-        foreach(var control in new Control[]{tree,_graphOrcPreview,_editor,_errorList,_actionList,_triggerList,_formBody})
+        foreach(var control in new Control[]{tree,_editor,_errorList,_actionList,_triggerList,_formBody})
             control.HandleCreated+=(_,_)=>SetWindowTheme(control.Handle,"DarkMode_Explorer",null);
         KeyPreview=true;
         KeyDown+=(_,e)=>{
@@ -139,7 +139,7 @@ public sealed partial class StudioMainForm
         inspector.Visible=_centerTabs.SelectedIndex==2 && _canvas.Selected!=null;
 
         if(_centerTabs.SelectedIndex==2 && _canvas.Selected is {} n){
-            inspector.Controls.Add(new Label{Width=260,Height=24,Text="节点属性    /    "+n.Op,ForeColor=Accent,AutoEllipsis=true});
+            inspector.Controls.Add(new Label{Width=260,Height=24,Text="节点属性    /    "+_canvas.NodeName(n),ForeColor=Accent,AutoEllipsis=true});
             foreach(var (text,edit) in _canvas.PropertiesOf(n)){
                 var b=Tool(text,edit);b.Enabled=_canvas.Enabled;b.AutoSize=false;b.Width=252;b.Height=29;b.TextAlign=ContentAlignment.MiddleLeft;
                 inspector.Controls.Add(b);
@@ -156,7 +156,7 @@ internal sealed partial class FlowCanvas
         if(n.Kind!="action"){yield return ("值    "+n.Op,()=>{Reveal(n);Edit(n,Box(n).Location);});yield break;}
         foreach(var key in KeysOf(n)){
             var value=inputs.GetValueOrDefault((n.Id,key))?.Op??n.Args.GetValueOrDefault(key,"");
-            yield return ($"{key}   /   {InputType(n,key)}     {Pretty(value)}",()=>{Reveal(n);Edit(n,pins[(n.Id,key)]);});
+            yield return ($"{PinName(n,key)}   ·   {LabelOf(InputType(n,key))}     {Pretty(value)}",()=>{Reveal(n);Edit(n,pins[(n.Id,key)]);});
         }
         yield return ("◇   编辑条件",EditBranch);
     }

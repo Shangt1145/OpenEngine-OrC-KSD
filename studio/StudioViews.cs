@@ -10,7 +10,6 @@ public sealed partial class StudioMainForm
     readonly StudioCombo _effects=new(){Width=122,DropDownStyle=ComboBoxStyle.DropDownList};
     readonly StudioCombo _trials=new(){Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};
     readonly PictureBox _preview=new(){Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom};
-    readonly TextBox _graphOrcPreview=new(){Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Font=new Font("Consolas",9.5f),BackColor=EditorBg,ForeColor=Fg,BorderStyle=BorderStyle.None};
     readonly System.Windows.Forms.Timer _delay=new(){Interval=160};
     readonly Dictionary<string,string> _original=new();
     bool _sync,_graphDirty,_formDirty;
@@ -42,13 +41,10 @@ public sealed partial class StudioMainForm
             ("解组",_canvas.Ungroup),("聚焦    F",_canvas.Fit),("前移",()=>_canvas.MoveStep(-1)),("后移",()=>_canvas.MoveStep(1)),
             ("删除",_canvas.RemoveNode),("还原本次编辑",()=>{_graphs.Remove(_effect);LoadGraph(_effect);})));
         bar.Controls.Add(Tool("应用",()=>Flush()));
-        var orcPanel=new Panel{Dock=DockStyle.Bottom,Height=112,BackColor=EditorBg,Padding=new Padding(8,4,8,6)};
-        var orcLbl=new Label{Text="ORC    /    实时编译预览",Dock=DockStyle.Top,Height=22,ForeColor=Gold};
-        orcPanel.Controls.Add(_graphOrcPreview);orcPanel.Controls.Add(orcLbl);
-        tab.Controls.Add(_canvas);tab.Controls.Add(orcPanel);tab.Controls.Add(bar);
+        tab.Controls.Add(_canvas);tab.Controls.Add(bar);
         _canvas.Catalog=_actions;_canvas.Ask=Prompt;_canvas.Message=Note;
         _canvas.LayoutEdited=()=>{if(TryGetDiyDocument(out var doc,out _)&&doc is not null)RememberGraph(doc);_dirty=true;UpdateTitle();};
-        _canvas.Changed=()=>{_graphDirty=true;Dirty();UpdateGraphOrcPreview();};
+        _canvas.Changed=()=>{_graphDirty=true;Dirty();};
         _effects.SelectedIndexChanged+=(_,_)=>{
             if(_sync||_effects.SelectedIndex<0)return;
             int next=_effects.SelectedIndex;
@@ -150,22 +146,6 @@ public sealed partial class StudioMainForm
             _graphDirty=false;_editor.Text=doc.Root.ToJsonString(new System.Text.Json.JsonSerializerOptions{WriteIndented=true,Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping});Note("已同步，Ctrl+S 保存");return true;
         }catch(Exception ex){Note("已保留当前编辑 · "+ex.Message);return false;}
     }
-    void UpdateGraphOrcPreview()
-    {
-        if(!_canvas.Graph.IsRepresentable){
-            _graphOrcPreview.Text="// 仅代码编辑 · "+_canvas.Graph.UnrepresentableReason;
-            return;
-        }
-        try{
-            if(IsOrcMode){
-                var orc=OrcxOrcDocument.Parse(_editor.Text);
-                ApplyGraphToOrc(orc);
-                _graphOrcPreview.Text=OrcxOrcDocument.Parse(orc.ToSource()).GetEffectBody(_effect).ReplaceLineEndings();
-            }else{
-                _graphOrcPreview.Text=OrcxEffectGraphCompiler.CompileToEffect(_canvas.Graph,_actions).ToJsonString().ReplaceLineEndings();
-            }
-        }catch(Exception ex){_graphOrcPreview.Text="// "+ex.Message;}
-    }
     OrcxEffectGraph ReadGraph(OrcxDiyDocument doc,int index)
     {
         var graph=doc.GetEffectGraph(index,_actions);
@@ -186,15 +166,15 @@ public sealed partial class StudioMainForm
             if(!TryGetDiyDocument(out var d,out var error)||d is null)throw new InvalidDataException(error);
             _effects.Items.Clear();
             var effects=d.GetEffects();
-            foreach(var e in effects)_effects.Items.Add($"{_effects.Items.Count+1} · {e["on"]}");
-            if(effects.Count==0)_effects.Items.Add("1 · deploy");
+            foreach(var e in effects)_effects.Items.Add($"{_effects.Items.Count+1} · {FlowCanvas.TriggerName(e["on"]?.ToString())}");
+            if(effects.Count==0)_effects.Items.Add("1 · 部署时");
             _effect=effects.Count==0?0:index;_effects.SelectedIndex=_effect<_effects.Items.Count?_effect:-1;
             var graph=_graphs.TryGetValue(_effect,out var last)&&JsonNode.DeepEquals(last.Effect,d.GetEffectAt(_effect))
                 ?last.Graph:ReadGraph(d,_effect);
             _canvas.LoadGraph(OrcxEffectGraphSerializer.Clone(graph));_canvas.Fit();_graphDirty=false;
             if(_canvas.Parent is TabPage page && page.Controls.OfType<FlowLayoutPanel>().FirstOrDefault() is { } graphBar)
                 graphBar.Enabled=!_editor.ReadOnly;
-            UpdateGraphOrcPreview();
+
             Note(graph.IsRepresentable?"金色输出拖到动作顶部插入下一步 · 蓝线传值 · 双击组标题折叠 · Ctrl+C/V 复制粘贴":graph.UnrepresentableReason??"仅代码可编辑");
         }finally{_sync=false;}
     }

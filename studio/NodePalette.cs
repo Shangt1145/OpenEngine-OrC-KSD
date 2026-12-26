@@ -4,10 +4,10 @@ namespace OrC.Studio;
 
 internal sealed partial class FlowCanvas
 {
-    sealed record Choice(string Caption,Action Run);
+    sealed record Choice(string Caption,Action Run,string Alias="");
     static readonly Color Ink=Color.FromArgb(23,29,36),Raised=Color.FromArgb(39,49,60);
     readonly Panel palette=new(){BackColor=Raised,Width=318,Height=292,Padding=new Padding(8),Visible=false};
-    readonly TextBox search=new(){Dock=DockStyle.Top,BorderStyle=BorderStyle.None,BackColor=Ink,ForeColor=Color.White,PlaceholderText="搜索名称、动作 ID 或参数"};
+    readonly TextBox search=new(){Dock=DockStyle.Top,BorderStyle=BorderStyle.None,BackColor=Ink,ForeColor=Color.White,PlaceholderText="搜索动作或参数"};
     readonly ListBox results=new(){Dock=DockStyle.Fill,BorderStyle=BorderStyle.None,DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=28,BackColor=Raised,ForeColor=Color.White,IntegralHeight=false};
     readonly Label heading=new(){Dock=DockStyle.Top,Height=26,ForeColor=Cyan};
     readonly TextBox editor=new(){Visible=false,BorderStyle=BorderStyle.None,BackColor=Color.FromArgb(54,72,88),ForeColor=Color.White};
@@ -33,8 +33,17 @@ internal sealed partial class FlowCanvas
         return dest==type||dest=="any"||type=="any"||dest is not ("entity" or "seat" or "number" or "bool" or "string");
     }
     static Color PinColor(string type)=>type switch{"number"=>Color.FromArgb(130,218,149),"bool"=>Color.Salmon,"seat"=>Color.Plum,"string"=>Color.Khaki,_=>Cyan};
+    static readonly IReadOnlyList<OrcxTriggerInfo> triggers=OrcxV5ContentService.GetTriggerCatalog();
+    internal static string TriggerName(string? on)=>on switch{
+        "deploy"=>"部署时","turn_start" or "turnStart"=>"回合开始","turn_end" or "turnEnd"=>"回合结束",
+        _=>triggers.FirstOrDefault(t=>t.Value==on)?.Label??"自定义时机"};
+    internal string NodeName(OrcxGraphNode n)=>n.Kind=="action"?Info(n)?.Title??"自定义动作":LabelOf(ValueTypeOf(n.Op));
+    string PinName(OrcxGraphNode n,string key)=>Info(n)?.Pins.FirstOrDefault(p=>p.Name==key)?.Label??"参数";
+    static readonly (string Code,string Text)[] comparisons=[("!=","不等于"),("==","等于"),(">=","大于等于"),("<=","小于等于"),(">","大于"),("<","小于")];
+    static string Compare(string op)=>comparisons.FirstOrDefault(p=>p.Code==op).Text??op;
     static string Pretty(string value)=>value switch{
-        "$enemyHq"=>"敌方总部","$ownerHq"=>"我方总部","$self"=>"自身","$ownerSeat"=>"我方","$enemySeat"=>"敌方",_=>value};
+        "$enemyHq"=>"敌方总部","$ownerHq"=>"我方总部","$self"=>"自身","$ownerSeat"=>"我方","$enemySeat"=>"敌方","true"=>"是","false"=>"否",
+        _ when value.StartsWith('$')=>targets.FirstOrDefault(t=>t.Value==value).Label??"自定义引用",_=>value};
     void SetupPalette(){
         Controls.Add(palette);Controls.Add(editor);
         palette.Controls.Add(results);palette.Controls.Add(search);palette.Controls.Add(heading);
@@ -65,7 +74,7 @@ internal sealed partial class FlowCanvas
     void Filter(){
         var q=search.Text.Trim();
         results.BeginUpdate();results.Items.Clear();
-        foreach(var c in choices)if(c.Caption.Contains(q,StringComparison.OrdinalIgnoreCase))results.Items.Add(c);
+        foreach(var c in choices)if(c.Caption.Contains(q,StringComparison.OrdinalIgnoreCase)||c.Alias.Contains(q,StringComparison.OrdinalIgnoreCase))results.Items.Add(c);
         if(results.Items.Count>0)results.SelectedIndex=0;
         results.EndUpdate();
         heading.Text=heading.Text.Split("    ·")[0]+"    ·    "+results.Items.Count;
@@ -109,7 +118,7 @@ internal sealed partial class FlowCanvas
                 options.Add(new("◇ 条件分支    当前动作",()=>ConditionMenu(n,screen)));
                 foreach(var k in n.Args.Keys.Where(k=>inputs.ContainsKey((n.Id,k)))){
                     var port=k;
-                    options.Add(new("断开 · "+port,()=>Disconnect(n,port)));
+                    options.Add(new("断开 · "+PinName(n,port),()=>Disconnect(n,port)));
                 }
                 foreach(var optional in Info(n)?.Pins.Where(x=>!n.Args.ContainsKey(x.Name))??[])
                     options.Add(new("参数 · "+optional.Label,()=>{n.Args[optional.Name]=DefaultValue(optional);Commit();}));
@@ -118,8 +127,8 @@ internal sealed partial class FlowCanvas
         foreach(var action in Catalog){
             if(data!=null){
                 foreach(var pin in action.Pins.Where(x=>Compatible(PinType(x),data.Op)))
-                    options.Add(new($"{action.Title} › {pin.Label}    {action.Op}",()=>CreateAt("action",action.Op,p,data,pin.Name)));
-            }else options.Add(new(action.Title+"    "+action.Op,()=>CreateAt("action",action.Op,p,null,"",exec,after)));
+                    options.Add(new($"{action.Title} › {pin.Label}",()=>CreateAt("action",action.Op,p,data,pin.Name),action.Op));
+            }else options.Add(new(action.Title,()=>CreateAt("action",action.Op,p,null,"",exec,after),action.Op));
         }
         ShowList(screen,data!=null?"接收 · "+LabelOf(ValueTypeOf(data.Op)):exec?"下一步":"创建节点",options);
     }
@@ -151,9 +160,9 @@ internal sealed partial class FlowCanvas
             if(dest!=null)Connect(n,dest,key);else Commit();
             Reveal(n);
         }
-        foreach(var t in targets.Where(x=>Compatible(type,x.Value)))options.Add(new(t.Label+"   "+t.Value,()=>Supply(t.Value)));
+        foreach(var t in targets.Where(x=>Compatible(type,x.Value)))options.Add(new(t.Label,()=>Supply(t.Value),t.Value));
         foreach(var value in new[]{"1","true","false","文本"}.Where(v=>Compatible(type,v)))
-            options.Add(new("常量 · "+LabelOf(ValueTypeOf(value))+"    "+value,()=>Supply(value)));
+            options.Add(new("常量 · "+LabelOf(ValueTypeOf(value))+"    "+Pretty(value),()=>Supply(value)));
         if(dest!=null){
             foreach(var n in Graph.Nodes.Where(x=>x.Kind!="action"&&Compatible(type,x.Op)))
                 options.Add(new("已有节点 · "+Pretty(n.Op),()=>Connect(n,dest,key)));
@@ -165,7 +174,7 @@ internal sealed partial class FlowCanvas
         Graph.Edges.RemoveAll(e=>e.ToNodeId==node.Id&&e.ToPort==key);
         var pin=Info(node)?.Pins.FirstOrDefault(p=>p.Name==key);
         node.Args[key]=src.Kind=="const"?src.Op:pin==null?"$self":DefaultValue(pin);
-        RemoveOrphan(src);Commit();
+        RemoveOrphan(src);Commit();Pick(node);
     }
     void RemoveOrphan(OrcxGraphNode? src){
         if(src==null||Graph.Edges.Any(e=>e.FromNodeId==src.Id))return;
@@ -180,11 +189,11 @@ internal sealed partial class FlowCanvas
         void Preset(string text,string op){
             options.Add(new(text,()=>{n.Condition=new(){Lhs="$ownerSeat",Op=op,Rhs="$enemySeat"};Commit();}));
         }
-        options.Add(new("编辑比较式    左值  运算符  右值",()=>Branch(n)));
+        options.Add(new("编辑条件",()=>Branch(n)));
         Preset("我方与敌方席位不同","!=");
         if(n.Condition is {} c){
             var inverse=c.Op switch{"=="=>"!=", "!="=>"==",">"=>"<=","<"=>">=",">="=>"<","<="=>">",_=>""};
-            if(inverse.Length>0)options.Add(new("反转判断    "+inverse,()=>{c.Op=inverse;Commit();}));
+            if(inverse.Length>0)options.Add(new("反转判断    "+Compare(inverse),()=>{c.Op=inverse;Commit();}));
             options.Add(new("移除条件    始终执行",()=>{n.Condition=null;Commit();}));
         }
         ShowList(at,"条件成立执行，否则跳过",options);
@@ -196,17 +205,36 @@ internal sealed partial class FlowCanvas
         if(node.RawCondition!=null){Message("复合条件请在代码中修改");return;}
         var r=Box(node);
         var c=node.Condition;
-        Inline(new(r.X,r.Bottom-26),c==null?"$ownerSeat != $enemySeat":$"{c.Lhs} {c.Op} {c.Rhs}",value=>{
+        if(c!=null&&(Pretty(c.Lhs).Contains(' ')||Pretty(c.Rhs).Contains(' '))){Message("复合目标条件请在源码页编辑");return;}
+        Inline(new(r.X,r.Bottom-26),c==null?"我方 不等于 敌方":$"{Pretty(c.Lhs)} {Compare(c.Op)} {Pretty(c.Rhs)}",value=>{
             if(value.Length==0){node.Condition=null;Commit();return true;}
             var parts=value.Split(' ',StringSplitOptions.RemoveEmptyEntries);
-            if(parts.Length!=3||parts[1] is not ("==" or "!=" or ">=" or "<=" or ">" or "<"))return false;
+            if(parts.Length!=3)return false;
+            string Operand(string text,string? old){
+                if(old!=null&&Pretty(old)==text)return old;
+                return text switch{"我方"=>"$ownerSeat","敌方"=>"$enemySeat","是"=>"true","否"=>"false",
+                    _=>targets.FirstOrDefault(t=>t.Label==text).Value??text};
+            }
+            parts[0]=Operand(parts[0],c?.Lhs);parts[2]=Operand(parts[2],c?.Rhs);
+            parts[1]=comparisons.FirstOrDefault(p=>p.Text==parts[1]).Code??parts[1];
+            if(parts[1] is not ("==" or "!=" or ">=" or "<=" or ">" or "<"))return false;
             node.Condition=new(){Lhs=parts[0],Op=parts[1],Rhs=parts[2]};Commit();return true;
         },240);
-        Message("成立执行当前动作，否则跳过 · 左值 运算符 右值 · 清空移除条件");
+        Message("成立执行当前动作，否则跳过 · 例如 我方 不等于 敌方 · 清空移除条件");
+    }
+    void PickTarget(OrcxGraphNode node){
+        var options=new List<Choice>();
+        foreach(var target in targets.Where(t=>ValueTypeOf(t.Value)==ValueTypeOf(node.Op)))
+            options.Add(new(target.Label,()=>{
+                node.Op=target.Value;node.Kind=target.Value.StartsWith("$select(")?"bind":"const";Commit();
+            }));
+        if(options.Count==0){Message("自定义引用请在源码页编辑");return;}
+        ShowList(new Point(Width/3,48),"选择目标",options);
     }
     void Edit(OrcxGraphNode n,Point p){
         var box=Box(n);
         if(n.Kind!="action"){
+            if(n.Op.StartsWith('$')){PickTarget(n);return;}
             Inline(new(box.X+8,box.Y+32),n.Op,v=>{
                 if(v.Length==0||Graph.Edges.Where(x=>x.FromNodeId==n.Id).Any(e=>!Compatible(InputType(lookup[e.ToNodeId],e.ToPort),v)))return false;
                 n.Op=v;Commit();return true;
@@ -216,6 +244,10 @@ internal sealed partial class FlowCanvas
         if(key==null){Branch(n);return;}
         var value=inputs.GetValueOrDefault((n.Id,key))?.Op??n.Args.GetValueOrDefault(key,"");
         if(!n.Args.ContainsKey(key)){Message("绑定别名请编辑数据源");return;}
+        if(value.StartsWith('$')){
+            if(inputs.TryGetValue((n.Id,key),out var connected)){PickTarget(connected);return;}
+            Sources(new Point(Width/3,48),n,key,InputType(n,key));return;
+        }
         Inline(new(box.X+76,pins[(n.Id,key)].Y-10),value,v=>{
             if(v.Length==0||!Compatible(InputType(n,key),v))return false;
             var prior=inputs.GetValueOrDefault((n.Id,key));
@@ -239,17 +271,19 @@ internal sealed partial class FlowCanvas
         var first=Graph.Nodes.First(n=>n.Kind=="action");
         var screen=new Point(Width/3,48);
         Press(screen,MouseButtons.Right,1,false);Release(screen);
-        Find("std.damage");await Task.Delay(230);shot("search");CloseOverlay();
+        Find("伤害");await Task.Delay(230);shot("search");CloseOverlay();
         Pull(Out(first),new Point(303,320));
         Find("std.damage");Choose();
         var second=Selected!;
         if(second.Op!="std.damage"||first==second)throw new Exception("执行节点创建失败");
         Edit(second,pins[(second.Id,"amount")]);editor.Text="16";
         if(!FinishEdit()||second.Args["amount"]!="16")throw new Exception("数值未写回");
-        Edit(second,pins[(second.Id,"target")]);editor.Text="$enemyHq";FinishEdit();
+        Edit(second,pins[(second.Id,"target")]);Find("敌方总部");Choose();
+        Disconnect(second,"target");
+        if(second.Args["target"]!="$enemyHq")throw new Exception("中文选择目标失败");
         EditBranch();Find("我方与敌方");Choose();
         if(second.Condition?.Op!="!=")throw new Exception("分支菜单未生效");
-        Branch(second);editor.Text="$ownerSeat != $enemySeat";
+        Branch(second);editor.Text="我方 不等于 敌方";
         if(!FinishEdit()||second.Condition==null)throw new Exception("条件写入失败");
         Pull(pins[(first.Id,"amount")],new Point(234,122));
         if(choices.Any(c=>c.Caption.Contains("总部")))throw new Exception("数字引脚接受了总部");
