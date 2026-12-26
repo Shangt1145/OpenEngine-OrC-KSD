@@ -1,0 +1,744 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Kards.Ui.OrcxBridge;
+
+namespace OrC.Studio;
+
+/// <summary>
+/// OpenEngine 版 DIY Studio 骨架（WinForms 深色桌面工作台）。
+/// 文档唯一真源 = 编辑器中的 JSON 文本；表单视图与结构视图都通过 StudioDocument 非破坏读写。
+/// </summary>
+public sealed class StudioMainForm : Form
+{
+    private static readonly Color Bg = Color.FromArgb(20, 26, 23);
+    private static readonly Color PanelBg = Color.FromArgb(30, 40, 34);
+    private static readonly Color EditorBg = Color.FromArgb(15, 21, 18);
+    private static readonly Color Fg = Color.FromArgb(232, 226, 208);
+    private static readonly Color Gold = Color.FromArgb(246, 187, 79);
+    private static readonly Color Dim = Color.FromArgb(165, 175, 165);
+
+    private readonly OrcxV5ContentService _service;
+    private readonly string? _initialProjectDir;
+    private readonly string? _initialFile;
+
+    private OrcxProjectInfo? _currentProject;
+    private string? _currentFilePath;
+    private bool _dirty;
+    private bool _loading;
+    private readonly List<OrcxSourceFileItem> _sourceItems = new();
+    private readonly List<OrcxActionInfo> _actions = new();
+
+    private readonly ComboBox _sourceBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
+    private readonly ListBox _fileList = new() { Dock = DockStyle.Fill };
+    private readonly Label _projectLabel = new() { Dock = DockStyle.Top, Height = 44, ForeColor = Gold, Padding = new Padding(4) };
+    private readonly RichTextBox _editor = new()
+    {
+        Dock = DockStyle.Fill, Font = new Font("Consolas", 10f), WordWrap = false, AcceptsTab = true,
+        BackColor = EditorBg, ForeColor = Fg, ScrollBars = RichTextBoxScrollBars.Both, DetectUrls = false,
+    };
+    private readonly ListBox _errorList = new() { Dock = DockStyle.Bottom, Height = 104 };
+    private readonly Label _statusLabel = new() { Dock = DockStyle.Bottom, Height = 26, ForeColor = Gold, Padding = new Padding(6, 5, 0, 0) };
+    private readonly TabControl _centerTabs = new() { Dock = DockStyle.Fill };
+
+    // 表单控件
+    private readonly Dictionary<string, Control> _formFields = new();
+    private readonly TextBox _formBody = new() { Multiline = true, Dock = DockStyle.Fill, Font = new Font("Consolas", 10f) };
+    private readonly TextBox _structureBox = new()
+    {
+        Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Both, WordWrap = false,
+        Font = new Font("Consolas", 9.5f), BackColor = EditorBg, ForeColor = Fg,
+    };
+
+    // 右栏目录
+    private readonly TextBox _actionFilter = new() { Dock = DockStyle.Top };
+    private readonly ListBox _actionList = new() { Dock = DockStyle.Fill };
+    private readonly ListBox _triggerList = new() { Dock = DockStyle.Fill };
+
+    public StudioMainForm(string? initialProjectDir = null, string? initialFile = null)
+    {
+        _initialProjectDir = initialProjectDir;
+        _initialFile = initialFile;
+        var basePack = OrcxV5ContentService.ResolveBasePackRoot();
+        _service = new OrcxV5ContentService(basePack);
+
+        Text = "OrC DIY Studio — OpenEngine 创作工作台（代码 · 表单 · 结构）";
+        StartPosition = FormStartPosition.CenterScreen;
+        MinimumSize = new Size(1180, 740);
+        Size = new Size(1440, 880);
+        BackColor = Bg;
+        ForeColor = Fg;
+
+        BuildLayout();
+        StyleInputs(Controls);
+
+        _editor.TextChanged += (_, _) => { if (!_loading) { _dirty = true; UpdateTitle(); } };
+        _editor.SelectionChanged += (_, _) =>
+        {
+            if (_loading) { return; }
+            var pos = _editor.GetPositionFromCharIndex(_editor.SelectionStart);
+            var line = _editor.GetLineFromCharIndex(_editor.SelectionStart) + 1;
+            _statusLabel.Text = $"行 {line}  |  {(_currentFilePath is null ? "未打开文件" : Path.GetFileName(_currentFilePath))}  |  {(_dirty ? "未保存" : "已同步")}";
+            _ = pos;
+        };
+        _errorList.DoubleClick += (_, _) => JumpFromSelectedError();
+        _actionList.DoubleClick += (_, _) => InsertSelectedAction();
+        _triggerList.DoubleClick += (_, _) => CopySelectedTrigger();
+
+        Shown += (_, _) => InitializeSources();
+        FormClosing += (_, e) =>
+        {
+            if (_dirty && MessageBox.Show(this, "当前文件有未保存修改，确定关闭吗？", "未保存修改", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            {
+                e.Cancel = true;
+            }
+        };
+    }
+
+    private void BuildLayout()
+    {
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        Controls.Add(root);
+
+        // 顶部工具栏
+        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = PanelBg, Padding = new Padding(6, 7, 0, 0) };
+        root.Controls.Add(toolbar, 0, 0);
+        void AddBtn(string text, Action onClick, int width = 0)
+        {
+            var b = new Button { Text = text, AutoSize = width == 0, Width = width, Height = 31, Margin = new Padding(3, 1, 3, 1), BackColor = Color.FromArgb(48, 63, 52), ForeColor = Fg, FlatStyle = FlatStyle.Flat };
+            b.FlatAppearance.BorderColor = Color.FromArgb(80, 100, 86);
+            b.Click += (_, _) => SafeRun(onClick);
+            toolbar.Controls.Add(b);
+        }
+        AddBtn("新建工程…", NewProjectDialog);
+        AddBtn("打开工程目录…", OpenProjectDirDialog);
+        AddBtn("新建卡", NewCardInCurrent);
+        AddBtn("新建 Mod…", NewModInCurrent);
+        AddBtn("保存 (Ctrl+S)", SaveCurrent, 104);
+        AddBtn("校验", ValidateCurrent, 66);
+        AddBtn("整包校验", CheckWholeProject, 82);
+        AddBtn("打包 .orcpak…", PackCurrentDialog);
+        AddBtn("安装 .orcpak…", InstallOrcpackDialog);
+        AddBtn("解包为工程…", UnpackToProjectDialog);
+        AddBtn("一键试打", LaunchTrialDialog);
+
+        // 三栏主体：TableLayoutPanel 固定左右列宽，避免 WinForms SplitContainer 初始化宽度陷阱
+        var columns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, BackColor = Bg, Margin = new Padding(0) };
+        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 276));
+        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 320));
+        root.Controls.Add(columns, 0, 1);
+
+        var leftTop = new Panel { Dock = DockStyle.Top, Height = 74, BackColor = Bg };
+        var sourceTitle = new Label { Text = "来源（散卡 / 工程 / 已装包 / 官方模板）", Dock = DockStyle.Top, Height = 24, ForeColor = Dim };
+        _sourceBox.Width = 250;
+        _sourceBox.Top = 28;
+        leftTop.Controls.Add(_sourceBox);
+        leftTop.Controls.Add(sourceTitle);
+        var leftPanel = new Panel { Dock = DockStyle.Fill };
+        leftPanel.Controls.Add(_fileList);
+        leftPanel.Controls.Add(_projectLabel);
+        leftPanel.Controls.Add(leftTop);
+        columns.Controls.Add(leftPanel, 0, 0);
+
+        _sourceBox.SelectedIndexChanged += (_, _) => SafeRun(RefreshFileList);
+        _fileList.SelectedIndexChanged += (_, _) =>
+        {
+            var idx = _fileList.SelectedIndex;
+            if (_loading || idx < 0 || idx >= _sourceItems.Count) { return; }
+            OpenFile(_sourceItems[idx].FullPath);
+        };
+
+        // 中栏：代码 / 表单 / 结构 三视图
+        _centerTabs.TabPages.Add(BuildCodeTab());
+        _centerTabs.TabPages.Add(BuildFormTab());
+        _centerTabs.TabPages.Add(BuildStructureTab());
+        _centerTabs.SelectedIndexChanged += (_, _) =>
+        {
+            if (_centerTabs.SelectedIndex == 1) { LoadFormFromCode(); }
+            else if (_centerTabs.SelectedIndex == 2) { _structureBox.Text = EffectStructurePreview.Build(_editor.Text); }
+        };
+        columns.Controls.Add(_centerTabs, 1, 0);
+
+        // 右栏：动作目录与触发时机
+        var rightTabs = new TabControl { Dock = DockStyle.Fill };
+        var actTab = new TabPage("动作目录") { BackColor = Bg };
+        actTab.Controls.Add(_actionList);
+        actTab.Controls.Add(_actionFilter);
+        _actionFilter.PlaceholderText = "搜索动作中文名 / op…";
+        _actionFilter.TextChanged += (_, _) => RenderActionList();
+        rightTabs.TabPages.Add(actTab);
+        var trigTab = new TabPage("触发时机") { BackColor = Bg };
+        trigTab.Controls.Add(_triggerList);
+        rightTabs.TabPages.Add(trigTab);
+        columns.Controls.Add(rightTabs, 2, 0);
+
+        // 触发时机初始化（静态目录）
+        _triggerList.DataSource = OrcxV5ContentService.GetTriggerCatalog().ToList();
+        _triggerList.DisplayMember = "Value";
+        _triggerList.DrawMode = DrawMode.OwnerDrawFixed;
+        _triggerList.ItemHeight = 28;
+        _triggerList.DrawItem += (_, e) =>
+        {
+            if (e.Index < 0 || e.Index >= _triggerList.Items.Count) { return; }
+            e.DrawBackground();
+            var t = (OrcxTriggerInfo)_triggerList.Items[e.Index];
+            using var b = new SolidBrush(e.State.HasFlag(DrawItemState.Selected) ? Color.FromArgb(60, 80, 66) : EditorBg);
+            e.Graphics.FillRectangle(b, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, $"{t.Value}  {t.Label}", Font, e.Bounds, Fg, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+        };
+
+        // Ctrl+S 保存
+        KeyPreview = true;
+        KeyDown += (_, e) =>
+        {
+            if (e.Control && e.KeyCode == Keys.S) { e.SuppressKeyPress = true; SafeRun(SaveCurrent); }
+        };
+    }
+
+    private TabPage BuildCodeTab()
+    {
+        var tab = new TabPage("代码输入（.orcard / .orcx 源码）") { BackColor = Bg };
+        var p = new Panel { Dock = DockStyle.Fill };
+        p.Controls.Add(_editor);
+        p.Controls.Add(_errorList);
+        p.Controls.Add(_statusLabel);
+        tab.Controls.Add(p);
+        return tab;
+    }
+
+    private TabPage BuildFormTab()
+    {
+        var tab = new TabPage("简易表单（无损回写）") { BackColor = Bg };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 6, Padding = new Padding(10) };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 96));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 106));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        for (var r = 0; r < 6; r++) { layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / 6f)); }
+
+        (string Key, string Label, string[]? Choices)[] specs =
+        [
+            ("name", "卡名", null), ("type", "类型", new[] { "unit", "order", "counter" }),
+            ("cost", "部署费用", null), ("opCost", "行动费", null),
+            ("attack", "攻击力", null), ("defense", "防御力", null),
+            ("faction", "阵营", null), ("rarity", "稀有度", new[] { "Standard", "Limited", "Special", "Elite" }),
+            ("unitTypes", "兵种(逗号分隔)", null), ("keywords", "词条(逗号分隔)", null),
+            ("text", "卡面文本", null), ("flavor", "背景 flavor", null),
+        ];
+        for (var i = 0; i < specs.Length; i++)
+        {
+            var (key, label, choices) = specs[i];
+            var col = (i % 2) * 2;
+            var row = i / 2;
+            var lbl = new Label { Text = label, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Dim };
+            Control input = choices is null
+                ? new TextBox { Dock = DockStyle.Fill }
+                : new ComboBox { Dock = DockStyle.Fill, DropDownStyle = choices[0] is "unit" or "Standard" ? ComboBoxStyle.DropDownList : ComboBoxStyle.DropDown };
+            if (input is ComboBox cb) { cb.Items.AddRange(choices!); }
+            layout.Controls.Add(lbl, col, row);
+            layout.Controls.Add(input, col + 1, row);
+            _formFields[key] = input;
+        }
+
+        var bodyPanel = new Panel { Dock = DockStyle.Right, Width = 420, BackColor = Bg, Padding = new Padding(8) };
+        var bodyLbl = new Label { Text = "首个效果 body（orc 语句，与左侧字段一起回写）：", Dock = DockStyle.Top, Height = 30, ForeColor = Gold };
+        _formBody.BackColor = EditorBg;
+        _formBody.ForeColor = Fg;
+        bodyPanel.Controls.Add(_formBody);
+        bodyPanel.Controls.Add(bodyLbl);
+
+        var applyBtn = new Button { Text = "把表单无损应用回代码视图（保留 steps/if/oncePerTurn/未知字段）", Dock = DockStyle.Bottom, Height = 42, BackColor = Color.FromArgb(62, 82, 66), ForeColor = Fg, FlatStyle = FlatStyle.Flat };
+        applyBtn.Click += (_, _) => SafeRun(ApplyFormToCode);
+
+        tab.Controls.Add(layout);
+        tab.Controls.Add(bodyPanel);
+        tab.Controls.Add(applyBtn);
+        return tab;
+    }
+
+    private TabPage BuildStructureTab()
+    {
+        var tab = new TabPage("效果结构（节点图预演）") { BackColor = Bg };
+        var note = new Label
+        {
+            Dock = DockStyle.Top, Height = 46, ForeColor = Gold, Padding = new Padding(8, 8, 8, 0),
+            Text = "P3 混合节点图画布（执行流 + 数据流连线）将在后续里程碑实现；当前为只读结构树预览，编辑请用代码/表单，所有视图共享同一无损 JSON。",
+        };
+        tab.Controls.Add(_structureBox);
+        tab.Controls.Add(note);
+        return tab;
+    }
+
+    private void StyleInputs(Control.ControlCollection controls)
+    {
+        foreach (Control c in controls)
+        {
+            switch (c)
+            {
+                case TextBox tb: tb.BackColor = EditorBg; tb.ForeColor = Fg; break;
+                case ComboBox cb: cb.BackColor = PanelBg; cb.ForeColor = Fg; break;
+                case ListBox lb: lb.BackColor = EditorBg; lb.ForeColor = Fg; break;
+            }
+            if (c.Controls.Count > 0) { StyleInputs(c.Controls); }
+        }
+    }
+
+    /// <summary>仅自检使用：创建隐藏窗口句柄并执行来源初始化与布局，不 Show 任何可见窗口。</summary>
+    public void SmokeInitialize()
+    {
+        _ = Handle;
+        InitializeSources();
+        PerformLayout();
+    }
+
+    private void InitializeSources()
+    {
+        if (!string.IsNullOrWhiteSpace(_initialProjectDir) && Directory.Exists(_initialProjectDir))
+        {
+            try { _currentProject = _service.OpenProject(_initialProjectDir!); } catch (Exception ex) { Warn("打开初始工程失败", ex); }
+        }
+        RefreshSourceSelector();
+        RefreshActionCatalog();
+        if (!string.IsNullOrWhiteSpace(_initialFile) && File.Exists(_initialFile)) { OpenFile(_initialFile!); }
+    }
+
+    private void RefreshSourceSelector()
+    {
+        _loading = true;
+        try
+        {
+            _sourceBox.Items.Clear();
+            _sourceBox.Items.Add("我的散卡");
+            foreach (var p in _service.ListProjects()) { _sourceBox.Items.Add(new SourceEntry("工程", p)); }
+            foreach (var pack in _service.ListInstalledPacks())
+            {
+                var dir = Directory.EnumerateDirectories(_service.InstalledPacksDir).FirstOrDefault(d => Path.GetFileName(d).Equals(pack, StringComparison.OrdinalIgnoreCase));
+                if (dir is not null) { _sourceBox.Items.Add(new SourceEntry("已装卡包", dir)); }
+            }
+            _sourceBox.Items.Add("官方卡模板（只读）");
+            var target = 0;
+            if (_currentProject is not null)
+            {
+                for (var i = 0; i < _sourceBox.Items.Count; i++)
+                {
+                    if (_sourceBox.Items[i] is SourceEntry { Project: { } p } && p.RootPath.Equals(_currentProject.RootPath, StringComparison.OrdinalIgnoreCase)) { target = i; break; }
+                }
+            }
+            _sourceBox.SelectedIndex = target;
+        }
+        finally { _loading = false; }
+        RefreshFileList();
+    }
+
+    private void RefreshFileList()
+    {
+        if (_sourceBox.SelectedItem is null) { return; }
+        _loading = true;
+        try
+        {
+            _sourceItems.Clear();
+            _fileList.Items.Clear();
+            var sel = _sourceBox.SelectedItem;
+            if (sel is string s && s == "我的散卡")
+            {
+                _currentProject = null;
+                AddItems(_service.ListSourceFiles(_service.UserCardsDir));
+                _projectLabel.Text = "来源：我的散卡（" + _service.UserCardsDir + "）";
+            }
+            else if (sel is SourceEntry { Kind: "工程" } se && se.Project is { } proj)
+            {
+                _currentProject = proj;
+                AddItems(_service.ListSourceFiles(proj.RootPath));
+                _projectLabel.Text = $"工程：{proj.Name} v{proj.Version}  [{(proj.Enabled ? "已启用" : "已停用")}]  {proj.Id}";
+            }
+            else if (sel is SourceEntry { Kind: "已装卡包" } pe && pe.PackDir is { } pd)
+            {
+                _currentProject = null;
+                AddItems(_service.ListSourceFiles(pd));
+                _projectLabel.Text = "已安装卡包（只读，可复制到工程）：" + pd;
+            }
+            else
+            {
+                _currentProject = null;
+                foreach (var f in _service.ListBaseOrcardFiles().OrderBy(x => x, StringComparer.Ordinal))
+                {
+                    var item = new OrcxSourceFileItem(Path.GetFileName(f), f, "orcard", "官方");
+                    _sourceItems.Add(item);
+                    _fileList.Items.Add(Path.GetFileName(f));
+                }
+                _projectLabel.Text = "官方卡模板（只读；可用代码另存或复制到工程后改）";
+            }
+        }
+        finally { _loading = false; }
+    }
+
+    private void AddItems(IReadOnlyList<OrcxSourceFileItem> items)
+    {
+        foreach (var item in items.OrderBy(i => i.RelativePath, StringComparer.Ordinal))
+        {
+            _sourceItems.Add(item);
+            _fileList.Items.Add(item.RelativePath);
+        }
+    }
+
+    private sealed record SourceEntry(string Kind, object Payload)
+    {
+        public OrcxProjectInfo? Project => Payload as OrcxProjectInfo;
+        public string? PackDir => Payload as string;
+        public override string ToString() => Kind == "工程" ? $"{Project!.Name} ({Project.Id})" : $"{Kind}: {Path.GetFileName(PackDir ?? "")}";
+    }
+
+    private void OpenFile(string path)
+    {
+        if (_dirty && MessageBox.Show(this, "当前文件未保存，放弃未保存修改并打开其它文件？", "未保存", MessageBoxButtons.YesNo) != DialogResult.Yes) { return; }
+        _loading = true;
+        try
+        {
+            _currentFilePath = path;
+            _editor.Text = File.ReadAllText(path);
+            _editor.SelectionStart = 0;
+            _errorList.Items.Clear();
+            var readOnly = _service.IsReadOnlySourcePath(path);
+            _editor.ReadOnly = readOnly;
+            _dirty = false;
+            _statusLabel.Text = readOnly ? "只读来源（官方/已装卡包）：修改后请「新建工程」并粘贴或另存到散卡。" : "已打开 " + path;
+        }
+        catch (Exception ex) { Warn("打开文件失败", ex); }
+        finally { _loading = false; }
+        UpdateTitle();
+    }
+
+    private void ValidateCurrent()
+    {
+        if (_currentFilePath is null) { return; }
+        var errors = _service.ValidateSourceText(_currentFilePath, _editor.Text, _currentProject?.RootPath);
+        ShowErrors(errors);
+        _statusLabel.Text = errors.Count == 0 ? "✔ 编译/脚本校验通过" : $"✘ 校验未通过（{errors.Count} 项，双击可跳行）";
+    }
+
+    private void SaveCurrent()
+    {
+        if (_currentFilePath is null) { WarnText("请先打开一个文件。"); return; }
+        if (_editor.ReadOnly || _service.IsReadOnlySourcePath(_currentFilePath))
+        {
+            WarnText("该来源为只读（官方模板或已安装卡包）。请新建工程后在工程内新建卡/Mod。");
+            return;
+        }
+        try
+        {
+            _service.SaveSourceText(_currentFilePath, _editor.Text, allowDraftOnError: false, projectDirHint: _currentProject?.RootPath);
+            _dirty = false;
+            ValidateCurrent();
+            UpdateTitle();
+        }
+        catch (Exception ex)
+        {
+            ValidateCurrent();
+            Warn("保存被拒绝（存在编译错误）", ex);
+        }
+    }
+
+    private void ShowErrors(IReadOnlyList<string> errors)
+    {
+        _errorList.Items.Clear();
+        foreach (var e in errors) { _errorList.Items.Add(e); }
+    }
+
+    private void JumpFromSelectedError()
+    {
+        if (_errorList.SelectedItem is not string msg) { return; }
+        var m = Regex.Match(msg, @"第\s*(\d+)\s*行");
+        var line = m.Success ? int.Parse(m.Groups[1].Value) - 1 : 0;
+        if (line < 0) { return; }
+        var lines = _editor.Lines;
+        line = Math.Min(line, Math.Max(0, lines.Length - 1));
+        var start = 0;
+        for (var i = 0; i < line; i++) { start += lines[i].Length + 1; }
+        _editor.SelectionStart = Math.Min(start, _editor.TextLength);
+        _editor.SelectionLength = 0;
+        _editor.Focus();
+        _editor.ScrollToCaret();
+    }
+
+    private void LoadFormFromCode()
+    {
+        try
+        {
+            var d = StudioDocument.Parse(_editor.Text);
+            SetFormValue("name", d.GetHeadText("name"));
+            SetFormValue("type", d.GetHeadText("type", "unit"));
+            SetFormValue("cost", d.GetHeadText("cost", "0"));
+            SetFormValue("opCost", d.GetHeadText("opCost", "0"));
+            SetFormValue("attack", d.GetHeadText("attack", "0"));
+            SetFormValue("defense", d.GetHeadText("defense", "0"));
+            SetFormValue("faction", d.GetHeadText("faction"));
+            SetFormValue("rarity", d.GetHeadText("rarity", "Standard"));
+            if (d.Root["head"] is JsonObject h)
+            {
+                SetFormValue("unitTypes", h["unitTypes"] is JsonArray ut ? string.Join(", ", ut.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0)) : "");
+                SetFormValue("keywords", h["keywords"] is JsonArray kw ? string.Join(", ", kw.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0)) : "");
+            }
+            SetFormValue("text", d.GetHeadText("text"));
+            SetFormValue("flavor", d.GetHeadText("flavor"));
+            _formBody.Text = d.GetFirstBody();
+            _statusLabel.Text = "表单已从当前代码加载（尚未写回）。";
+        }
+        catch (Exception ex)
+        {
+            _statusLabel.Text = "代码 JSON 尚未合法，表单未覆盖代码：" + ex.Message;
+        }
+    }
+
+    private void ApplyFormToCode()
+    {
+        var d = StudioDocument.Parse(_editor.Text);
+        d.SetHeadValue("name", JsonValue.Create(GetFormText("name")));
+        var type = GetFormText("type").Trim().ToLowerInvariant();
+        if (type is not ("unit" or "order" or "counter")) { throw new InvalidDataException("type 只能是 unit / order / counter。"); }
+        d.SetHeadValue("type", JsonValue.Create(type));
+        foreach (var numKey in new[] { "cost", "opCost", "attack", "defense" })
+        {
+            if (GetFormText(numKey).Trim().Length == 0 && type != "unit") { d.SetHeadValue(numKey, 0); continue; }
+            if (!int.TryParse(GetFormText(numKey).Trim(), out var v) || v < 0) { throw new InvalidDataException($"{numKey} 必须是非负整数。"); }
+            d.SetHeadValue(numKey, JsonValue.Create(v));
+        }
+        d.SetHeadValue("faction", JsonValue.Create(GetFormText("faction").Trim()));
+        d.SetHeadValue("rarity", JsonValue.Create(GetFormText("rarity").Trim()));
+        d.SetHeadValue("unitTypes", new JsonArray(GetFormText("unitTypes").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => (JsonNode)JsonValue.Create(x)!).ToArray()));
+        d.SetHeadValue("keywords", new JsonArray(GetFormText("keywords").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => (JsonNode)JsonValue.Create(x)!).ToArray()));
+        d.SetHeadValue("text", JsonValue.Create(GetFormText("text")));
+        d.SetHeadValue("flavor", JsonValue.Create(GetFormText("flavor")));
+        if (_formBody.Text.Trim().Length > 0 || d.GetFirstBody().Length > 0) { d.SetFirstBody(_formBody.Text); }
+        _editor.Text = d.ToJson();
+        _dirty = true;
+        _centerTabs.SelectedIndex = 0;
+        _statusLabel.Text = "表单已无损写回代码视图（未保存到磁盘，按 Ctrl+S 保存并校验）。";
+    }
+
+    private string GetFormText(string key) => _formFields[key] is ComboBox cb ? cb.Text : ((TextBox)_formFields[key]).Text;
+    private void SetFormValue(string key, string val)
+    {
+        if (_formFields[key] is ComboBox cb) { cb.Text = val; } else { _formFields[key].Text = val; }
+    }
+
+    private void RefreshActionCatalog()
+    {
+        _actions.Clear();
+        _actions.AddRange(_service.GetActionCatalog(_currentProject?.RootPath));
+        RenderActionList();
+    }
+
+    private void RenderActionList()
+    {
+        var q = _actionFilter.Text.Trim();
+        _actionList.DrawMode = DrawMode.OwnerDrawFixed;
+        _actionList.ItemHeight = 26;
+        if (!_actionDrawHooked) { _actionList.DrawItem += DrawActionItem; _actionDrawHooked = true; }
+        _actionList.BeginUpdate();
+        _actionList.Items.Clear();
+        foreach (var a in _actions)
+        {
+            if (q.Length > 0 && !a.Title.Contains(q, StringComparison.OrdinalIgnoreCase) && !a.Op.Contains(q, StringComparison.OrdinalIgnoreCase)) { continue; }
+            _actionList.Items.Add(a);
+        }
+        _actionList.EndUpdate();
+    }
+
+    private bool _actionDrawHooked;
+
+    private void DrawActionItem(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= _actionList.Items.Count) { return; }
+        e.DrawBackground();
+        using var b = new SolidBrush(e.State.HasFlag(DrawItemState.Selected) ? Color.FromArgb(60, 80, 66) : EditorBg);
+        e.Graphics.FillRectangle(b, e.Bounds);
+        var a = (OrcxActionInfo)_actionList.Items[e.Index];
+        TextRenderer.DrawText(e.Graphics, $"{a.Title}  [{a.Op}]", Font, e.Bounds, Fg, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+    }
+
+    private void InsertSelectedAction()
+    {
+        if (_actionList.SelectedItem is not OrcxActionInfo a) { return; }
+        var pins = a.Pins.Where(p => p.Required).Select(p => $"{p.Label}: {PlaceholderFor(p)}").ToArray();
+        var text = pins.Length > 0 ? $"{a.Title}({string.Join(", ", pins)})" : a.Title;
+        _centerTabs.SelectedIndex = 0;
+        _editor.SelectionLength = 0;
+        _editor.SelectedText = text + Environment.NewLine;
+        _editor.Focus();
+    }
+
+    private static string PlaceholderFor(OrcxActionPinInfo p) => p.Type switch
+    {
+        "number" => "1",
+        "entity" => p.Name.Contains("seat", StringComparison.OrdinalIgnoreCase) ? "$ownerSeat" : "$self",
+        "bool" => "true",
+        _ => "值",
+    };
+
+    private void CopySelectedTrigger()
+    {
+        if (_triggerList.SelectedItem is OrcxTriggerInfo t)
+        {
+            Clipboard.SetText(t.Value);
+            _statusLabel.Text = $"已复制触发时机值：{t.Value}（{t.Label}）";
+        }
+    }
+
+    private void NewProjectDialog()
+    {
+        using var f = new Form { Text = "新建 v5 卡包工程", Width = 460, Height = 230, StartPosition = FormStartPosition.CenterParent, BackColor = Bg, ForeColor = Fg, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false };
+        var idBox = new TextBox { Left = 130, Top = 24, Width = 280, Text = "my.diy.pack" };
+        var nameBox = new TextBox { Left = 130, Top = 64, Width = 280, Text = "我的 DIY 卡包" };
+        var ok = new Button { Text = "创建", DialogResult = DialogResult.OK, Left = 240, Top = 120, Width = 80, BackColor = Color.FromArgb(62, 82, 66), ForeColor = Fg };
+        var cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Left = 330, Top = 120, Width = 80, BackColor = PanelBg, ForeColor = Fg };
+        f.Controls.AddRange(new Control[] { new Label { Text = "包 ID（英文/点号）", Left = 20, Top = 28, Width = 110 }, idBox, new Label { Text = "显示名称", Left = 20, Top = 68, Width = 100 }, nameBox, ok, cancel });
+        f.AcceptButton = ok; f.CancelButton = cancel;
+        if (f.ShowDialog(this) != DialogResult.OK) { return; }
+        _currentProject = _service.CreateProject(idBox.Text.Trim(), nameBox.Text.Trim());
+        RefreshSourceSelector();
+        RefreshActionCatalog();
+    }
+
+    private void OpenProjectDirDialog()
+    {
+        using var dlg = new FolderBrowserDialog { Description = "选择包含 project.orcdiy.json 的工程目录（或新工程空目录）" };
+        if (dlg.ShowDialog(this) != DialogResult.OK) { return; }
+        _currentProject = File.Exists(Path.Combine(dlg.SelectedPath, "project.orcdiy.json"))
+            ? _service.OpenProject(dlg.SelectedPath)
+            : _service.CreateProject("diy." + Path.GetFileName(dlg.SelectedPath).ToLowerInvariant(), Path.GetFileName(dlg.SelectedPath), customProjectDir: dlg.SelectedPath);
+        RefreshSourceSelector();
+        RefreshActionCatalog();
+    }
+
+    private void NewCardInCurrent()
+    {
+        var id = Prompt("新建卡", "输入新卡 ID（英文/下划线）：", "my_card_" + Guid.NewGuid().ToString("N")[..4]);
+        if (string.IsNullOrWhiteSpace(id)) { return; }
+        var root = _currentProject?.RootPath ?? _service.UserCardsDir;
+        var path = _service.CreateCardInSource(root, id.Trim());
+        RefreshFileList();
+        OpenFile(path);
+    }
+
+    private void NewModInCurrent()
+    {
+        if (_currentProject is null) { WarnText("请先选择或新建一个工程，再在工程内新建 Mod。"); return; }
+        var name = Prompt("新建 Mod 模板", "输入 Mod 名称（英文）：", "my_mod");
+        if (string.IsNullOrWhiteSpace(name)) { return; }
+        _service.CreateModTemplate(_currentProject.RootPath, name.Trim(), "action");
+        RefreshFileList();
+    }
+
+    private void CheckWholeProject()
+    {
+        if (_currentProject is null) { WarnText("当前未选择工程。"); return; }
+        var r = _service.CheckProject(_currentProject.RootPath);
+        ShowErrors(r.Errors);
+        _statusLabel.Text = r.Ok ? $"✔ 整包校验通过（{r.CardCount} 张卡，{r.ModScriptCount} 个 Mod 脚本）" : $"✘ 整包校验失败（{r.Errors.Count} 项）";
+    }
+
+    private void PackCurrentDialog()
+    {
+        using var dlg = new SaveFileDialog { Filter = "OrC 卡包 (*.orcpak)|*.orcpak", FileName = (_currentProject?.Id ?? "my_diy_cards") + ".orcpak" };
+        if (dlg.ShowDialog(this) != DialogResult.OK) { return; }
+        if (_dirty) { WarnText("请先 Ctrl+S 保存当前修改再打包（打包只读取磁盘文件）。"); return; }
+        if (_currentProject is not null)
+        {
+            _service.PackProject(_currentProject.RootPath, dlg.FileName);
+        }
+        else
+        {
+            var files = _service.ListSourceFiles(_service.UserCardsDir).Where(i => i.Kind.Contains("orcard", StringComparison.OrdinalIgnoreCase) || i.FullPath.EndsWith(".orcard", StringComparison.OrdinalIgnoreCase)).Select(i => i.FullPath).ToArray();
+            if (files.Length == 0) { WarnText("我的散卡里没有可打包的 .orcard 文件。"); return; }
+            _service.ExportOrcpackFile(files, dlg.FileName, Path.GetFileNameWithoutExtension(dlg.FileName).ToLowerInvariant());
+        }
+        _statusLabel.Text = "已导出卡包：" + dlg.FileName;
+    }
+
+    private void InstallOrcpackDialog()
+    {
+        using var dlg = new OpenFileDialog { Filter = "OrC 卡包 (*.orcpak)|*.orcpak" };
+        if (dlg.ShowDialog(this) != DialogResult.OK) { return; }
+        _service.ImportOrcpack(dlg.FileName);
+        RefreshSourceSelector();
+        _statusLabel.Text = "卡包已安装到本地（优先级高于工程，低于散卡）。";
+    }
+
+    private void UnpackToProjectDialog()
+    {
+        using var open = new OpenFileDialog { Filter = "OrC 卡包 (*.orcpak)|*.orcpak" };
+        if (open.ShowDialog(this) != DialogResult.OK) { return; }
+        using var folder = new FolderBrowserDialog { Description = "选择新工程父目录（将在其中创建独立工程目录）" };
+        if (folder.ShowDialog(this) != DialogResult.OK) { return; }
+        var target = Path.Combine(folder.SelectedPath, "unpacked_" + Path.GetFileNameWithoutExtension(open.FileName).Replace('.', '_'));
+        var info = _service.UnpackOrcpackToProject(open.FileName, target, overwrite: false);
+        _currentProject = info;
+        RefreshSourceSelector();
+        _statusLabel.Text = "已解包为工程：" + target;
+    }
+
+    private void LaunchTrialDialog()
+    {
+        var clientExe = StudioTrialSeam.LocateClientExe();
+        var deckText = Prompt("一键试打（走游戏 --trial 接缝）",
+            "输入玩家试打牌组 cardId（英文逗号分隔；留空则自动取当前卡的 id 并凑满 20 张）：", "");
+        if (string.IsNullOrEmpty(deckText) && _currentFilePath is not null && _currentFilePath.EndsWith(".orcard", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var id = StudioDocument.Parse(_editor.Text).GetHeadText("id");
+                if (id.Length > 0) { deckText = id; }
+            }
+            catch { }
+        }
+        var customIds = (deckText ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        if (customIds.Count == 0) { WarnText("请输入至少一个 cardId 后再试打。"); return; }
+        var pool = _service.GetCardPool().Select(c => c.CardId).ToArray();
+        var filler = pool.Where(x => !customIds.Contains(x, StringComparer.Ordinal)).Take(Math.Max(0, 20 - customIds.Count)).ToArray();
+        var deck = customIds.Concat(filler).ToArray();
+
+        var buildChoice = MessageBox.Show(this, "是否先将当前启用工程/散卡/Mod 构建为 Runtime 规则包用于试打？\n「是」= 含 DIY 卡与 Mod 的完整规则包；「否」= 仅官方基础规则包（不含自定义卡）。", "构建试打规则包", MessageBoxButtons.YesNoCancel);
+        if (buildChoice == DialogResult.Cancel) { return; }
+        try
+        {
+            var runtimeDir = buildChoice == DialogResult.Yes ? _service.BuildRuntimePack() : _service.BasePackRoot;
+            var psi = StudioTrialSeam.BuildTrialProcessStartInfo(clientExe, runtimeDir, deck, null, firstSeat: 0);
+            if (!File.Exists(clientExe)) { WarnText("找不到游戏 Client.exe：" + clientExe + "\n可设置环境变量 ORC_CLIENT_EXE 指定。"); return; }
+            Process.Start(psi);
+            _statusLabel.Text = "已拉起游戏试打进程（--trial CLI 接缝由游戏端 Program.cs 实现）。";
+        }
+        catch (Exception ex) { Warn("启动试打失败", ex); }
+    }
+
+    private void SafeRun(Action action)
+    {
+        try { action(); } catch (Exception ex) { Warn("操作未完成", ex); }
+    }
+
+    private void Warn(string title, Exception ex) => MessageBox.Show(this, ex.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    private void WarnText(string msg) => MessageBox.Show(this, msg, "DIY Studio", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+    private static string Prompt(string title, string label, string initial)
+    {
+        using var f = new Form
+        {
+            Text = title, Width = 440, Height = 170, StartPosition = FormStartPosition.CenterScreen,
+            BackColor = Bg, ForeColor = Fg, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+        };
+        var tb = new TextBox { Left = 20, Top = 48, Width = 385, Text = initial, BackColor = EditorBg, ForeColor = Fg };
+        var ok = new Button { Text = "确定", DialogResult = DialogResult.OK, Left = 240, Top = 88, Width = 80, BackColor = Color.FromArgb(62, 82, 66), ForeColor = Fg };
+        var cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, Left = 325, Top = 88, Width = 80, BackColor = PanelBg, ForeColor = Fg };
+        f.Controls.AddRange(new Control[] { new Label { Text = label, Left = 20, Top = 18, Width = 400 }, tb, ok, cancel });
+        f.AcceptButton = ok;
+        f.CancelButton = cancel;
+        return f.ShowDialog() == DialogResult.OK ? tb.Text : "";
+    }
+
+    private void UpdateTitle()
+    {
+        Text = $"OrC DIY Studio{(_dirty ? " *" : "")} — " + (_currentFilePath is null ? "OpenEngine 创作工作台" : Path.GetFileName(_currentFilePath));
+    }
+}
