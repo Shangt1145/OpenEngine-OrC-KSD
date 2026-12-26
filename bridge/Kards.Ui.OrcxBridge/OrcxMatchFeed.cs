@@ -84,6 +84,12 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
 
     public Func<UiActionInteractionState>? InteractionStateReader { get; set; }
 
+    /// <summary>宿主内小游戏运行器（客户端窗口实现；未设置时无头模式自动解析）。</summary>
+    public IOrcxMiniGameHost? MiniGameHost { get; set; }
+
+    /// <summary>对局运行时（用于挂载小游戏宿主/读取已注册小游戏）。</summary>
+    public OrcxRuntime Runtime { get; private set; } = null!;
+
     public event Action<UiMatchView, UiBattleActions>? ProjectionReady;
     public event Action<UiPresentationResolution, UiBattleActions>? PresentationReady;
     public event Action<OrcxSequence>? SequenceReady;
@@ -100,7 +106,6 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
     public event Action<string>? HintRequested;
 
     private GameKernel Kernel { get; set; } = null!;
-    private OrcxRuntime Runtime { get; set; } = null!;
     private int ViewerSeat => 0;
     private int AiSeat => 1;
 
@@ -161,6 +166,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
     private async Task InitializeCoreAsync()
     {
         Runtime = new OrcxRuntime().LoadPack(_options.RuntimePackDir);
+        Runtime.MiniGameHost ??= MiniGameHost ?? new OrcxAutoMiniGameHost();
         Kernel = new GameKernel(seed: _options.Seed);
         if (SequenceReady != null)
         {

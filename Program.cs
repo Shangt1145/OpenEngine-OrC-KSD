@@ -104,6 +104,22 @@ internal static class Program
             EffectCheck.Run().WaitAsync(TimeSpan.FromMinutes(2)).GetAwaiter().GetResult();
             return 0;
         }
+        bool miniCheck = args.Contains("--verify-minigame");
+        bool fpsDemo = args.Contains("--fps-cage-demo");
+        if ((miniCheck || fpsDemo) && options == null)
+        {
+            var demoDeck = miniCheck
+                ? Enumerable.Repeat("octagon_cage", 4).ToArray()
+                : Enumerable.Repeat("octagon_cage", 20).ToArray();
+            options = new OrcxMatchOptions
+            {
+                RuntimePackDir = OrcxV5ContentService.ResolveBasePackRoot(),
+                PlayerDeckCardIds = demoDeck,
+                OpponentDeckCardIds = demoDeck,
+                Seed = 7,
+                OpponentStepSeconds = miniCheck ? .01 : .75,
+            };
+        }
         string[] units = ["1_infantry_regiment","12th_uan","146th_infantry_regiment",
             "104_panzergrenadier","3_7cm_flak_37","152mm_howitzer_gun",
             "20th_infantry_regiment","32nd_infantry_regiment","41st_bicycle_regiment","1st_yokosuka"];
@@ -160,6 +176,8 @@ internal static class Program
             {
                 MinimumSize = new Size(820,500), CaptureMouseLookOnClick = false
             };
+            using var miniGame = new MiniGameHost(window);
+            feed.MiniGameHost = miniGame;
             var animateDesk=TableScene.Build(engine,window,board);
             var timeline=new BattleTimeline();
             feed.SequenceReady += timeline.Enqueue;
@@ -171,8 +189,17 @@ internal static class Program
             bool finishing=false;
             int navigation=0;
             bool check=args.Contains("--verify-entry");
+            bool miniPlayed=false;
             using var deadline=new System.Windows.Forms.Timer{Interval=45000};
-            if(check){deadline.Tick+=(_,_)=>window.Close();deadline.Start();}
+            if(check || miniCheck)
+            {
+                deadline.Tick+=(_,_) =>
+                {
+                    if(miniCheck){Console.Error.WriteLine("MINIGAME_SMOKE FAIL timeout");navigation=1;}
+                    window.Close();
+                };
+                deadline.Start();
+            }
             Task pending = Task.CompletedTask;
             bool Ready() => pending.IsCompletedSuccessfully && !feed.IsSubmitting && !timeline.Busy &&
                 feed.CurrentView is { Phase: "play", ActivePlayerSide: "self" };
@@ -183,10 +210,29 @@ internal static class Program
             window.Shown += (_,_) => pending = feed.StartAsync();
             window.OnFrame = (_,dt) =>
             {
+                if (miniGame.Active)
+                {
+                    miniGame.CaptureInput(dt);
+                    return;
+                }
                 animateDesk();
                 timeline.Tick(board);
                 if(check && Ready()) Send(new PlayCard(feed.CurrentView!.SelfHand.First().Uid));
-                if(options!=null && !finishing && !timeline.Busy && timeline.View is {Phase:"over"} end)
+                if(miniCheck && Ready() && !miniPlayed)
+                {
+                    var cage=feed.CurrentView!.SelfHand.FirstOrDefault(c=>c.CardId=="octagon_cage");
+                    if(cage!=null){miniPlayed=true;Send(new PlayCard(cage.Uid));}
+                }
+                if(miniCheck && !finishing && !miniGame.Active && feed.CurrentView is {Phase:"over"} mv)
+                {
+                    finishing=true;
+                    bool ok=mv.SelfHq?.Health==0;
+                    if(ok) Console.WriteLine($"MINIGAME_SMOKE OK card=octagon_cage selfHq={mv.SelfHq?.Health} winner=ai");
+                    else Console.Error.WriteLine($"MINIGAME_SMOKE FAIL phase={mv.Phase} selfHq={mv.SelfHq?.Health}");
+                    navigation=ok?0:1;
+                    window.BeginInvoke(window.Close);
+                }
+                if(options!=null && !miniCheck && !finishing && !timeline.Busy && timeline.View is {Phase:"over"} end)
                 {
                     finishing=true;
                     window.BeginInvoke(()=>{
@@ -204,12 +250,21 @@ internal static class Program
                 board.Choice=Volatile.Read(ref target)?.Item1;
                 if (!timeline.Busy && board.Choice==null) feed.Advance(dt);
             };
-            window.SpriteDraw = sprites => board.Draw(sprites.Width,sprites.Height,timeline.View,
-                Volatile.Read(ref error) ?? pending.Exception?.GetBaseException().Message ?? feed.LastRejectionReason,
-                feed.CurrentActions,sprites);
-            window.MouseLeave += (_,_) => board.Leave();
+            window.SpriteDraw = sprites =>
+            {
+                if (miniGame.Active)
+                {
+                    miniGame.Render(sprites);
+                    return;
+                }
+                board.Draw(sprites.Width,sprites.Height,timeline.View,
+                    Volatile.Read(ref error) ?? pending.Exception?.GetBaseException().Message ?? feed.LastRejectionReason,
+                    feed.CurrentActions,sprites);
+            };
+            window.MouseLeave += (_,_) => { if (!miniGame.Active) board.Leave(); };
             window.MouseDown += (_,e) =>
             {
+                if (miniGame.Active) return;
                 if (e.Button == MouseButtons.Right)
                 {
                     board.Cancel();
@@ -217,9 +272,10 @@ internal static class Program
                 }
                 if (e.Button == MouseButtons.Left && Ready()) Send(board.Press(e.Location));
             };
-            window.MouseMove += (_,e) => board.Move(e.Location);
+            window.MouseMove += (_,e) => { if (!miniGame.Active) board.Move(e.Location); };
             window.MouseUp += (_,e) =>
             {
+                if (miniGame.Active) return;
                 if (e.Button != MouseButtons.Left) return;
                 if (Volatile.Read(ref target) is { } active)
                 {
@@ -228,11 +284,11 @@ internal static class Program
                 }
                 Send(board.Release(e.Location));
             };
-            window.Deactivate += (_,_) => board.Cancel();
-            window.Resize += (_,_) => board.Cancel();
+            window.Deactivate += (_,_) => { if (!miniGame.Active) board.Cancel(); };
+            window.Resize += (_,_) => { if (!miniGame.Active) board.Cancel(); };
             window.KeyDown += (_,e) =>
             {
-                if (e.KeyCode != Keys.Escape) return;
+                if (miniGame.Active || e.KeyCode != Keys.Escape) return;
                 board.Cancel();
                 if (Volatile.Read(ref target) is { } active) active.Item2.Cancel(active.Item1.RequestId);
             };
