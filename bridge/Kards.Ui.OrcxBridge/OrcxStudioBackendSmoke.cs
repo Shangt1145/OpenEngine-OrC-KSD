@@ -190,7 +190,66 @@ public static class OrcxStudioBackendSmoke
                 throw new InvalidOperationException("OrcxResourceMath.RefundResources 退费边界异常。");
             }
 
-            Console.WriteLine("STUDIO_SMOKE OK nonDestructive=1 packByteExact=1 projectCheck=1 trialSeam=1 graphCompile=1 bodyGraph=1 trialOptions=1 refundEdge=1");
+            // 6) P4：分组/嵌套/合并/解组/跨边界引脚 + 撤销重做 + 共享子图提取展开 + 结构化诊断
+            var p4Graph = OrcxEffectGraphCompiler.FromEffect(effectWithSteps, catalog);
+            if (!p4Graph.IsRepresentable) { throw new InvalidOperationException("P4 节点图不可表示：" + p4Graph.UnrepresentableReason); }
+            var p4Before = OrcxEffectGraphCompiler.Compile(p4Graph).Steps.ToJsonString();
+            var p4Group = OrcxEffectGraphGroups.CreateGroup(p4Graph, "伤害", new[] { "n1" });
+            var p4Pins = OrcxEffectGraphGroups.GetBoundaryPins(p4Graph, p4Group.Id);
+            if (p4Pins.Count != 1 || p4Pins[0].Direction != "input")
+            {
+                throw new InvalidOperationException("P4 分组跨边界输入引脚计算异常。");
+            }
+            var p4Group2 = OrcxEffectGraphGroups.CreateGroup(p4Graph, "抽牌", new[] { "n2" });
+            OrcxEffectGraphGroups.MergeGroups(p4Graph, p4Group.Id, p4Group2.Id);
+            if (OrcxEffectGraphCompiler.Compile(p4Graph).Steps.ToJsonString() != p4Before)
+            {
+                throw new InvalidOperationException("P4 合并分组后编译结果不一致。");
+            }
+            OrcxEffectGraphGroups.Ungroup(p4Graph, p4Group.Id);
+            if (OrcxEffectGraphCompiler.Compile(p4Graph).Steps.ToJsonString() != p4Before)
+            {
+                throw new InvalidOperationException("P4 解组后编译结果不一致。");
+            }
+
+            var history = new OrcxGraphHistory();
+            history.Reset(p4Graph);
+            p4Graph.Nodes.First(n => n.Id == "n1").Args["amount"] = "5";
+            history.Record(p4Graph);
+            var undone = history.Undo();
+            if (undone is null || undone.Nodes.First(n => n.Id == "n1").Args["amount"] != "1" || history.Redo() is null)
+            {
+                throw new InvalidOperationException("P4 撤销/重做快照恢复异常。");
+            }
+
+            var p4SubGraph = OrcxEffectGraphCompiler.FromEffect(effectWithSteps, catalog);
+            var p4SubBefore = OrcxEffectGraphCompiler.Compile(p4SubGraph).Steps.ToJsonString();
+            var p4SubGroup = OrcxEffectGraphGroups.CreateGroup(p4SubGraph, "子图", new[] { "n1", "n2" });
+            var p4Lib = new OrcxSharedSubgraphLibrary();
+            var p4Def = OrcxEffectGraphCompiler.ExtractGroupToSubgraph(p4SubGraph, p4SubGroup.Id, p4Lib, "smoke_sub");
+            if (p4Def.Inputs.Count != 1 || OrcxEffectGraphCompiler.Compile(p4SubGraph, p4Lib).Steps.ToJsonString() != p4SubBefore)
+            {
+                throw new InvalidOperationException("P4 提取共享子图后编译结果不一致。");
+            }
+            var p4Diag = OrcxEffectGraphCompiler.Diagnose(p4SubGraph, catalog, p4Lib);
+            if (p4Diag.Count != 0)
+            {
+                throw new InvalidOperationException("P4 共享子图展开后不应有诊断错误：" + string.Join(" | ", p4Diag.Select(d => d.Message)));
+            }
+            var p4LibRound = OrcxSharedSubgraphLibrary.Parse(p4Lib.ToJson());
+            if (OrcxEffectGraphCompiler.Compile(p4SubGraph, p4LibRound).Steps.ToJsonString() != p4SubBefore)
+            {
+                throw new InvalidOperationException("P4 共享子图库序列化往返后编译结果不一致。");
+            }
+            var p4LocGraph = OrcxEffectGraphCompiler.FromEffect(
+                new JsonObject { ["on"] = "deploy", ["body"] = "// 注释\n造成伤害(对谁: $enemyHq, 多少: 1)\n\n造成伤害(对谁: $enemyHq, 多少: 2)" }, catalog);
+            if (OrcxEffectGraphCompiler.FindStepIndexForNode(p4LocGraph, OrcxEffectGraphCompiler.FindNodeIdForStep(p4LocGraph, 1)!) != 1
+                || OrcxEffectGraphCompiler.FindSourceLineForNode(p4LocGraph, OrcxEffectGraphCompiler.FindNodeIdForStep(p4LocGraph, 1)!) != 4)
+            {
+                throw new InvalidOperationException("P4 源节点定位（step ↔ 节点 ↔ 源行）异常。");
+            }
+
+            Console.WriteLine("STUDIO_SMOKE OK nonDestructive=1 packByteExact=1 projectCheck=1 trialSeam=1 graphCompile=1 bodyGraph=1 trialOptions=1 refundEdge=1 p4=1");
         }
         finally
         {

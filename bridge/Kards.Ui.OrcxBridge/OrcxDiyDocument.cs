@@ -70,6 +70,46 @@ public sealed class OrcxDiyDocument
     public JsonArray? GetEffectSteps(int index)
         => GetEffectAt(index)?["steps"] is JsonArray steps ? steps.DeepClone().AsArray() : null;
 
+    /// <summary>取指定效果的 JSON 深拷贝（未知字段原样保留）；越界返回 null。</summary>
+    public JsonObject? GetEffectJson(int index)
+        => GetEffectAt(index)?.DeepClone().AsObject();
+
+    /// <summary>
+    /// 用完整 effect 对象替换指定效果（深拷贝写入）；index == 当前效果数时追加。
+    /// 保留文档根节点其它字段与其余效果；单效果对象在追加第二个效果时自动转为数组。
+    /// </summary>
+    public void ReplaceEffect(int index, JsonObject effect)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        if (index < 0) { throw new ArgumentOutOfRangeException(nameof(index)); }
+        var copy = effect.DeepClone().AsObject();
+        switch (Root["effect"])
+        {
+            case JsonObject single:
+                if (index == 0) { Root["effect"] = copy; return; }
+                if (index == 1) { Root["effect"] = new JsonArray(single.DeepClone(), copy); return; }
+                throw new ArgumentOutOfRangeException(nameof(index));
+            case JsonArray arr:
+                if (index < arr.Count) { arr[index] = copy; return; }
+                if (index == arr.Count) { arr.Add(copy); return; }
+                throw new ArgumentOutOfRangeException(nameof(index));
+            default:
+                if (index == 0) { Root["effect"] = copy; return; }
+                throw new ArgumentOutOfRangeException(nameof(index));
+        }
+    }
+
+    /// <summary>三视图无损互转：取指定效果的节点图（传入动作目录可解析 orc body；未知字段/多效果/复杂 if 全部保留）。</summary>
+    public OrcxEffectGraph GetEffectGraph(int index, IReadOnlyList<OrcxActionInfo>? catalog = null)
+        => OrcxEffectGraphCompiler.FromEffect(GetEffectAt(index), catalog);
+
+    /// <summary>
+    /// 三视图无损互转：把节点图编译回指定效果并写回文档（未改动 body 原样回写；未知字段/static/oncePerTurn/复杂 if 全部保留）。
+    /// </summary>
+    public void SetEffectGraph(int index, OrcxEffectGraph graph, IReadOnlyList<OrcxActionInfo>? catalog = null,
+        OrcxSharedSubgraphLibrary? library = null)
+        => ReplaceEffect(index, OrcxEffectGraphCompiler.CompileToEffect(graph, catalog, library));
+
     /// <summary>
     /// 用结构化 steps 写入指定效果（保留该效果的 on/if/static/oncePerTurn 等其它字段；
     /// 若原有 body 则移除 body，避免同一效果同时存在 body 与 steps 冲突）。

@@ -16,9 +16,10 @@ public sealed class OrcxGraphCondition
 
 /// <summary>
 /// 节点图节点。
-/// Kind = "action"：调用一个动作（编译为一步 step，Args 为引脚字面值，连接到 bind 节点的引脚自动生成 bind + $v:&lt;pin&gt;）。
-/// Kind = "bind"  ：取值表达式（如 $select(side=any;type=unit;count=1;pick=player)），连接到 action 引脚时绑定为 $v:&lt;pin&gt;。
-/// Kind = "const" ：字面常量（连接到 action 引脚时直接作为该引脚值）。
+/// Kind = "action"  ：调用一个动作（编译为一步 step，Args 为引脚字面值，连接到 bind 节点的引脚自动生成 bind + $v:&lt;pin&gt;）。
+/// Kind = "bind"    ：取值表达式（如 $select(side=any;type=unit;count=1;pick=player)），连接到 action 引脚时绑定为 $v:&lt;pin&gt;。
+/// Kind = "const"   ：字面常量（连接到 action 引脚时直接作为该引脚值）。
+/// Kind = "subgraph"：共享子图引用（Op = 子图 id，Args/连线提供子图输入；编译前由 <see cref="OrcxEffectGraphCompiler.ExpandSubgraphs"/> 展开）。
 /// </summary>
 public sealed class OrcxGraphNode
 {
@@ -28,6 +29,16 @@ public sealed class OrcxGraphNode
     public string Title { get; set; } = "";
     public Dictionary<string, string> Args { get; set; } = new(StringComparer.Ordinal);
     public OrcxGraphCondition? Condition { get; set; }
+
+    /// <summary>复杂 if 条件（all/any/not 等）原样保留；设置后编译时优先于 <see cref="Condition"/>。</summary>
+    public JsonObject? RawCondition { get; set; }
+
+    /// <summary>该 step 上节点图未识别的额外字段，编译时原样写回，绝不丢失。</summary>
+    public JsonObject? ExtraFields { get; set; }
+
+    /// <summary>源节点定位：body 文本中该动作所在行（1 起）；steps 来源为 null。</summary>
+    public int? SourceLine { get; set; }
+
     public float X { get; set; }
     public float Y { get; set; }
 }
@@ -67,6 +78,12 @@ public sealed class OrcxEffectGraph
 
     public List<OrcxGraphNode> Nodes { get; } = new();
     public List<OrcxGraphEdge> Edges { get; } = new();
+
+    /// <summary>
+    /// 分组/文件夹（只改变组织方式，不参与编译；合并/解组前后编译结果完全一致）。
+    /// 支持嵌套（ParentId）与自动跨边界引脚（<see cref="OrcxEffectGraphGroups.GetBoundaryPins"/>）。
+    /// </summary>
+    public List<OrcxGraphGroup> Groups { get; } = new();
 }
 
 /// <summary>节点图编译结果：可写回 OrcxDiyDocument.SetEffectSteps 的 steps 与诊断警告。</summary>
@@ -79,7 +96,7 @@ public sealed record OrcxGraphCompileResult(JsonArray Steps, IReadOnlyList<strin
 ///   - CompileToEffect 对原为 body 的效果优先回写 body（未改动时原样返回保留注释），否则回写 steps；
 ///   - ToOrcPreview 输出中文动作标题 + 引脚标签 的 orc 语句。
 /// </summary>
-public static class OrcxEffectGraphCompiler
+public static partial class OrcxEffectGraphCompiler
 {
     // ── 图 → steps / effect ─────────────────────────────────────
 
@@ -94,6 +111,11 @@ public static class OrcxEffectGraphCompiler
 
         foreach (var node in graph.Nodes)
         {
+            if (string.Equals(node.Kind, "subgraph", StringComparison.OrdinalIgnoreCase))
+            {
+                warnings.Add($"节点 {node.Id} 引用了共享子图 \"{node.Op}\"，但未提供共享子图库，已跳过。");
+                continue;
+            }
             if (!string.Equals(node.Kind, "action", StringComparison.OrdinalIgnoreCase)) { continue; }
             if (string.IsNullOrWhiteSpace(node.Op))
             {
@@ -121,7 +143,10 @@ public static class OrcxEffectGraphCompiler
                 {
                     if (string.IsNullOrWhiteSpace(src.Op)) { warnings.Add($"取值节点 {src.Id} 为空，引脚 {edge.ToPort} 未绑定。"); continue; }
                     bind[edge.ToPort] = src.Op;
-                    args[edge.ToPort] = "$v:" + edge.ToPort;
+                    // 若某个参数已引用 $v:<bindKey>（如 args.target = "$v:t"），沿用该引用，不额外生成同名的参数键
+                    var alreadyReferenced = node.Args.Any(kv =>
+                        string.Equals(kv.Value, "$v:" + edge.ToPort, StringComparison.Ordinal));
+                    if (!alreadyReferenced) { args[edge.ToPort] = "$v:" + edge.ToPort; }
                 }
                 else if (string.Equals(src.Kind, "const", StringComparison.OrdinalIgnoreCase))
                 {
@@ -136,7 +161,11 @@ public static class OrcxEffectGraphCompiler
             var step = new JsonObject { ["op"] = node.Op };
             if (bind.Count > 0) { step["bind"] = bind; }
             step["args"] = args;
-            if (node.Condition is { } cond && !string.IsNullOrWhiteSpace(cond.Lhs))
+            if (node.RawCondition is not null)
+            {
+                step["if"] = node.RawCondition.DeepClone();
+            }
+            else if (node.Condition is { } cond && !string.IsNullOrWhiteSpace(cond.Lhs))
             {
                 step["if"] = new JsonObject
                 {
@@ -145,14 +174,32 @@ public static class OrcxEffectGraphCompiler
                     ["rhs"] = ParseLiteralOrRef(cond.Rhs),
                 };
             }
+            if (node.ExtraFields is not null)
+            {
+                foreach (var kv in node.ExtraFields)
+                {
+                    if (kv.Key is "op" or "args" or "bind" or "if") { continue; }
+                    step[kv.Key] = kv.Value?.DeepClone();
+                }
+            }
             steps.Add(step);
         }
 
         return new OrcxGraphCompileResult(steps, warnings);
     }
 
+    /// <summary>编译节点图；若提供共享子图库，会先展开 Kind=subgraph 的引用节点（分组只影响组织，不参与编译）。</summary>
+    public static OrcxGraphCompileResult Compile(OrcxEffectGraph graph, OrcxSharedSubgraphLibrary? library)
+    {
+        if (library is null || !graph.Nodes.Any(n => string.Equals(n.Kind, "subgraph", StringComparison.OrdinalIgnoreCase)))
+        {
+            return Compile(graph);
+        }
+        return Compile(ExpandSubgraphs(graph, library));
+    }
+
     /// <summary>把节点图编译成完整 effect 对象（始终输出 steps 形式；保留 on/oncePerTurn/if/static/textZh/未知字段）。</summary>
-    public static JsonObject CompileToEffect(OrcxEffectGraph graph) => CompileToEffect(graph, catalog: null);
+    public static JsonObject CompileToEffect(OrcxEffectGraph graph) => CompileToEffect(graph, catalog: null, library: null);
 
     /// <summary>
     /// 把节点图编译成完整 effect 对象。传入动作目录且原效果是 orc body 时优先回写 body
@@ -160,6 +207,18 @@ public static class OrcxEffectGraphCompiler
     /// 无法格式化为 body 时回退 steps）。
     /// </summary>
     public static JsonObject CompileToEffect(OrcxEffectGraph graph, IReadOnlyList<OrcxActionInfo>? catalog)
+        => CompileToEffect(graph, catalog, library: null);
+
+    /// <summary>编译成完整 effect；提供共享子图库时会先展开 subgraph 引用节点再回写（其余规则同两参重载）。</summary>
+    public static JsonObject CompileToEffect(OrcxEffectGraph graph, IReadOnlyList<OrcxActionInfo>? catalog, OrcxSharedSubgraphLibrary? library)
+    {
+        var effective = library is not null && graph.Nodes.Any(n => string.Equals(n.Kind, "subgraph", StringComparison.OrdinalIgnoreCase))
+            ? ExpandSubgraphs(graph, library)
+            : graph;
+        return CompileToEffectCore(effective, catalog);
+    }
+
+    private static JsonObject CompileToEffectCore(OrcxEffectGraph graph, IReadOnlyList<OrcxActionInfo>? catalog)
     {
         var compiled = Compile(graph);
         var effect = new JsonObject
@@ -280,6 +339,7 @@ public static class OrcxEffectGraphCompiler
 
             var bodySteps = parsed.Steps;
             if (!TryBuildFromSteps(graph, bodySteps)) { return graph; }
+            AssignBodySourceLines(graph, bodyText);
             graph.SourceFormat = "body";
             graph.OriginalBody = bodyText;
             graph.OriginalSteps = bodySteps.DeepClone().AsArray();
@@ -318,16 +378,17 @@ public static class OrcxEffectGraphCompiler
                 graph.UnrepresentableReason = $"第 {idx} 步缺少 op，无法转成节点图。";
                 return false;
             }
-            foreach (var kv in step)
-            {
-                if (kv.Key is "op" or "args" or "bind" or "if") { continue; }
-                graph.IsRepresentable = false;
-                graph.UnrepresentableReason = $"第 {idx} 步包含节点图未支持的字段 \"{kv.Key}\"，为避免丢字段已保留原 steps。";
-                return false;
-            }
 
             var nodeId = "n" + idx.ToString(CultureInfo.InvariantCulture);
             var node = new OrcxGraphNode { Id = nodeId, Kind = "action", Op = opv.ToString() };
+
+            // step 上节点图未识别的额外字段原样挂到节点，编译时写回，绝不丢失。
+            foreach (var kv in step)
+            {
+                if (kv.Key is "op" or "args" or "bind" or "if") { continue; }
+                node.ExtraFields ??= new JsonObject();
+                node.ExtraFields[kv.Key] = kv.Value?.DeepClone();
+            }
 
             if (step["args"] is JsonObject args)
             {
@@ -341,7 +402,7 @@ public static class OrcxEffectGraphCompiler
                     var bindId = nodeId + "_bind_" + kv.Key;
                     graph.Nodes.Add(new OrcxGraphNode { Id = bindId, Kind = "bind", Op = expr, Title = kv.Key });
                     graph.Edges.Add(new OrcxGraphEdge { FromNodeId = bindId, FromPort = "value", ToNodeId = nodeId, ToPort = kv.Key });
-                    node.Args[kv.Key] = "$v:" + kv.Key;
+                    // 不再把 bind 键名塞进 Args：参数本身已用 "$v:<键名>" 引用时由参数保留；未引用时由 Compile 补齐
                 }
             }
             if (step["if"] is { } ifNode)
@@ -355,10 +416,15 @@ public static class OrcxEffectGraphCompiler
                         Rhs = StringifyValue(ifObj["rhs"]),
                     };
                 }
+                else if (ifNode is JsonObject complexIf)
+                {
+                    // 复杂 if（all/any/not 或带额外键）原样保留在 RawCondition，编译时原样写回。
+                    node.RawCondition = complexIf.DeepClone().AsObject();
+                }
                 else
                 {
                     graph.IsRepresentable = false;
-                    graph.UnrepresentableReason = $"第 {idx} 步使用复杂 if 条件（all/any/not），节点图暂不支持，已保留原 steps。";
+                    graph.UnrepresentableReason = $"第 {idx} 步的 if 条件不是对象，无法转成节点图。";
                     return false;
                 }
             }
@@ -367,15 +433,47 @@ public static class OrcxEffectGraphCompiler
         return true;
     }
 
+    /// <summary>把 body 文本中每个动作语句所在行号（1 起）记到对应 action 节点，供「源节点定位」跳行。</summary>
+    private static void AssignBodySourceLines(OrcxEffectGraph graph, string bodyText)
+    {
+        var lines = new List<int>();
+        var rawLines = bodyText.Replace("\r\n", "\n").Split('\n');
+        for (var i = 0; i < rawLines.Length; i++)
+        {
+            var t = rawLines[i].Trim();
+            if (t.Length == 0 || t.StartsWith("//", StringComparison.Ordinal)) { continue; }
+            lines.Add(i + 1);
+        }
+        var k = 0;
+        foreach (var node in graph.Nodes)
+        {
+            if (!string.Equals(node.Kind, "action", StringComparison.OrdinalIgnoreCase)) { continue; }
+            if (k < lines.Count) { node.SourceLine = lines[k]; }
+            k++;
+        }
+    }
+
     // ── 代码预览 ────────────────────────────────────────────────
 
     /// <summary>生成只读 op 风格预览（无动作目录时）。</summary>
-    public static string ToOrcPreview(OrcxEffectGraph graph) => ToOrcPreview(graph, catalog: null);
+    public static string ToOrcPreview(OrcxEffectGraph graph) => ToOrcPreview(graph, catalog: null, library: null);
 
     /// <summary>
     /// 生成只读 orc 风格预览。传入动作目录后按「动作中文标题(引脚标签: 值)」输出，可直接作为 orc body 参考。
     /// </summary>
     public static string ToOrcPreview(OrcxEffectGraph graph, IReadOnlyList<OrcxActionInfo>? catalog)
+        => ToOrcPreview(graph, catalog, library: null);
+
+    /// <summary>生成只读 orc 预览；提供共享子图库时会先展开 subgraph 引用节点再输出。</summary>
+    public static string ToOrcPreview(OrcxEffectGraph graph, IReadOnlyList<OrcxActionInfo>? catalog, OrcxSharedSubgraphLibrary? library)
+    {
+        var effective = library is not null && graph.Nodes.Any(n => string.Equals(n.Kind, "subgraph", StringComparison.OrdinalIgnoreCase))
+            ? ExpandSubgraphs(graph, library)
+            : graph;
+        return ToOrcPreviewCore(effective, catalog);
+    }
+
+    private static string ToOrcPreviewCore(OrcxEffectGraph graph, IReadOnlyList<OrcxActionInfo>? catalog)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"// 触发：{graph.On}{(graph.OncePerTurn ? "（每回合一次）" : "")}");
@@ -407,7 +505,9 @@ public static class OrcxEffectGraphCompiler
                 }
             }
 
-            var cond = node.Condition is { } c && !string.IsNullOrWhiteSpace(c.Lhs) ? $"  // 若 {c.Lhs} {c.Op} {c.Rhs}" : "";
+            var cond = node.RawCondition is not null
+                ? $"  // 若 {node.RawCondition.ToJsonString()}"
+                : node.Condition is { } c && !string.IsNullOrWhiteSpace(c.Lhs) ? $"  // 若 {c.Lhs} {c.Op} {c.Rhs}" : "";
             if (byOp is not null && byOp.TryGetValue(node.Op ?? "", out var info))
             {
                 var parts = new List<string>();
@@ -450,51 +550,13 @@ public static class OrcxEffectGraphCompiler
 
     // ── 校验（配合动作目录）─────────────────────────────────────
 
-    /// <summary>校验节点图与动作目录是否一致（未知 op、缺必填引脚、未知引脚、坏连线），返回问题列表。</summary>
+    /// <summary>校验节点图与动作目录是否一致（未知 op、缺必填引脚、未知引脚、坏连线），返回问题列表（字符串版，保留旧签名）。</summary>
     public static IReadOnlyList<string> Validate(OrcxEffectGraph graph, IReadOnlyList<OrcxActionInfo> catalog)
-    {
-        var issues = new List<string>();
-        if (!graph.IsRepresentable)
-        {
-            issues.Add("该效果不可无损转成节点图：" + graph.UnrepresentableReason);
-            return issues;
-        }
-        var byOp = catalog.ToDictionary(a => a.Op, StringComparer.Ordinal);
-        var seenIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var node in graph.Nodes)
-        {
-            if (string.IsNullOrWhiteSpace(node.Id) || !seenIds.Add(node.Id)) { issues.Add($"节点 Id 为空或重复：{node.Id}"); }
-            if (string.Equals(node.Kind, "action", StringComparison.OrdinalIgnoreCase))
-            {
-                if (!byOp.TryGetValue(node.Op ?? "", out var info))
-                {
-                    issues.Add($"节点 {node.Id}：未知动作 \"{node.Op}\"（不在当前动作目录中）。");
-                    continue;
-                }
-                foreach (var pin in info.Pins)
-                {
-                    var filled = node.Args.TryGetValue(pin.Name, out var v) && !string.IsNullOrWhiteSpace(v)
-                                 || graph.Edges.Any(e => e.ToNodeId == node.Id && e.ToPort == pin.Name);
-                    if (pin.Required && !filled) { issues.Add($"节点 {node.Id}（{info.Title}/{info.Op}）：缺少必填引脚 \"{pin.Label}\"（{pin.Name}）。"); }
-                }
-                var known = info.Pins.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-                foreach (var key in node.Args.Keys)
-                {
-                    if (!known.Contains(key)) { issues.Add($"节点 {node.Id}（{info.Title}/{info.Op}）：未知引脚 \"{key}\"。"); }
-                }
-            }
-            else if (string.Equals(node.Kind, "bind", StringComparison.OrdinalIgnoreCase))
-            {
-                if (string.IsNullOrWhiteSpace(node.Op)) { issues.Add($"取值节点 {node.Id} 表达式为空。"); }
-            }
-        }
-        foreach (var edge in graph.Edges)
-        {
-            if (!graph.Nodes.Any(n => n.Id == edge.FromNodeId)) { issues.Add($"连线引用了不存在的起点节点 {edge.FromNodeId}。"); }
-            if (!graph.Nodes.Any(n => n.Id == edge.ToNodeId)) { issues.Add($"连线引用了不存在的终点节点 {edge.ToNodeId}。"); }
-        }
-        return issues;
-    }
+        => Validate(graph, catalog, library: null);
+
+    /// <summary>校验节点图（含共享子图引用与分组）；返回问题列表（字符串版，保留旧签名）。</summary>
+    public static IReadOnlyList<string> Validate(OrcxEffectGraph graph, IReadOnlyList<OrcxActionInfo> catalog, OrcxSharedSubgraphLibrary? library)
+        => Diagnose(graph, catalog, library).Select(d => d.Message).ToArray();
 
     // ── 内部工具 ────────────────────────────────────────────────
 

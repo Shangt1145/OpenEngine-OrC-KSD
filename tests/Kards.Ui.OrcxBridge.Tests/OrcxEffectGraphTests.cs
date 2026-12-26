@@ -187,7 +187,7 @@ public class OrcxEffectGraphTests
     }
 
     [Fact]
-    public void ComplexIf_MarksUnrepresentableToAvoidDataLoss()
+    public void ComplexIf_IsPreservedOnNodeAndRoundTrips()
     {
         var effect = new JsonObject
         {
@@ -200,7 +200,15 @@ public class OrcxEffectGraphTests
             }),
         };
         var graph = OrcxEffectGraphCompiler.FromEffect(effect, Catalog);
-        Assert.False(graph.IsRepresentable);
-        Assert.Contains("复杂 if", graph.UnrepresentableReason);
+        Assert.True(graph.IsRepresentable, graph.UnrepresentableReason);
+        var node = graph.Nodes.Single(n => n.Kind == "action");
+        Assert.NotNull(node.RawCondition);
+        Assert.Null(node.Condition);
+
+        var compiled = OrcxEffectGraphCompiler.CompileToEffect(graph, Catalog);
+        Assert.Equal("{\"all\":[]}", compiled["steps"]![0]!["if"]!.ToJsonString());
+        Assert.Equal(1L, compiled["steps"]![0]!["args"]!["count"]!.GetValue<long>());
+        var rt = OrcxEffectGraphCompiler.CompileToEffect(OrcxEffectGraphCompiler.FromEffect(compiled, Catalog), Catalog);
+        Assert.True(JsonNode.DeepEquals(compiled, rt));
     }
 }
