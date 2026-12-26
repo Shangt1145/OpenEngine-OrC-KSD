@@ -1,0 +1,27 @@
+(() => {
+  const snapshot = window.orcSnapshot;
+  const key = 'orc.collection.decks.v1';
+  const read = () => JSON.parse(localStorage.getItem(key) || '[]');
+  const write = decks => {
+    localStorage.setItem(key, JSON.stringify(decks));
+    return {ok:true, decks};
+  };
+  async function api(path) {
+    const response = await fetch('/api/' + path, {cache:'no-store'});
+    if (!response.ok) throw new Error('读取失败 ' + response.status);
+    return response.json();
+  }
+  window.collectionStore = snapshot ? {
+    cards: async () => snapshot,
+    decks: async () => ({decks:read()}),
+    art: id => snapshot.images[id],
+    save: async (name,cardIds) => write([...read().filter(d=>d.name!==name),{name,cardIds,filePath:name}]),
+    remove: async id => write(read().filter(d=>d.filePath!==id))
+  } : {
+    cards: () => api('cards'),
+    decks: () => api('decks'),
+    art: id => '/api/art/' + encodeURIComponent(id),
+    save: (name,ids) => api('deck/save?name='+encodeURIComponent(name)+'&cards='+encodeURIComponent(ids.join(','))),
+    remove: id => api('deck/delete?file='+encodeURIComponent(id))
+  };
+})();

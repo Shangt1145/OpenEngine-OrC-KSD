@@ -65,7 +65,7 @@
   }
 
   function updateCounts(rendered, total, renderMs) {
-    countsEl.textContent = `${total} 张 · 已渲染 ${rendered} · ${renderMs.toFixed(1)}ms`;
+    countsEl.textContent = `${total} 张`;
   }
 
   function applyFilter(resetScroll = true) {
@@ -98,7 +98,7 @@
     el.className = 'card';
     el.dataset.id = c.id;
     const art = c.art
-      ? `<img loading="lazy" decoding="async" alt="" src="/api/art/${encodeURIComponent(c.id)}" onerror="this.remove()">`
+      ? `<img loading="lazy" decoding="async" alt="" src="${esc(collectionStore.art(c.id))}" onerror="this.remove()">`
       : '';
     el.innerHTML = `
       <div class="card-art">
@@ -176,7 +176,7 @@
       return;
     }
     const art = c.art
-      ? `<img alt="" src="/api/art/${encodeURIComponent(c.id)}" onerror="this.remove()">`
+      ? `<img alt="" src="${esc(collectionStore.art(c.id))}" onerror="this.remove()">`
       : '';
     const stats = c.type === 'unit'
       ? `<div class="detail-stats"><span>攻击 <b>${c.attack ?? '-'}</b></span><span>防御 <b>${c.defense ?? '-'}</b></span><span>费用 <b>${c.cost}</b></span></div>`
@@ -267,6 +267,7 @@
     savedDecksEl.querySelectorAll('.saved-deck').forEach(row => {
       const d = savedDecks[Number(row.dataset.index)];
       row.querySelector('.deck-load').addEventListener('click', () => {
+        deckNameInput.value=d.name;
         deck = (d.cardIds || []).slice();
         renderDeck();
         toast(`已载入牌组：${d.name}`);
@@ -281,9 +282,8 @@
       const name = deckNameInput.value.trim();
       if (!name) { throw new Error('请先填写牌组名称'); }
       if (!deck.length) { throw new Error('牌组至少需要 1 张卡'); }
-      const url = `/api/deck/save?name=${encodeURIComponent(name)}&cards=${encodeURIComponent(deck.join(','))}`;
-      const res = await fetch(url, { cache: 'no-store' });
-      const data = await res.json();
+      if(savedDecks.some(d=>d.name===name) && !confirm('覆盖同名牌组？')) return;
+      const data = await collectionStore.save(name,deck);
       if (!data.ok) { throw new Error(data.error || '保存失败'); }
       savedDecks = data.decks || [];
       renderSavedDecks();
@@ -298,8 +298,8 @@
   async function deleteDeck(filePath) {
     window.__orcLastOp = { type: 'delete', done: false, ok: false, error: '' };
     try {
-      const res = await fetch(`/api/deck/delete?file=${encodeURIComponent(filePath)}`, { cache: 'no-store' });
-      const data = await res.json();
+      if(!window.orcChecking && !confirm('确认删除这副牌组？')) return;
+      const data = await collectionStore.remove(filePath);
       if (!data.ok) { throw new Error(data.error || '删除失败'); }
       savedDecks = data.decks || [];
       renderSavedDecks();
@@ -516,8 +516,7 @@
   async function init() {
     try {
       const [cardsRes, decksRes] = await Promise.all([
-        fetch('/api/cards', { cache: 'no-store' }).then(r => r.json()),
-        fetch('/api/decks', { cache: 'no-store' }).then(r => r.json()),
+        collectionStore.cards(), collectionStore.decks(),
       ]);
       allCards = cardsRes.cards || [];
       cardMap = new Map(allCards.map(c => [c.id, c]));

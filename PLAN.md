@@ -60,3 +60,7 @@ P2 已接通作战室、两套预设、已保存的 DIY 牌组、结算与重开
 - 图鉴与组牌共用卡池、条件筛选、插画和文字详情，支持新建、加载、增减、保存和选中牌组出战。沿用 v5 牌组存储。
 - 锁脚本构建零警告零错误。--verify-entry 隔离工作区通过单卡试打、图鉴搜索、卡图读取、组牌增减与存储回读、主页到对战及两局结算再战。后续重点是卡面网格、费用曲线、局外设置及外观。
 - 2026-12-26：新增独立 --collection-prototype OpenEngine GPU 收藏页面验证，真实卡池只读、临时牌组。评估与限制见 UI技术验证.md。后续以同范围 Avalonia 原型检验实际窗口集成和交互成本，再确定局外 UI 路线。
+
+## 2026-12-26 双端 UI 重新由 GPT 接管
+指挥部的卡牌收藏进入 WebView2，原我的牌组保留。Windows 用 v5 服务，离线页面用基础卡池快照与浏览器本地存储。Client.exe --export-mobile 生成同目录 OrC-Mobile.html。--verify-collection-web 与 --verify-mobile 分别验证，两者均在 Windows 通过。移动设备真机、移动对战、牌组跨端同步未验证或未接入。
+页面通过 web/collection/store.js 的 cards、art、decks、save、remove 访问数据。未来 OE 页面直接绑定 OrcxV5ContentService 与 OrcxPoolCard、OrcxV5DeckInfo，替换 Headquarters.Browse 的入口和视图。布局、触控与输入届时仍需重做。下一步验证真机浏览器、移动宿主、返回与软键盘。

@@ -10,7 +10,7 @@
   <div id="app">
     <header class="topbar">
       <div class="brand">OrC <span>/ KSD</span></div>
-      <div class="title">卡牌收藏 <em>WebView2 验证</em></div>
+      <div class="title">卡牌收藏</div>
       <div class="counts" id="counts">加载中…</div>
     </header>
 
@@ -64,7 +64,7 @@
       </aside>
     </main>
 
-    <footer class="hint">滚轮 / 触摸滚动 · 单击查看 · 双击加入牌组 · Esc 取消搜索 · 输入法组合期间不触发筛选</footer>
+    <footer class="hint">单击查看详情　·　双击加入牌组　·　Esc 取消搜索</footer>
   </div>
   <div class="toast" id="toast" hidden></div>
   <script>
@@ -72,6 +72,7 @@
     window.addEventListener('error', e => window.__orcErrors.push(String(e.message || e.error)));
     window.addEventListener('unhandledrejection', e => window.__orcErrors.push('reject: ' + String(e.reason)));
   </script>
+  <script src="store.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

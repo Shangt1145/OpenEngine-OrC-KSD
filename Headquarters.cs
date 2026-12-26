@@ -77,7 +77,7 @@ internal sealed class Headquarters : CommandPage
         LabelAt("对手    AI 联合兵种",38,327,330,28,11,Muted);
         AcceptButton=ActionAt("选择牌组并出战     →",37,386,270,60,()=>DialogResult=DialogResult.OK,true);
         ActionAt("01     我的牌组",36,508,307,62,()=>Browse(true));
-        ActionAt("02     卡牌图鉴",358,508,326,62,()=>Browse(false));
+        ActionAt("02     卡牌收藏",358,508,326,62,()=>Browse(false));
         ActionAt("03     DIY 工坊    ↗",699,508,325,62,()=>Sortie.OpenStudio(this));
         inventory=LabelAt("",36,580,900,36,10,Muted);
         Activated+=(_,_)=>RefreshDecks();
@@ -101,6 +101,7 @@ internal sealed class Headquarters : CommandPage
 
     private void Browse(bool build)
     {
+        if(!build && CollectionWebPrototype.Run(false,this)==0) return;
         using var archive=new CardArchive(service,build);
         if(archive.ShowDialog(this)!=DialogResult.OK) return;
         int index=service.ListV5Decks().ToList().FindIndex(d=>d.FilePath==archive.SavedPath);

@@ -12,7 +12,7 @@ using Microsoft.Web.WebView2.WinForms;
 /// 页面资源在 web/collection/，通过虚拟主机 https://orc.local 提供；数据/卡图/牌组读写经 /api/* 走 OrcxV5ContentService。
 /// 入口：--collection-web（交互查看） / --verify-collection-web（隔离工作区自动验收 + 截图）。
 /// </summary>
-internal sealed class CollectionWebPrototype
+internal sealed partial class CollectionWebPrototype
 {
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -223,6 +223,8 @@ internal sealed class CollectionWebPrototype
                 {
                     return BytesResponse(env, 404, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ErrorJson("art not found")), noStore: true);
                 }
+                if(file==CardFaces.FindArt(id))
+                    return BytesResponse(env,200,"image/jpeg",Thumbnail(id,file),noStore:false);
                 var ext = Path.GetExtension(file).ToLowerInvariant();
                 var mime = ext switch
                 {
@@ -264,7 +266,7 @@ internal sealed class CollectionWebPrototype
         return env.CreateWebResourceResponse(new MemoryStream(bytes), status, status == 200 ? "OK" : "Error", headers);
     }
 
-    internal static int Run(bool check)
+    internal static int Run(bool check,Form? owner=null,bool offline=false)
     {
         var basePack = OrcxV5ContentService.ResolveBasePackRoot();
         string? verifyWorkspace = null;
@@ -287,7 +289,7 @@ internal sealed class CollectionWebPrototype
         var exitCode = 0;
         using var form = new Form
         {
-            Text = "OrC-KSD / 卡牌收藏 WebView2 验证",
+            Text = "OrC-KSD / 卡牌收藏",
             ClientSize = new Size(1280, 820),
             MinimumSize = new Size(360, 560),
             StartPosition = FormStartPosition.CenterScreen,
@@ -331,7 +333,8 @@ internal sealed class CollectionWebPrototype
                     nav.TrySetResult(e.IsSuccess);
                 }
                 core.NavigationCompleted += OnNav;
-                core.Navigate("https://orc.local/index.html");
+                if(check) await core.AddScriptToExecuteOnDocumentCreatedAsync("window.orcChecking=true");
+                core.Navigate(offline?new Uri(Path.Combine(AppContext.BaseDirectory,"OrC-Mobile.html")).AbsoluteUri:"https://orc.local/index.html");
                 var navOk = await nav.Task.WaitAsync(TimeSpan.FromSeconds(20));
                 if (!navOk)
                 {
@@ -345,7 +348,7 @@ internal sealed class CollectionWebPrototype
 
                 if (check)
                 {
-                    exitCode = await RunVerifyAsync(form, webView, app).ConfigureAwait(true) ? 0 : 1;
+                    exitCode = await RunVerifyAsync(form, webView, app,offline).ConfigureAwait(true) ? 0 : 1;
                     form.Close();
                 }
             }
@@ -357,10 +360,10 @@ internal sealed class CollectionWebPrototype
             }
         };
 
-        Application.Run(form);
+        if(owner==null) Application.Run(form); else form.ShowDialog(owner);
         if (verifyWorkspace is not null) { TryDeleteDir(verifyWorkspace); }
         if (verifyUserData is not null) { TryDeleteDir(verifyUserData); }
-        return check ? exitCode : 0;
+        return exitCode;
     }
 
     private static void TryDeleteDir(string dir)
@@ -405,7 +408,7 @@ internal sealed class CollectionWebPrototype
         await webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
     }
 
-    private static async Task<bool> RunVerifyAsync(Form form, WebView2 webView, CollectionWebPrototype app)
+    private static async Task<bool> RunVerifyAsync(Form form, WebView2 webView, CollectionWebPrototype app,bool offline)
     {
         // 1) 初始加载：卡池数量与虚拟化渲染数量
         var d0 = await DebugAsync(webView);
@@ -554,7 +557,9 @@ internal sealed class CollectionWebPrototype
             throw new InvalidOperationException("保存牌组失败：" + StrOf(saveOp, "error"));
         }
         var persisted = app.service.ListV5Decks().FirstOrDefault(d => d.Name == "WebVerifyDeck");
-        if (persisted is null || persisted.CardIds.Count != 2)
+        if(offline && await EvalAsync(webView,"JSON.parse(localStorage.getItem('orc.collection.decks.v1'))[0].cardIds.length")!="2")
+            throw new InvalidOperationException("离线存储校验失败");
+        if (!offline && (persisted is null || persisted.CardIds.Count != 2))
         {
             throw new InvalidOperationException("保存牌组未落盘到 bridge 工作区。");
         }
@@ -579,6 +584,8 @@ internal sealed class CollectionWebPrototype
         {
             throw new InvalidOperationException("删除牌组失败：" + StrOf(delOp, "error"));
         }
+        if(offline && await EvalAsync(webView,"localStorage.getItem('orc.collection.decks.v1')==='[]'")!="true")
+            throw new InvalidOperationException("离线删除失败");
         if (app.service.ListV5Decks().Any(d => d.Name == "WebVerifyDeck"))
         {
             throw new InvalidOperationException("删除牌组后仍存在于 bridge 工作区。");

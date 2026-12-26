@@ -1,0 +1,48 @@
+using Kards.Ui.OrcxBridge;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+internal sealed partial class CollectionWebPrototype
+{
+    private static byte[] Thumbnail(string id,string path)
+    {
+        using var bitmap=new Bitmap(320,210);
+        using(var g=Graphics.FromImage(bitmap))
+            CardFaces.Picture(g,id,path,"","unit",new Rectangle(0,0,320,210));
+        using var buffer=new MemoryStream();
+        bitmap.Save(buffer,System.Drawing.Imaging.ImageFormat.Jpeg);
+        return buffer.ToArray();
+    }
+
+    internal static int Export()
+    {
+        // Build from an empty workspace so private projects and decks stay on the PC.
+        var folder=Path.Combine(AppContext.BaseDirectory,"export-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var app=new CollectionWebPrototype(new OrcxV5ContentService(OrcxV5ContentService.ResolveBasePackRoot(),folder));
+            var data=JsonNode.Parse(app.cardsJson)!.AsObject();
+            var images=new JsonObject();
+            foreach(var card in app.pool)
+            {
+                if(!app.resolvedArt.TryGetValue(card.CardId,out var path)) continue;
+                images[card.CardId]="data:image/jpeg;base64,"+Convert.ToBase64String(Thumbnail(card.CardId,path));
+            }
+            data["images"]=images;
+            string Read(string name)=>File.ReadAllText(Path.Combine(app.webRoot,name));
+            string css=Read("styles.css");
+            css=css[..css.IndexOf("@font-face",StringComparison.Ordinal)]+css[css.IndexOf("* { box-sizing",StringComparison.Ordinal)..];
+            string html=Read("index.html")
+                .Replace("<link rel=\"stylesheet\" href=\"styles.css\">","<style>"+css+"</style>")
+                .Replace("卡牌收藏</div>","离线收藏</div>")
+                .Replace("<script src=\"store.js\"></script>","<script>window.orcSnapshot="+data.ToJsonString()+";</script><script>"+Read("store.js")+"</script>")
+                .Replace("<script src=\"app.js\"></script>","<script>"+Read("app.js")+"</script>");
+            var output=Path.Combine(AppContext.BaseDirectory,"OrC-Mobile.html");
+            File.WriteAllText(output,html);
+            Console.WriteLine($"MOBILE OK cards={app.pool.Count} art={images.Count} bytes={new FileInfo(output).Length}");
+            return 0;
+        }
+        finally {Directory.Delete(folder,true);}
+    }
+}

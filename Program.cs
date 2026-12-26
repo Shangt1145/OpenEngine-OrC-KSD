@@ -27,6 +27,8 @@ internal static class Program
                 return Lobby(args,options,null);
             }
             ApplicationConfiguration.Initialize();
+            if(args.Contains("--verify-mobile")) return CollectionWebPrototype.Run(true,null,true);
+            if(args.Contains("--export-mobile")) return CollectionWebPrototype.Export();
             if(args.Contains("--collection-prototype") || args.Contains("--verify-collection"))
                 return CollectionPrototype.Run(args.Contains("--verify-collection"));
             if(args.Contains("--collection-web") || args.Contains("--verify-collection-web"))

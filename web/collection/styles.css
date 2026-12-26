@@ -748,3 +748,13 @@ body[data-layout="compact"] .btn-primary,
 body[data-layout="compact"] .btn-ghost { height: 34px; font-size: 12px; }
 body[data-layout="compact"] .hint { display: none; }
 body[data-layout="compact"] .saved-decks { max-height: 70px; }
+
+#app { height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+@media(max-width:760px) {
+  body[data-layout="compact"] .side { overflow-y:auto; display:block; }
+  body[data-layout="compact"] .deck-panel { min-height:280px; }
+  body[data-layout="compact"] .detail { max-height:none; }
+  body[data-layout="compact"] input {font-size:16px;}
+  body[data-layout="compact"] .saved-decks {max-height:140px;}
+  .deck-row button, .saved-deck button {min-height:36px;}
+}
