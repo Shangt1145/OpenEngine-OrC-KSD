@@ -51,9 +51,11 @@ internal static class Program
         {
             if(options==null)
             {
-                using var menu=new Sortie(service,index);
+                using var home=new Headquarters(service,index,test!=null);
+                if(home.ShowDialog()!=DialogResult.OK) return 0;
+                using var menu=new Sortie(service,home.SelectedDeck);
                 if(test!=null) menu.Shown+=(_,_)=>{EntryCheck.Capture(menu,"sortie");menu.AcceptButton!.PerformClick();};
-                if(menu.ShowDialog()!=DialogResult.OK) return 0;
+                if(menu.ShowDialog()!=DialogResult.OK) {if(test!=null) return 1;continue;}
                 index=menu.Index;
                 try {options=menu.SelectDeck(service); if(menu.IsDiy) owned=options.RuntimePackDir;}
                 catch(Exception e) when(test==null){MessageBox.Show(e.Message,"无法使用牌组");continue;}

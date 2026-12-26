@@ -111,7 +111,13 @@ internal sealed class Sortie : Form
         };
         decks.SelectedIndex=Math.Clamp(selected,0,choices.Count-1);
 
-        ActionButton("DIY 工坊",42,480,165,DialogResult.None).Click+=(_,_)=>{
+        ActionButton("DIY 工坊",42,480,165,DialogResult.None).Click+=(_,_)=>OpenStudio(this);
+        ActionButton("返回主页",535,480,158,DialogResult.Cancel);
+        ActionButton("开始对战",713,480,187,DialogResult.OK,true);
+    }
+
+    internal static void OpenStudio(Form owner)
+    {
             try
             {
                 var dir=new DirectoryInfo(AppContext.BaseDirectory);
@@ -120,9 +126,7 @@ internal sealed class Sortie : Form
                 var exe=new[]{"OrC.Studio.exe",@"bin\Debug\net8.0-windows\OrC.Studio.exe"}.Select(n=>Path.Combine(root,n)).First(File.Exists);
                 using var process=Process.Start(new ProcessStartInfo(exe){WorkingDirectory=Path.GetDirectoryName(exe)!});
             }
-            catch(Exception ex){MessageBox.Show(this,"无法打开 DIY 工坊\n"+ex.Message);}
-        };
-        ActionButton("开始对战",713,480,187,DialogResult.OK,true);
+            catch(Exception ex){MessageBox.Show(owner,"无法打开 DIY 工坊\n"+ex.Message);}
     }
 
     internal OrcxMatchOptions SelectDeck(OrcxV5ContentService service)

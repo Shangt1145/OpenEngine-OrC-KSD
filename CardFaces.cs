@@ -38,8 +38,11 @@ internal sealed class CardFaces
     }
 
     private static void Picture(Graphics g,UiCardDefinition def,Rectangle box)
+        => Picture(g,def.CardId,def.ArtPath,def.NameEn,def.CardType,box);
+
+    internal static void Picture(Graphics g,string id,string? path,string name,string type,Rectangle box)
     {
-        if (!File.Exists(def.ArtPath))
+        if (!File.Exists(path))
         {
             // Local schematic insert for a card with no illustration.
             var state=g.Save();
@@ -52,7 +55,7 @@ internal sealed class CardFaces
             for(int i=-250;i<=250;i+=50) { g.DrawLine(grid,i,-260,i,260);g.DrawLine(grid,-250,i,250,i); }
             using var pen=new Pen(Color.FromArgb(208,215,202,158),8);
             g.SmoothingMode=SmoothingMode.AntiAlias;
-            if(def.CardType=="counter")
+            if(type=="counter")
             {
                 for(int i=1;i<=3;i++) g.DrawEllipse(grid,-55*i,-55*i,110*i,110*i);
                 g.DrawLine(pen,0,0,116,-116);
@@ -65,12 +68,12 @@ internal sealed class CardFaces
                 g.DrawLine(pen,-88,-75,88,31);
                 g.DrawLine(pen,88,-75,-88,31);
             }
-            DrawText(g,def.NameEn,new(-214,56,428,53),27,Brushes.Wheat);
+            DrawText(g,name,new(-214,56,428,53),27,Brushes.Wheat);
             g.Restore(state);
             return;
         }
-        using var image=Image.FromFile(def.ArtPath);
-        if(!string.Equals(def.ArtPath,FindArt(def.CardId),StringComparison.OrdinalIgnoreCase))
+        using var image=Image.FromFile(path);
+        if(!string.Equals(path,FindArt(id),StringComparison.OrdinalIgnoreCase))
         {
             float factor=Math.Min((float)image.Width/box.Width,(float)image.Height/box.Height);
             float cw=box.Width*factor,ch=box.Height*factor;
