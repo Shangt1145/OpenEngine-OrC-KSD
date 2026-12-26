@@ -1273,12 +1273,13 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
                     if (target==default) continue;
                     if (!ready) { reasons[target.Value]=CanPayOperation(unit) ? "本回合无法攻击" : "指挥点不足"; continue; }
                     if (!IsLegalAttackTarget(unit,target,out var why)) { reasons[target.Value]=why; continue; }
+                    var totalOpCost = (int)(OperationCost(unit) + TargetTaxOf(target));
                     if (Kernel.HasTag(target,"hq"))
                     {
                         int damage=(int)EffectiveAttackOf(unit,target);
                         attackPreviews.Add(new UiAttackPreview(unit.Value,target.Value,damage,0,
                             Num(Kernel.GetField(target,"health"))<=damage,false)
-                        { DefenderRemaining=Math.Max(0,(int)Num(Kernel.GetField(target,"health"))-damage) });
+                        { DefenderRemaining=Math.Max(0,(int)Num(Kernel.GetField(target,"health"))-damage), TotalOpCost=totalOpCost });
                         continue;
                     }
                     var atk = Math.Max(0,(int)EffectiveAttackOf(unit,target)-HeavyArmor(target));
@@ -1290,7 +1291,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
                     if (HasKeyword(target,"ambush") && Num(Kernel.GetField(target,"ambushTurn") ?? -1L)!=turnNow &&
                         counterDealt>=myHp) atk=0;
                     attackPreviews.Add(new UiAttackPreview(unit.Value, target.Value, atk, counterDealt, hp <= atk, myHp <= counterDealt)
-                    { DefenderRemaining=Math.Max(0,hp-atk), AttackerRemaining=Math.Max(0,myHp-counterDealt) });
+                    { DefenderRemaining=Math.Max(0,hp-atk), AttackerRemaining=Math.Max(0,myHp-counterDealt), TotalOpCost=totalOpCost });
                 }
             }
 

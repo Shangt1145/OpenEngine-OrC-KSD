@@ -7,6 +7,8 @@ public sealed record UiAttackPreview(string AttackerUid, string DefenderUid,
 {
     public int? DefenderRemaining { get; init; }
     public int? AttackerRemaining { get; init; }
+    /// <summary>本次攻击的含目标税总行动费（基础 operationCost + 钳击目标税等附加费，来自桥接 IsLegalAttackTarget/规则 AttackTargetTax）；客户端预扣应以本值为准。</summary>
+    public int? TotalOpCost { get; init; }
 }
 /// <summary>A single-target order and its current candidates, supplied by the effect adapter.</summary>
 public sealed record UiOrderTargeting(string Uid, IReadOnlyList<string> TargetUids);
