@@ -348,6 +348,7 @@ internal sealed partial class CollectionWebPrototype
         using var form = new Form
         {
             Text = "OrC-KSD",
+            Icon = GameBrand.Icon,
             ClientSize = new Size(1280, menu!=null?720:820),
             MinimumSize = new Size(360, 320),
             StartPosition = FormStartPosition.CenterScreen,

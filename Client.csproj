@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>OrcBrand.ico</ApplicationIcon>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -24,5 +25,8 @@
     <Compile Remove="bridge\**;studio\**;tests\**" />
     <None Remove="studio\**;tests\**" />
     <EmbeddedResource Remove="bridge\**;studio\**;tests\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="OrcBrand.ico" LogicalName="OrcBrand.ico" />
   </ItemGroup>
 </Project>

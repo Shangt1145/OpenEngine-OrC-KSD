@@ -190,7 +190,10 @@
     if(selectedFile)chosen=decks.findIndex(d=>d.filePath===selectedFile);
     if(!decks[chosen])chosen=0;
     shell.dataset.page=page;
-    shell.innerHTML=`<header><button id="logo" aria-label="返回总部">★</button><b>本地指挥官</b><span data-card-count>◆  ${cards.size || '…'} 张</span></header>
+    shell.innerHTML=`<header><button id="logo" aria-label="返回总部"><svg viewBox="0 0 160 160"><g>
+<path fill="#f4edd8" d="M22 17H84L62 42H48V80L66 60L137 143H103L65 99L48 118H70L91 143H22Z"/>
+<path fill="#ff522a" d="M73 55L101 27L91 17H142V68L128 54L95 81Z"/>
+</g></svg></button><b>本地指挥官</b><span data-card-count>◆  ${cards.size || '…'} 张</span></header>
       <div class="board">${page==='room'?
       '<nav class="modes"></nav><div class="grid"></div><div class="tools"></div><section class="selected"><h2></h2><i></i><p></p><strong>训练模式</strong></section>':
       ''}</div>
@@ -210,19 +213,18 @@
     stage.innerHTML=`
       <video hidden muted playsinline></video>
       <canvas width="1920" height="1080"></canvas>
-      <div class="insignia" hidden>
-        <svg viewBox="0 0 260 158" aria-hidden="true">
-          <g fill="#111918" stroke="#d7b778" stroke-width="3">
-            <rect class="wing" x="87" y="25" width="86" height="116" rx="6"/>
-            <rect class="wing right" x="87" y="25" width="86" height="116" rx="6"/>
-            <rect x="87" y="15" width="86" height="116" rx="6"/>
-            <path stroke-width="1" d="M94 22H166V124H94Z"/>
-          </g>
-          <path fill="#f6dfac" d="M130 42L137 64L160 64L141 78L149 100L130 86L111 100L119 78L100 64L123 64Z"/>
-        </svg>
-        <div class="wordmark">OrC<span>-</span>KSD</div>
-        <div class="rule">◆</div>
-      </div>
+      <div class="insignia" hidden><div class="brandLock" role="img" aria-label="OrC-KSD"><svg id="orc-symbol" viewBox="0 0 160 160"><g id="orc-glyph">
+<path id="orc-back" fill="#f4edd8" d="M22 17H84L62 42H48V80L66 60L137 143H103L65 99L48 118H70L91 143H22Z"/>
+<path id="orc-dart" fill="#ff522a" d="M73 55L101 27L91 17H142V68L128 54L95 81Z"/>
+</g></svg>
+<svg id="orc-name" viewBox="0 0 515 100"><g fill="#f4edd8" fill-rule="evenodd">
+<path d="M0 19L15 4H66L81 19V81L66 96H15L0 81ZM25 25V75H56V25Z"/>
+<path d="M93 30H115V41L127 30H146V52H118V96H93Z"/>
+<path d="M233 38H208V25H179V75H208V62H233V81L218 96H169L154 81V19L169 4H218L233 19Z"/>
+<path fill="#ff522a" d="M243 43H276L270 59H237Z"/>
+<path d="M283 4H308V38L336 4H365L328 47L368 96H337L308 59V96H283Z"/>
+<path d="M370 18L384 4H440V25H394V39H428L441 52V82L427 96H369V75H417V60H384L370 46Z"/>
+<path d="M452 4H499L515 20V80L499 96H452ZM476 25V75H491V25Z"/></g></svg></div></div>
       <small><kbd>空格</kbd> 跳过</small>`;
     document.body.append(stage);
     stage.showModal();

@@ -769,7 +769,8 @@ body[data-layout="compact"] .saved-decks { max-height: 70px; }
 #command button:disabled{opacity:.68;cursor:default}
 #command header{height:8%;background:#242321 url(felt.jpg) center/cover;border-bottom:1px solid #998668;display:flex;align-items:center;gap:3%;font-size:1.5cqw;box-shadow:0 3px 7px #0009}
 #command header button{height:100%;width:9%;color:#e3b358}
-#command #logo{font-size:3cqw;background:linear-gradient(transparent 39%,#ba833e 40% 44%,transparent 45% 50%,#ba833e 51% 54%,transparent 55%)}
+#command #logo{background:transparent}
+#command #logo svg{display:block;height:78%;width:auto;margin:auto;pointer-events:none}
 #command #exit{margin-left:auto;color:inherit}
 #command .board{height:92%;position:relative;animation:enter .28s ease-out}
 @keyframes enter{from{opacity:0;transform:translateY(1.3cqh)}}
@@ -964,23 +965,21 @@ body[data-layout="compact"] .saved-decks { max-height: 70px; }
 }
 #startup small {position:absolute;bottom:4%;right:3%;color:#ddd9cd;opacity:.72;font:clamp(12px,1.7vmin,20px) "Microsoft YaHei",sans-serif}
 #startup kbd {border:1px solid #afa999;border-radius:4px;padding:.1em .55em;font:inherit;margin-right:.4em}
-#startup .insignia:not([hidden]) {
-  height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;
-  background:radial-gradient(ellipse at 50% 46%,#21312d 0%,#0b1111 43%,black 78%);
-  animation:brandReveal 2.2s ease both;
+#startup .insignia:not([hidden]) {height:100%;display:grid;place-items:center;background:#070a0b}
+#startup .brandLock {
+  display:flex;align-items:center;gap:4%;width:min(52vw,92vh);
+  --settle:cubic-bezier(.215,.61,.355,1);
+  animation:orcAlign .51s .71s var(--settle) both,orcFade .27s 1.93s ease both;
 }
-#startup svg {width:36vmin;height:22vmin}
-#startup .wing {transform-origin:130px 137px;animation:dealWing .68s cubic-bezier(.24,.9,.3,1.15) both;--angle:-28deg}
-#startup .right {--angle:28deg}
-#startup .wordmark {
-  font:900 10vmin/1.2 "Arial Black",sans-serif;letter-spacing:.045em;
-  text-shadow:0 .05em .15em #0008;animation:markRise .58s .2s ease-out both;
+#orc-symbol {width:25%;flex:none;overflow:visible}
+#orc-back {transform-origin:80px 80px;animation:orcDeal .47s .08s var(--settle) both}
+#orc-dart {animation:orcStrike .35s .42s var(--settle) both}
+#orc-name {width:71%;animation:orcWrite .51s .71s var(--settle) both}
+@keyframes orcDeal {from {opacity:0;transform:translate(-48px,30px) rotate(-13deg)}}
+@keyframes orcStrike {from {opacity:0;transform:translate(-45px,45px)}}
+@keyframes orcAlign {from {transform:translateX(37.5%)}}
+@keyframes orcWrite {from {opacity:0;clip-path:inset(0 100% 0 0)} to {clip-path:inset(0)}}
+@keyframes orcFade {to {opacity:0}}
+@media (prefers-reduced-motion:reduce) {
+  #startup .brandLock,#orc-back,#orc-dart,#orc-name {animation:none}
 }
-#startup .wordmark span {color:#d7b778}
-#startup .rule {display:flex;align-items:center;gap:1.3vmin;color:#d7b778;font-size:1.6vmin;margin-top:1vmin}
-#startup .rule::before,#startup .rule::after {content:"";width:21vmin;height:1px;background:linear-gradient(90deg,transparent,#d7b778);transform-origin:right;animation:extendRule .55s .38s ease-out both}
-#startup .rule::after {rotate:180deg;transform-origin:center}
-@keyframes extendRule {from {scale:0 1}}
-@keyframes dealWing {from {transform:rotate(0)}to {transform:rotate(var(--angle))}}
-@keyframes markRise {from {opacity:0;transform:translateY(2vmin)}}
-@keyframes brandReveal {0%,100% {opacity:0} 15%,83% {opacity:1}}

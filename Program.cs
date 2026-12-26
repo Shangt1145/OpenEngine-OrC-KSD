@@ -259,6 +259,7 @@ internal static class Program
         {
             using var window = new GameWindow3D(engine,"OrC-KSD  /  对战",1280,720)
             {
+                Icon = GameBrand.Icon,
                 MinimumSize = new Size(820,500), CaptureMouseLookOnClick = false
             };
             using var miniGame = new MiniGameHost(window);
