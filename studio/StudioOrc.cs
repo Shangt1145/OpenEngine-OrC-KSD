@@ -48,7 +48,7 @@ public sealed partial class StudioMainForm
             {
                 var id = OrcxOrcDocument.Parse(_editor.Text).GetHeadText("id");
                 if (id.Length > 0) { return id; }
-                var compiled = _service.CompileOrcSource(_editor.Text, _currentProject?.RootPath);
+                var compiled = _service.CompileOrcSource(_editor.Text, activeProject?.RootPath);
                 return compiled.Card?.Head.Id ?? "";
             }
             return OrcxDiyDocument.Parse(_editor.Text).GetHeadText("id");
@@ -119,7 +119,7 @@ public sealed partial class StudioMainForm
         ApplyFormToOrc(orc);
         ApplyGraphToOrc(orc);
         newSource = orc.ToSource();
-        var compiled = _service.CompileOrcSource(newSource, _currentProject?.RootPath);
+        var compiled = _service.CompileOrcSource(newSource, activeProject?.RootPath);
         if (!compiled.Ok || compiled.Document is null)
         {
             var first = compiled.Diagnostics.FirstOrDefault(d => d.Severity == "error")?.Message ?? "Orc 源码编译失败";
@@ -218,7 +218,7 @@ public sealed partial class StudioMainForm
             WarnText("只读来源不能直接转换，请先复制到我的散卡或工程。");
             return;
         }
-        var source = _service.ConvertJsonToOrcSource(_editor.Text, out var diagnostics, _currentProject?.RootPath);
+        var source = _service.ConvertJsonToOrcSource(_editor.Text, out var diagnostics, activeProject?.RootPath);
         var errors = diagnostics.Where(d => d.Severity == "error").ToList();
         if (errors.Count > 0)
         {
@@ -237,12 +237,17 @@ public sealed partial class StudioMainForm
     {
         if (!Flush()) { return; }
         if (_currentFilePath is null) { return; }
-        var diagnostics = _service.ValidateSourceTextDetailed(_currentFilePath, _editor.Text, _currentProject?.RootPath);
+        var diagnostics = _service.ValidateSourceTextDetailed(_currentFilePath, _editor.Text, activeProject?.RootPath);
         var lines = diagnostics.Select(d =>
             (d.Severity == "warning" ? "⚠ " : "") +
             (d.Line > 0 ? $"第 {d.Line} 行 " : "") +
             $"[{d.Code}] {d.Message}").ToList();
         ShowErrors(lines);
+        var failure=diagnostics.FirstOrDefault(d=>d.Severity!="warning"&&d.Line>0);
+        if(failure!=null){
+            _errorList.SelectedIndex=Array.IndexOf(diagnostics.ToArray(),failure);
+            JumpFromSelectedError();
+        }
         var errors = diagnostics.Count(d => d.Severity != "warning");
         var warnings = diagnostics.Count(d => d.Severity == "warning");
         _statusLabel.Text = errors == 0

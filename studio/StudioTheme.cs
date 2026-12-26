@@ -24,7 +24,7 @@ public sealed partial class StudioMainForm
                 path.AddArc(x,y,10,10,start,90);
             path.CloseFigure();e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             using var fill=new SolidBrush(color);e.Graphics.FillPath(fill,path);
-            TextRenderer.DrawText(e.Graphics,Text,Font,r,!Enabled?Dim:main&&!hot&&!down?InkText:Fg,
+            TextRenderer.DrawText(e.Graphics,Text,Font,r,!Enabled?Dim:main&&!hot&&!down?InkText:Tag is string?ForeColor:Fg,
                 TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
             if(Focused&&ShowFocusCues)e.Graphics.DrawPath(Pens.Goldenrod,path);
         }
@@ -53,6 +53,7 @@ public sealed partial class StudioMainForm
         commands.Controls.AddRange(new Control[]{
             MenuButton("工程",("新建工程",NewProjectDialog),("打开目录",OpenProjectDirDialog),("新建 Mod",NewModInCurrent),("整包校验",CheckWholeProject)),
             MenuButton("卡包",("导出卡包",PackCurrentDialog),("安装卡包",InstallOrcpackDialog),("解包为工程",UnpackToProjectDialog)),
+            MenuButton("视图",("资源树    F6",()=>ToggleSide(0)),("卡面与检查器    F7",()=>ToggleSide(2))),
             MenuButton("编辑",("查找与替换    Ctrl+F",ShowFindReplace),("转换为 Orc",ConvertCurrentJsonToOrc),("高级试打",LaunchTrialDialog)),
             Tool("＋ 新建卡",NewCardInCurrent),Tool("校验",ValidateCurrent),Tool("保存",SaveCurrent)});
         var trial=Tool("▶   试打",RunTrial);trial.Dock=DockStyle.Right;trial.AutoSize=false;trial.Width=128;

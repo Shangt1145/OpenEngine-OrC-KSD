@@ -88,7 +88,7 @@ public sealed partial class StudioMainForm : Form
         _actionList.DoubleClick += (_, _) => InsertSelectedAction();
         _triggerList.DoubleClick += (_, _) => CopySelectedTrigger();
 
-        Shown += (_, _) => InitializeSources();
+        Shown += async (_, _) => await (startup=InitializeWorkspaceAsync());
         FormClosing += (_, e) =>
         {
             if ((_dirty || drafts.Count>0) && MessageBox.Show(this, "存在未保存标签页，确定放弃所有修改并退出吗？", "未保存修改", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
@@ -287,6 +287,8 @@ public sealed partial class StudioMainForm : Form
     {
         _ = Handle;
         InitializeSources();
+        RefreshActionCatalog();
+        OpenInitialFile();
         PerformLayout();
         VerifyIdeSmoke();
     }
@@ -298,7 +300,9 @@ public sealed partial class StudioMainForm : Form
             try { _currentProject = _service.OpenProject(_initialProjectDir!); } catch (Exception ex) { Warn("打开初始工程失败", ex); }
         }
         RefreshSourceSelector();
-        RefreshActionCatalog();
+    }
+    private void OpenInitialFile()
+    {
         if (!string.IsNullOrWhiteSpace(_initialFile) && File.Exists(_initialFile)) { OpenFile(_initialFile!); }
     }
 
@@ -401,9 +405,8 @@ public sealed partial class StudioMainForm : Form
             _graphs.Clear();_graphDirty=_formDirty=false;
             _centerTabs.SelectedIndex=0;
             _currentFilePath = path;
-            var previous=activeProject;
             activeProject=projects.TryGetValue(path,out var owner)?owner:_currentProject;
-            if(previous?.RootPath!=activeProject?.RootPath)RefreshActionCatalog();
+            if(catalogRoot!=activeProject?.RootPath)RefreshActionCatalog();
             var autoConverted = false;
             var convertWarnings = 0;
             if (pending==null && raw.TrimStart('\uFEFF', ' ', '\t', '\r', '\n').StartsWith("{")
@@ -570,8 +573,11 @@ public sealed partial class StudioMainForm : Form
 
     private void RefreshActionCatalog()
     {
+        var root=(_currentFilePath==null?_currentProject:activeProject)?.RootPath;
+        var actions=_service.GetActionCatalog(root);
+        catalogRoot=root;
         _actions.Clear();
-        _actions.AddRange(_service.GetActionCatalog((_currentFilePath==null?_currentProject:activeProject)?.RootPath));
+        _actions.AddRange(actions);
         RenderActionList();
     }
 

@@ -41,7 +41,7 @@ internal sealed partial class FlowCanvas
     }
     protected override void OnMouseWheel(MouseEventArgs e)=>ZoomAt(e.Location,e.Delta);
     Rectangle FolderBox(OrcxGraphGroup folder){
-        var r=Graph.Nodes.Where(n=>folder.NodeIds.Contains(n.Id)).Select(Box).DefaultIfEmpty(new Rectangle(0,0,180,20)).Aggregate(Rectangle.Union);
+        var r=folder.NodeIds.Where(positions.ContainsKey).Where(lookup.ContainsKey).Select(id=>Box(lookup[id])).DefaultIfEmpty(new Rectangle(0,0,180,20)).Aggregate(Rectangle.Union);
         return new(r.Left-12,r.Top-34,folder.Collapsed?224:r.Width+24,folder.Collapsed?32:r.Height+48);
     }
     OrcxGraphGroup? Fold(OrcxGraphNode n)=>Graph.Groups.Find(f=>f.Collapsed&&f.NodeIds.Contains(n.Id));

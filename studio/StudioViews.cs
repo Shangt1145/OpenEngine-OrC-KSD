@@ -86,7 +86,7 @@ public sealed partial class StudioMainForm
                 RememberGraph(doc);
         };
         _delay.Tick+=(_,_)=>{_delay.Stop();RefreshPreview();};
-        FormClosed+=(_,_)=>{_delay.Dispose();_preview.Image?.Dispose();};
+        FormClosed+=(_,_)=>{_delay.Dispose();foreach(var img in layers.Values)img.Dispose();_preview.Image?.Dispose();};
         foreach(var c in _formFields.Values.Append(_formBody))
             c.TextChanged+=(_,_)=>{if(!_sync&&!_loading&&_centerTabs.SelectedIndex==1){_formDirty=true;Dirty();}};
         _centerTabs.Deselecting+=(_,e)=>{if(!_loading&&!Flush())e.Cancel=true;};
@@ -170,7 +170,7 @@ public sealed partial class StudioMainForm
     {
         var graph=doc.GetEffectGraph(index,_actions);
         if(IsOrcMode && (!graph.IsRepresentable || doc.GetEffectBody(index).Contains("if",StringComparison.Ordinal))){
-            var result=_service.CompileOrcSource(_editor.Text,_currentProject?.RootPath);
+            var result=_service.CompileOrcSource(_editor.Text,activeProject?.RootPath);
             if(result.Card!=null){
                 var compiled=OrcxOrcDocument.ToDiyDocument(result.Card);
                 if(compiled.GetEffectAt(index)?["on"]?.ToString()==doc.GetEffectAt(index)?["on"]?.ToString())
@@ -205,21 +205,34 @@ public sealed partial class StudioMainForm
         if(!Regex.IsMatch(id,@"^[a-zA-Z0-9_-]+$"))throw new InvalidDataException("无效卡牌 ID");
         using var open=new OpenFileDialog{Filter="PNG|*.png"};
         if(open.ShowDialog(this)!=DialogResult.OK)return;
-        var folder=_currentProject?.TexDir??_service.UserTexDir;
+        var folder=activeProject?.TexDir??_service.UserTexDir;
         Directory.CreateDirectory(folder);var dest=Path.Combine(folder,id+".png");
         if(File.Exists(dest)&&MessageBox.Show(this,"替换已有插画？","插画",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
-        File.Copy(open.FileName,dest,true);RefreshPreview();
+        File.Copy(open.FileName,dest,true);lastFace=default;RefreshPreview();
     }
+    (string?,string?) lastFace;
+    readonly Dictionary<string,Bitmap> layers=new();
     void RefreshPreview()
     {
         try{
-            var d=Draft();string Get(string k)=>d.GetHeadText(k);
+            // The face only uses the header. Never build the action catalog on a typing timer.
+            OrcxDiyDocument d;
+            if(IsOrcMode){
+                var orc=OrcxOrcDocument.Parse(_editor.Text);
+                ApplyFormToOrc(orc);
+                d=orc.ToTolerantDiyDocument();
+                d.Head["type"]=orc.CardType;
+                d.Head["opCost"]=orc.GetHeadInt("opCost",0);
+            }else d=_formDirty?Draft():OrcxDiyDocument.Parse(_editor.Text);
+            var stamp=(activeProject?.TexDir,d.Head.ToJsonString());
+            if(stamp==lastFace && _preview.Image!=null)return;
+            string Get(string k)=>d.GetHeadText(k);
             var type=Get("type");bool unit=type=="unit";
             var bmp=new Bitmap(500,701);using var g=Graphics.FromImage(bmp);
             g.Clear(Color.FromArgb(60,78,74));
             void Layer(string name){
                 var path=Path.Combine(AppContext.BaseDirectory,"Astral",name+".png");
-                if(File.Exists(path)){using var img=Image.FromFile(path);g.DrawImage(img,0,0,500,701);}
+                if(File.Exists(path)){if(!layers.TryGetValue(name,out var img)){using var src=Image.FromFile(path);layers[name]=img=new Bitmap(src,500,701);}g.DrawImageUnscaled(img,0,0);}
             }
             void Print(string t,int x,int y,int w,int h,float size,Brush? brush=null){
                 using var font=new Font("Microsoft YaHei",size,FontStyle.Bold,GraphicsUnit.Pixel);
@@ -228,7 +241,7 @@ public sealed partial class StudioMainForm
             }
             var id=Get("id");
             string? art=null;
-            if(Regex.IsMatch(id,@"^[a-zA-Z0-9_-]+$"))art=Path.Combine(_currentProject?.TexDir??_service.UserTexDir,id+".png");
+            if(Regex.IsMatch(id,@"^[a-zA-Z0-9_-]+$"))art=Path.Combine(activeProject?.TexDir??_service.UserTexDir,id+".png");
             if(File.Exists(art)){using var img=Image.FromFile(art);float scale=Math.Max(476f/img.Width,430f/img.Height);
                 g.SetClip(new Rectangle(12,98,476,430));g.DrawImage(img,250-img.Width*scale/2,313-img.Height*scale/2,img.Width*scale,img.Height*scale);g.ResetClip();}
             else Print(Get("faction"),10,110,480,370,46);
@@ -245,7 +258,7 @@ public sealed partial class StudioMainForm
                 "guard"=>"守护","heavyArmor1"=>"重甲 1","heavyArmor2"=>"重甲 2","heavyArmor3"=>"重甲 3",
                 "blitz"=>"闪击","fury"=>"狂怒","ambush"=>"伏击","smokescreen"=>"烟幕",var k=>k})):"";
             Print((kw+" "+Get("text")).Trim(),18,556,464,128,23,Brushes.Black);
-            _preview.Image?.Dispose();_preview.Image=bmp;
+            _preview.Image?.Dispose();_preview.Image=bmp;lastFace=stamp;
         }catch(Exception ex){Note("预览保留上次有效版本 · "+ex.Message);}
     }
 }

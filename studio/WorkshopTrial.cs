@@ -53,11 +53,11 @@ public sealed partial class StudioMainForm
             using var f=new StudioMainForm();
             f.Shown+=async (_,_)=>{
                 try{
-                    await Task.Delay(250);
+                    await f.startup;
                     await f.Exercise();result=0;
-                    Console.WriteLine("WORKSHOP OK multi-effect conditions gestures undo redo paste folder reopen deck trial rematch");
+                    Console.WriteLine("WORKSHOP OK tabs tree inspector diagnostics preview multi-effect conditions gestures undo redo paste folder reopen deck trial rematch");
                 }catch(Exception ex){Console.Error.WriteLine(ex);}
-                finally{f._dirty=false;f.Close();}
+                finally{f._dirty=false;f.drafts.Clear();f.Close();}
             };
             Application.Run(f);
         }finally{Directory.Delete(root,true);}
@@ -77,6 +77,7 @@ public sealed partial class StudioMainForm
             }
         }
         var path=_service.CreateCardInSource(_service.UserCardsDir,"zz_entry_test");
+        RefreshFileList();
         OpenFile(path);
         if(!IsOrcMode)throw new Exception("新建卡牌应为新版 Orc 源码");
         VerifyIdeSmoke();
@@ -111,12 +112,27 @@ public sealed partial class StudioMainForm
         _centerTabs.SelectedIndex=1;
         SetFormValue("cost","1");SetFormValue("name","协同火力组");SetFormValue("keywords","guard, heavyArmor1");SetFormValue("text","部署：造成4点伤害，敌我不同席时追加16点。回合开始抽1张。");
         await Task.Delay(300);Shot("form");
+        var header=JsonNode.Parse(lastFace.Item2!);
+        if(header?["type"]?.ToString()!="unit"||header["opCost"]?.ToString()!="1")throw new Exception("预览卡种或行动费错误");
+        var timer=Stopwatch.StartNew();
+        for(int i=0;i<10;i++)RefreshPreview();
+        Console.WriteLine($"PREVIEW unchanged x10 {timer.ElapsedMilliseconds}ms");
         _centerTabs.SelectedIndex=2;
         if(_effects.Items.Count!=2)throw new Exception("多效果未载入");
         await _canvas.CheckPalette(Shot);
         if(_canvas.Graph.Nodes.Count(n=>n.Kind=="action")!=2||!_canvas.Graph.Nodes.Any(n=>n.Condition!=null||n.RawCondition!=null))
             throw new Exception("条件未加载 "+_canvas.Graph.UnrepresentableReason);
+        var picked=_canvas.Graph.Nodes.First(n=>n.Kind=="action");
+        _canvas.Pick(picked);
+        if(!inspector.Visible||inspector.Controls.Count<3)throw new Exception("节点检查器未加载");
+        _canvas.Arrange();
+        _canvas.Pick(picked);
         await Task.Delay(300);Shot("graph");
+        var frameWatch=Stopwatch.StartNew();
+        using(var frame=new Bitmap(_canvas.Width,_canvas.Height)){
+            for(int i=0;i<20;i++)_canvas.DrawToBitmap(frame,_canvas.ClientRectangle);
+        }
+        Console.WriteLine($"CANVAS draw x20 {frameWatch.ElapsedMilliseconds}ms nodes={_canvas.Graph.Nodes.Count}");
         _effects.SelectedIndex=1;
         if(_effect!=1)throw new Exception(_statusLabel.Text);
         _effects.SelectedIndex=0;
@@ -134,7 +150,21 @@ public sealed partial class StudioMainForm
             throw new Exception("数据接线丢失");
         _centerTabs.SelectedIndex=0;
         if(_editor.Text!=source)throw new Exception("切换破坏文档");
+        var second=_service.CreateCardInSource(_service.UserCardsDir,"zz_other");
+        RefreshFileList();
+        OpenFile(second);
+        var good=_editor.Text;
+        _editor.Text=good+"\nUnitCard.cost = ;";
+        ValidateCurrent();
+        if(!_errorList.Visible||_editor.SelectionStart<good.Length)throw new Exception("错误定位失败 "+_statusLabel.Text);
+        _editor.Text=good+"\n// draft";
+        OpenFile(path);
+        if(tree.Nodes.Count==0||projects.Count!=2||_editor.Text!=source||!_dirty)throw new Exception("多文档恢复失败");
+        ToggleSide(0);ToggleSide(2);ToggleSide(0);ToggleSide(2);
         await Task.Delay(250);Shot("code");
+        OpenFile(second);
+        if(!_editor.Text.EndsWith("// draft"))throw new Exception("草稿丢失");
+        _dirty=false;CloseTab(second);File.Delete(second);RefreshFileList();
         EnsureSaved();
         var savedGraph=OrcxEffectGraphSerializer.ToJson(_canvas.Graph);
         OpenFile(path);

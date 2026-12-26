@@ -10,7 +10,11 @@ internal sealed partial class FlowCanvas : Panel
     internal Action<string> Message=_=>{};
     internal Func<string,string,string,string> Ask=(_,_,_)=>"";
     internal Action Changed=()=>{};
-    internal OrcxGraphNode? Selected;
+    OrcxGraphNode? selected;
+    internal OrcxGraphNode? Selected{
+        get=>selected;
+        set{if(ReferenceEquals(selected,value))return;selected=value;Inspect();}
+    }
     readonly Dictionary<string,OrcxGraphNode> lookup=new();
     readonly Dictionary<(string,string),OrcxGraphNode> inputs=new();
     readonly Dictionary<string,string[]> ports=new();
@@ -59,7 +63,7 @@ internal sealed partial class FlowCanvas : Panel
     {
         LayoutNodes();
         if(history.Record(Graph)){
-            if(logic)Changed();else LayoutEdited();
+            if(logic){Changed();Inspect();}else LayoutEdited();
         }
     }
     internal void Add(string kind,string op)
@@ -73,7 +77,19 @@ internal sealed partial class FlowCanvas : Panel
     }
     internal void Arrange(){
         positions.Clear();
-        foreach(var n in Graph.Nodes)n.X=n.Y=0;
+        var placed=new HashSet<string>();
+        int row=102;
+        var incoming=Graph.Edges.ToLookup(e=>e.ToNodeId);
+        foreach(var action in Graph.Nodes.Where(n=>n.Kind=="action")){
+            action.X=303;action.Y=row;
+            int y=row;
+            foreach(var link in incoming[action.Id].OrderBy(e=>Array.IndexOf(KeysOf(action),e.ToPort))){
+                if(!lookup.TryGetValue(link.FromNodeId,out var src)||!placed.Add(src.Id))continue;
+                src.X=24;src.Y=y;y+=92;
+            }
+            row=Math.Max(y,row+HeightOf(action))+82;
+        }
+        foreach(var n in Graph.Nodes.Where(n=>n.Kind!="action"&&!placed.Contains(n.Id))){n.X=24;n.Y=row;row+=92;}
         Commit(false);Pick(null);Fit();
     }
     internal void MoveStep(int direction)
@@ -114,10 +130,11 @@ internal sealed partial class FlowCanvas : Panel
         var view=Rectangle.Ceiling(g.VisibleClipBounds);
         for(int x=view.Left/24*24;x<view.Right;x+=24)g.DrawLine(grid,x,view.Top,x,view.Bottom);
         for(int y=view.Top/24*24;y<view.Bottom;y+=24)g.DrawLine(grid,view.Left,y,view.Right,y);
+        using var brush=new SolidBrush(Cyan);
+        using var fmt=new StringFormat{Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap};
         void TextAt(string t,int x,int y,int w,Color c)
         {
-            using var brush=new SolidBrush(c);
-            using var fmt=new StringFormat{Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap};
+            brush.Color=c;
             g.DrawString(t,Font,brush,new RectangleF(x,y,w,25),fmt);
         }
         if(!Graph.IsRepresentable){TextAt(Graph.UnrepresentableReason??"仅代码编辑",14,22,Width-30,Gold);return;}
@@ -128,9 +145,17 @@ internal sealed partial class FlowCanvas : Panel
         using var accent=new Pen(Gold,2);
         using var goldBrush=new SolidBrush(Gold);
         using var folderFill=new SolidBrush(Color.FromArgb(110,56,83,91));
+        var folded=new Dictionary<string,Rectangle>();
+        Rectangle OnScreen(OrcxGraphNode node)=>folded.TryGetValue(node.Id,out var rect)?rect:Box(node);
         foreach(var f in Graph.Groups){
             var r=FolderBox(f);
+            if(f.Collapsed)foreach(var id in f.NodeIds)folded[id]=r;
+            if(!view.IntersectsWith(r))continue;
             g.FillRectangle(folderFill,r);g.DrawRectangle(data,r);
+            if(f.Collapsed){
+                g.FillEllipse(port,r.Left-4,r.Top+12,8,8);
+                g.FillEllipse(port,r.Right-4,r.Top+12,8,8);
+            }
             TextAt((f.Collapsed?"▸ ":"▾ ")+f.Title+"   ·   "+f.NodeIds.Count,r.Left+8,r.Top+4,r.Width-14,Cyan);
         }
         TextAt("数据源",24,16,210,Cyan);
@@ -139,31 +164,33 @@ internal sealed partial class FlowCanvas : Panel
         Point last=Start;
         foreach(var n in Graph.Nodes.Where(n=>n.Kind=="action"))
         {
-            var r=VisibleBox(n);
+            var r=OnScreen(n);
             var input=new Point(r.X+r.Width/2,r.Top);
             var output=new Point(input.X,r.Bottom);
-            if(last!=output)DrawFlow(g,flow,last,input);
+            if(last!=output && Math.Max(last.Y,input.Y)>=view.Top && Math.Min(last.Y,input.Y)<=view.Bottom)DrawFlow(g,flow,last,input);
             last=output;
         }
         if(executing)DrawFlow(g,flow,execSource,pointer);
         void Line(OrcxGraphNode n,Point to)
         {
-            var r=VisibleBox(n);int y=r.Y+Math.Min(32,r.Height/2);
-            g.DrawBezier(data,new Point(r.Right,y),new(r.Right+50,y),new(to.X-50,to.Y),to);
+            var r=OnScreen(n);int y=r.Y+Math.Min(32,r.Height/2);
+            if(Math.Max(y,to.Y)<view.Top||Math.Min(y,to.Y)>view.Bottom)return;
+            int bend=Math.Clamp(Math.Abs(to.X-r.Right)/2,36,180);
+            g.DrawBezier(data,new Point(r.Right,y),new(r.Right+bend,y),new(to.X-bend,to.Y),to);
         }
         foreach(var edge in Graph.Edges){
             var src=lookup.GetValueOrDefault(edge.FromNodeId);
             var dst=lookup.GetValueOrDefault(edge.ToNodeId);
             if(src==null||dst==null||!pins.TryGetValue((edge.ToNodeId,edge.ToPort),out var dest))continue;
-            var r=VisibleBox(dst);
-            if(Hidden(dst)){if(r==VisibleBox(src))continue;dest=new(r.X,r.Y+16);}
+            var r=OnScreen(dst);
+            if(folded.ContainsKey(dst.Id)){if(r==OnScreen(src))continue;dest=new(r.X,r.Y+16);}
             Line(src,dest);
         }
         if(wire!=null)Line(wire,pointer);
         if(reverse is {} rev)g.DrawLine(data,pins[(rev.Node.Id,rev.Key)],pointer);
         foreach(var n in Graph.Nodes)
         {
-            if(Hidden(n))continue;
+            if(folded.ContainsKey(n.Id))continue;
             var r=Box(n);if(!view.IntersectsWith(Rectangle.Inflate(r,10,10)))continue;
             g.FillRectangle(fill,r);using(var header=new SolidBrush(n.Kind=="action"?Color.FromArgb(82,62,37):Color.FromArgb(30,77,81)))
                 g.FillRectangle(header,r.X,r.Y,r.Width,31);
