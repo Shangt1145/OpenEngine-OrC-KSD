@@ -30,13 +30,18 @@ internal sealed partial class CollectionWebPrototype
                 images[card.CardId]="data:image/jpeg;base64,"+Convert.ToBase64String(Thumbnail(card.CardId,path));
             }
             data["images"]=images;
+            data["presets"]=JsonSerializer.SerializeToNode(MatchDecks.Presets());
             string Read(string name)=>File.ReadAllText(Path.Combine(app.webRoot,name));
             string css=Read("styles.css");
             css=css[..css.IndexOf("@font-face",StringComparison.Ordinal)]+css[css.IndexOf("* { box-sizing",StringComparison.Ordinal)..];
+            foreach(var file in new[]{"wood.jpg","felt.jpg","flight.jpg","back228.jpg","back510.jpg","back800.jpg"})
+                css=css.Replace("url("+file+")","url(data:image/jpeg;base64,"+
+                    Convert.ToBase64String(File.ReadAllBytes(Path.Combine(app.webRoot,file)))+")");
             string html=Read("index.html")
                 .Replace("<link rel=\"stylesheet\" href=\"styles.css\">","<style>"+css+"</style>")
                 .Replace("卡牌收藏</div>","离线收藏</div>")
                 .Replace("<script src=\"store.js\"></script>","<script>window.orcSnapshot="+data.ToJsonString()+";</script><script>"+Read("store.js")+"</script>")
+                .Replace("<script src=\"shell.js\"></script>","<script>"+Read("shell.js")+"</script>")
                 .Replace("<script src=\"app.js\"></script>","<script>"+Read("app.js")+"</script>");
             var output=Path.Combine(AppContext.BaseDirectory,"OrC-Mobile.html");
             File.WriteAllText(output,html);

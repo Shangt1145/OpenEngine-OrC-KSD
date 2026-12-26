@@ -64,3 +64,9 @@ P2 已接通作战室、两套预设、已保存的 DIY 牌组、结算与重开
 ## 2026-12-26 双端 UI 重新由 GPT 接管
 指挥部的卡牌收藏进入 WebView2，原我的牌组保留。Windows 用 v5 服务，离线页面用基础卡池快照与浏览器本地存储。Client.exe --export-mobile 生成同目录 OrC-Mobile.html。--verify-collection-web 与 --verify-mobile 分别验证，两者均在 Windows 通过。移动设备真机、移动对战、牌组跨端同步未验证或未接入。
 页面通过 web/collection/store.js 的 cards、art、decks、save、remove 访问数据。未来 OE 页面直接绑定 OrcxV5ContentService 与 OrcxPoolCard、OrcxV5DeckInfo，替换 Headquarters.Browse 的入口和视图。布局、触控与输入届时仍需重做。下一步验证真机浏览器、移动宿主、返回与软键盘。
+
+## 2026-12-26 UI-2 局外菜单
+- Program.Lobby 通过 IGameMenu.Open 获取 MenuOrder，MatchDecks 负责预设及 v5 牌组开局，BattleReport 从对局结果构造。未来 OE 替换 MenuView()，保留开局、退场和重开逻辑。
+- web/collection/shell.js 与 styles.css 共用。主菜单、作战室、出战牌组、战后报告和收藏共用导航。桌面可启动独立 Studio。用户提供 Desktop 2026.12.26 - 16.41.15.02.mp4，从 7.15、16、19.85–20、64.3 秒截取飞机、木纹、卡背、桌布作为本地原型素材，分发前需核对素材授权。卡背按列表位置轮换，尚未接入装扮持久化。录像未展示结算，按项目字段布局。
+- Client.exe --export-mobile 后用 --verify-mobile 检查 420×800 选择第二预设、离线开局禁用、返回、收藏与组牌。Windows WebView2 通过，1745 张、216 张图。离线包无对战宿主，不提供实战与结算，真机待验。
+- --verify-entry 使用隔离 DIY 牌组，在实窗中由脚本点击 DOM，自动提交首回合致胜出牌，结算后再来一局，再次结算返回。未覆盖长局与手动触控。

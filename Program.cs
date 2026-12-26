@@ -45,6 +45,7 @@ internal static class Program
         }
     }
 
+    private static IGameMenu MenuView()=>new WebMenu();
     private const int Again=80, Menu=81;
     internal static int Lobby(string[] args,OrcxMatchOptions? options,OrcxV5ContentService? test)
     {
@@ -57,16 +58,13 @@ internal static class Program
         {
             if(options==null)
             {
-                using var home=new Headquarters(service,index,test!=null);
-                if(home.ShowDialog()!=DialogResult.OK) return 0;
-                using var menu=new Sortie(service,home.SelectedDeck);
-                if(test!=null) menu.Shown+=(_,_)=>{EntryCheck.Capture(menu,"sortie");menu.AcceptButton!.PerformClick();};
-                if(menu.ShowDialog()!=DialogResult.OK) {if(test!=null) return 1;continue;}
-                index=menu.Index;
-                try {options=menu.SelectDeck(service); if(menu.IsDiy) owned=options.RuntimePackDir;}
+                var order=MenuView().Open(service,index,null,test!=null);
+                if(order.Action!="start") return test==null?0:1;
+                index=order.Deck;
+                try {options=MatchDecks.Start(service,index); if(index>=2) owned=options.RuntimePackDir;}
                 catch(Exception e) when(test==null){MessageBox.Show(e.Message,"无法使用牌组");continue;}
             }
-            int result=Play(args,options);
+            int result=Play(args,options,service);
             games++;
             if(result==Again) continue;
             if(result==Menu)
@@ -84,7 +82,7 @@ internal static class Program
     }
     private static int checks;
 
-    private static int Play(string[] args,OrcxMatchOptions? options)
+    private static int Play(string[] args,OrcxMatchOptions? options,OrcxV5ContentService? menuService=null)
     {
         if (args.Contains("--verify-match"))
         {
@@ -182,16 +180,14 @@ internal static class Program
                 {
                     finishing=true;
                     window.BeginInvoke(()=>{
-                        using var result=new Sortie(new OrcxV5ContentService(OrcxV5ContentService.ResolveBasePackRoot()),
-                            outcome:end.Outcome.ToString()=="Win"?"胜利":end.ResultTitle??"对局结束",
-                            detail:$"第 {end.Turn} 回合    /    总部耐久    {end.SelfHq?.Health}   –   {end.EnemyHq?.Health}");
-                        if(check) result.Shown+=(_,_)=>{
-                            EntryCheck.Capture(result,"settlement");
-                            if(end.EnemyHq?.Health!=0 || end.Turn!=1) result.DialogResult=DialogResult.Cancel;
-                            else if(++checks==1) result.AcceptButton!.PerformClick();
-                            else result.DialogResult=DialogResult.Retry;
-                        };
-                        navigation=result.ShowDialog(window) switch {DialogResult.OK=>Again,DialogResult.Retry=>Menu,_=>0};
+                        var report=new BattleReport(end.Outcome.ToString()=="Win"?"胜利":end.ResultTitle??"对局结束",
+                            end.Turn,end.SelfHq?.Health,end.EnemyHq?.Health);
+                        if(!check || (report.Enemy==0 && report.Turn==1))
+                        {
+                            var order=MenuView().Open(menuService!,
+                                check?++checks:0,report,check);
+                            navigation=order.Action switch {"again"=>Again,"home"=>Menu,_=>0};
+                        }
                         window.Close();
                     });
                 }

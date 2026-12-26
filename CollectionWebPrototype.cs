@@ -153,6 +153,7 @@ internal sealed partial class CollectionWebPrototype
                 ".html" => "text/html; charset=utf-8",
                 ".js" => "application/javascript; charset=utf-8",
                 ".css" => "text/css; charset=utf-8",
+                ".jpg" => "image/jpeg",
                 ".png" => "image/png",
                 ".svg" => "image/svg+xml",
                 ".ico" => "image/x-icon",
@@ -266,7 +267,7 @@ internal sealed partial class CollectionWebPrototype
         return env.CreateWebResourceResponse(new MemoryStream(bytes), status, status == 200 ? "OK" : "Error", headers);
     }
 
-    internal static int Run(bool check,Form? owner=null,bool offline=false)
+    internal static int Run(bool check,Form? owner=null,bool offline=false,WebMenu? menu=null,OrcxV5ContentService? content=null)
     {
         var basePack = OrcxV5ContentService.ResolveBasePackRoot();
         string? verifyWorkspace = null;
@@ -282,14 +283,14 @@ internal sealed partial class CollectionWebPrototype
         }
         else
         {
-            service = new OrcxV5ContentService(basePack);
+            service = content??new OrcxV5ContentService(basePack);
         }
 
         var app = new CollectionWebPrototype(service);
         var exitCode = 0;
         using var form = new Form
         {
-            Text = "OrC-KSD / 卡牌收藏",
+            Text = "OrC-KSD",
             ClientSize = new Size(1280, 820),
             MinimumSize = new Size(360, 560),
             StartPosition = FormStartPosition.CenterScreen,
@@ -333,6 +334,23 @@ internal sealed partial class CollectionWebPrototype
                     nav.TrySetResult(e.IsSuccess);
                 }
                 core.NavigationCompleted += OnNav;
+                if(menu!=null)
+                {
+                    var state=JsonSerializer.Serialize(new { presets=MatchDecks.Presets(),selected=menu.Selected,report=menu.Report });
+                    await core.AddScriptToExecuteOnDocumentCreatedAsync("window.orcMenu="+state);
+                    core.NavigationStarting+=(_,e)=>e.Cancel=e.Uri!="https://orc.local/index.html";
+                    core.WebMessageReceived+=(_,e)=>{
+                        if(e.Source!="https://orc.local/index.html") return;
+                        var msg=e.TryGetWebMessageAsString();
+                        if(msg=="studio"){Sortie.OpenStudio(form);return;}
+                        if(msg.StartsWith("start:") && int.TryParse(msg[6..],out int choice) &&
+                            choice>=0 && choice<2+service.ListV5Decks().Count)
+                            menu.Order=new("start",choice);
+                        else if(msg is "exit" or "again" or "home") menu.Order=new(msg);
+                        else return;
+                        form.BeginInvoke(form.Close);
+                    };
+                }
                 if(check) await core.AddScriptToExecuteOnDocumentCreatedAsync("window.orcChecking=true");
                 core.Navigate(offline?new Uri(Path.Combine(AppContext.BaseDirectory,"OrC-Mobile.html")).AbsoluteUri:"https://orc.local/index.html");
                 var navOk = await nav.Task.WaitAsync(TimeSpan.FromSeconds(20));
@@ -346,6 +364,35 @@ internal sealed partial class CollectionWebPrototype
                     throw new InvalidOperationException("卡牌收藏 Web 页面初始化超时：" + diag);
                 }
 
+                if(menu?.Check==true)
+                {
+                    async Task Click(string id)
+                    {
+                        if(!await WaitUntilAsync(webView,$"!!document.getElementById('{id}')",4000))
+                            throw new Exception("未找到 "+id);
+                        await EvalAsync(webView,$"document.getElementById('{id}').click()");
+                    }
+                    async Task Shot(string id)
+                    {
+                        await Task.Delay(350);
+                        await CaptureAsync(webView,Path.Combine(AppContext.BaseDirectory,id+".png"));
+                    }
+                    if(menu.Report==null)
+                    {
+                        await Shot("ui-home");
+                        await Click("battle");
+                        await Shot("ui-room");
+                        await Click("choose");
+                        await Shot("ui-decks");
+                        await Click("pick2");
+                        await Click("start");
+                    }
+                    else
+                    {
+                        await Shot("ui-report");
+                        await Click(menu.Selected==1?"again":"home");
+                    }
+                }
                 if (check)
                 {
                     exitCode = await RunVerifyAsync(form, webView, app,offline).ConfigureAwait(true) ? 0 : 1;
@@ -360,7 +407,7 @@ internal sealed partial class CollectionWebPrototype
             }
         };
 
-        if(owner==null) Application.Run(form); else form.ShowDialog(owner);
+        if(menu!=null) form.ShowDialog(); else if(owner==null) Application.Run(form); else form.ShowDialog(owner);
         if (verifyWorkspace is not null) { TryDeleteDir(verifyWorkspace); }
         if (verifyUserData is not null) { TryDeleteDir(verifyUserData); }
         return exitCode;
@@ -410,6 +457,26 @@ internal sealed partial class CollectionWebPrototype
 
     private static async Task<bool> RunVerifyAsync(Form form, WebView2 webView, CollectionWebPrototype app,bool offline)
     {
+        if(offline)
+        {
+            var size=form.ClientSize;
+            form.ClientSize=new Size(420,800);
+            foreach(var id in new[]{"battle","choose","pick1","home","library"})
+            {
+                if(!await WaitUntilAsync(webView,$"!!document.getElementById('{id}')",4000))
+                    throw new Exception("Mobile menu missing "+id);
+                if(id=="home")
+                {
+                    if(await EvalAsync(webView,"document.querySelector('#start').disabled")!="true")
+                        throw new Exception("Offline match enabled");
+                    await Task.Delay(350);
+                    await CaptureAsync(webView,Path.Combine(AppContext.BaseDirectory,"ui-mobile-room.png"));
+                }
+                await EvalAsync(webView,$"document.getElementById('{id}').click()");
+            }
+            form.ClientSize=size;
+            await Task.Delay(400);
+        }
         // 1) 初始加载：卡池数量与虚拟化渲染数量
         var d0 = await DebugAsync(webView);
         var total = IntOf(d0, "total");
