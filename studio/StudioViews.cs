@@ -25,33 +25,25 @@ public sealed partial class StudioMainForm
     void Note(string text)=>_statusLabel.Text=text;
     Button Tool(string title, Action click)
     {
-        var b=new Button{Text=title,AutoSize=true,FlatStyle=FlatStyle.Flat,BackColor=PanelBg,ForeColor=Gold};
+        var b=new CommandButton{Text=title,AutoSize=true,FlatStyle=FlatStyle.Flat,BackColor=PanelBg,ForeColor=Gold};
         b.Click+=(_,_)=>SafeRun(click);return b;
     }
     TabPage BuildGraph()
     {
         var tab=new TabPage("节点图"){BackColor=Bg};
-        var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=78,AutoScroll=true};
+        var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=46,WrapContents=false,AutoScroll=true,Padding=new Padding(4,4,0,0)};
         bar.Controls.Add(_effects);
-        bar.Controls.Add(Tool("+ 动作",()=>{
-            if(_actionList.SelectedItem is OrcxActionInfo info)_canvas.Add("action",info.Op);
-            else Note("请在右侧动作目录双击动作");
-        }));
-        bar.Controls.Add(Tool("+ 常量",()=>_canvas.Add("const",Prompt("数据节点","常量","1"))));
-        bar.Controls.Add(Tool("+ 取值",()=>_canvas.Add("bind",Prompt("数据节点","取值表达式","$enemyHq"))));
+        bar.Controls.Add(Tool("＋ 节点",_canvas.SearchHere));
+        bar.Controls.Add(Tool("◇ 条件",_canvas.EditBranch));
         bar.Controls.Add(Tool("撤销",()=>_canvas.History(false)));
         bar.Controls.Add(Tool("重做",()=>_canvas.History(true)));
-        bar.Controls.Add(Tool("分组",()=>_canvas.Group(Prompt("文件夹","名称","新建分组"))));
-        bar.Controls.Add(Tool("解组",_canvas.Ungroup));
-        bar.Controls.Add(Tool("聚焦",_canvas.Fit));
         bar.Controls.Add(Tool("整理",_canvas.Arrange));
-        bar.Controls.Add(Tool("前移",()=>_canvas.MoveStep(-1)));
-        bar.Controls.Add(Tool("后移",()=>_canvas.MoveStep(1)));
-        bar.Controls.Add(Tool("删除",_canvas.RemoveNode));
-        bar.Controls.Add(Tool("还原本次编辑",()=>{_graphs.Remove(_effect);LoadGraph(_effect);}));
+        bar.Controls.Add(MenuButton("更多",("分组    Ctrl+G",()=>_canvas.Group(Prompt("文件夹","名称","新建分组"))),
+            ("解组",_canvas.Ungroup),("聚焦    F",_canvas.Fit),("前移",()=>_canvas.MoveStep(-1)),("后移",()=>_canvas.MoveStep(1)),
+            ("删除",_canvas.RemoveNode),("还原本次编辑",()=>{_graphs.Remove(_effect);LoadGraph(_effect);})));
         bar.Controls.Add(Tool("应用",()=>Flush()));
         var orcPanel=new Panel{Dock=DockStyle.Bottom,Height=112,BackColor=EditorBg,Padding=new Padding(8,4,8,6)};
-        var orcLbl=new Label{Text="当前节点图对应的 Orc 代码（只读预览；应用后写回源码方法体）",Dock=DockStyle.Top,Height=22,ForeColor=Gold};
+        var orcLbl=new Label{Text="ORC    /    实时编译预览",Dock=DockStyle.Top,Height=22,ForeColor=Gold};
         orcPanel.Controls.Add(_graphOrcPreview);orcPanel.Controls.Add(orcLbl);
         tab.Controls.Add(_canvas);tab.Controls.Add(orcPanel);tab.Controls.Add(bar);
         _canvas.Catalog=_actions;_canvas.Ask=Prompt;_canvas.Message=Note;
@@ -70,7 +62,7 @@ public sealed partial class StudioMainForm
         var tab=new TabPage("实时预览"){BackColor=EditorBg};
         var controls=new Panel{Dock=DockStyle.Bottom,Height=148,Padding=new Padding(8)};
         foreach(var b in new[]{Tool("▶  一键试打",RunTrial),Tool("打开横屏组牌器",()=>OpenBuilder(false)),Tool("导入 PNG 插画",ImportArt)}){
-            b.Dock=DockStyle.Bottom;controls.Controls.Add(b);
+            b.Dock=DockStyle.Bottom;b.AutoSize=false;b.Height=35;controls.Controls.Add(b);
         }
         controls.Controls.Add(_trials);_trials.DropDown+=(_,_)=>ReloadDecks();
         tab.Controls.Add(_preview);tab.Controls.Add(controls);return tab;
@@ -140,6 +132,8 @@ public sealed partial class StudioMainForm
     }
     bool Flush()
     {
+        if(!_canvas.FinishEdit())return false;
+        _canvas.DismissPalette();
         if(!_formDirty&&!_graphDirty)return true;
         if(IsOrcMode)return FlushOrc();
         try{
@@ -247,7 +241,9 @@ public sealed partial class StudioMainForm
                 Print("K",59,12,30,40,27,Brushes.Orange);Print(Get("opCost"),60,49,30,32,22);
                 Print(Get("attack"),99,480,60,68,43);Print(Get("defense"),341,480,60,68,43);
             }
-            var kw=d.Head["keywords"] is JsonArray a?string.Join(" · ",a.Select(x=>x?.ToString())):"";
+            var kw=d.Head["keywords"] is JsonArray a?string.Join(" · ",a.Select(x=>x?.ToString() switch{
+                "guard"=>"守护","heavyArmor1"=>"重甲 1","heavyArmor2"=>"重甲 2","heavyArmor3"=>"重甲 3",
+                "blitz"=>"闪击","fury"=>"狂怒","ambush"=>"伏击","smokescreen"=>"烟幕",var k=>k})):"";
             Print((kw+" "+Get("text")).Trim(),18,556,464,128,23,Brushes.Black);
             _preview.Image?.Dispose();_preview.Image=bmp;
         }catch(Exception ex){Note("预览保留上次有效版本 · "+ex.Message);}

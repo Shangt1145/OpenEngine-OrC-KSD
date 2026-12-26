@@ -100,10 +100,6 @@ public sealed partial class StudioMainForm
         void Deploy()
         {
             Std.Damage(target: enemyHq, amount: 2);
-            if (ownerSeat != enemySeat)
-            {
-                Std.Damage(target: enemyHq, amount: 16);
-            }
         }
 
         [OncePerTurn]
@@ -117,12 +113,9 @@ public sealed partial class StudioMainForm
         await Task.Delay(300);Shot("form");
         _centerTabs.SelectedIndex=2;
         if(_effects.Items.Count!=2)throw new Exception("多效果未载入");
-        var action=_canvas.Graph.Nodes.First(n=>n.Kind=="action");
+        await _canvas.CheckPalette(Shot);
         if(_canvas.Graph.Nodes.Count(n=>n.Kind=="action")!=2||!_canvas.Graph.Nodes.Any(n=>n.Condition!=null||n.RawCondition!=null))
             throw new Exception("条件未加载 "+_canvas.Graph.UnrepresentableReason);
-        var key=action.Args.Single(x=>x.Value=="2").Key;
-        _canvas.Add("const","4");_canvas.Connect(_canvas.Selected!,action,key);
-        _canvas.CheckGestures();
         await Task.Delay(300);Shot("graph");
         _effects.SelectedIndex=1;
         if(_effect!=1)throw new Exception(_statusLabel.Text);
@@ -137,7 +130,7 @@ public sealed partial class StudioMainForm
         var orc=OrcxOrcDocument.Parse(source);
         if(orc.Methods.Count!=2||!orc.Methods[1].OncePerTurn)throw new Exception("效果方法或特性丢失");
         _centerTabs.SelectedIndex=2;
-        if(_canvas.Graph.Edges.Count!=1||_canvas.Graph.Nodes.All(n=>n.Kind!="const"||n.Op!="4"))
+        if(_canvas.Graph.Edges.Count!=2||_canvas.Graph.Nodes.All(n=>n.Kind!="const"||n.Op!="4"))
             throw new Exception("数据接线丢失");
         _centerTabs.SelectedIndex=0;
         if(_editor.Text!=source)throw new Exception("切换破坏文档");

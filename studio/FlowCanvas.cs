@@ -21,7 +21,7 @@ internal sealed partial class FlowCanvas : Panel
     static readonly Color Gold=Color.FromArgb(244,183,80), Cyan=Color.FromArgb(86,203,207);
     public FlowCanvas()
     {
-        DoubleBuffered=true;AutoScroll=false;TabStop=true;ResizeRedraw=true;Dock=DockStyle.Fill;
+        SetupPalette();DoubleBuffered=true;AutoScroll=false;TabStop=true;ResizeRedraw=true;Dock=DockStyle.Fill;
         BackColor=Color.FromArgb(21,25,30);
     }
     internal void LoadGraph(OrcxEffectGraph g)
@@ -67,7 +67,7 @@ internal sealed partial class FlowCanvas : Panel
         if(!Graph.IsRepresentable||string.IsNullOrWhiteSpace(op))return;
         var n=new OrcxGraphNode{Id=Guid.NewGuid().ToString("N"),Kind=kind,Op=op};
         if(kind=="action" && Catalog.FirstOrDefault(x=>x.Op==op) is {} info)
-            foreach(var pin in info.Pins.Where(x=>x.Required)) n.Args[pin.Name]=pin.Type switch{"number"=>"1","bool"=>"true",_=>"$self"};
+            foreach(var pin in info.Pins.Where(x=>x.Required)) n.Args[pin.Name]=DefaultValue(pin);
         Graph.Nodes.Add(n);Pick(n);Commit();
         Reveal(n);
     }
@@ -90,8 +90,10 @@ internal sealed partial class FlowCanvas : Panel
     {
         if(selection.Count==0)return;
         if(Graph.Edges.Any(e=>selection.Contains(e.FromNodeId)&&!selection.Contains(e.ToNodeId))){Message("数据仍在使用，双击参数修改并断开连线");return;}
+        var sources=Graph.Edges.Where(e=>selection.Contains(e.ToNodeId)).Select(e=>lookup[e.FromNodeId]).Distinct().ToArray();
         Graph.Nodes.RemoveAll(n=>selection.Contains(n.Id));
         Graph.Edges.RemoveAll(e=>selection.Contains(e.ToNodeId));
+        foreach(var src in sources)RemoveOrphan(src);
         foreach(var folder in Graph.Groups)folder.NodeIds.RemoveAll(selection.Contains);
         Graph.Groups.RemoveAll(f=>f.NodeIds.Count==0);
         Pick(null);Commit();
@@ -99,8 +101,10 @@ internal sealed partial class FlowCanvas : Panel
     internal void Connect(OrcxGraphNode from,OrcxGraphNode to,string key)
     {
         if(from.Kind is not ("bind" or "const")||to.Kind!="action"||!to.Args.ContainsKey(key))return;
+        if(!Compatible(InputType(to,key),from.Op)){Message("类型不匹配 · "+LabelOf(ValueTypeOf(from.Op))+" → "+LabelOf(InputType(to,key)));return;}
+        var previousSource=inputs.GetValueOrDefault((to.Id,key));
         Graph.Edges.RemoveAll(e=>e.ToNodeId==to.Id&&e.ToPort==key);
-        Graph.Edges.Add(new(){FromNodeId=from.Id,ToNodeId=to.Id,ToPort=key});Commit();
+        Graph.Edges.Add(new(){FromNodeId=from.Id,ToNodeId=to.Id,ToPort=key});RemoveOrphan(previousSource);Commit();
     }
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -156,6 +160,7 @@ internal sealed partial class FlowCanvas : Panel
             Line(src,dest);
         }
         if(wire!=null)Line(wire,pointer);
+        if(reverse is {} rev)g.DrawLine(data,pins[(rev.Node.Id,rev.Key)],pointer);
         foreach(var n in Graph.Nodes)
         {
             if(Hidden(n))continue;
@@ -164,42 +169,36 @@ internal sealed partial class FlowCanvas : Panel
                 g.FillRectangle(header,r.X,r.Y,r.Width,31);
             g.DrawRectangle(selection.Contains(n.Id)?accent:grid,r);
             bool act=n.Kind=="action";
-            TextAt(act?Catalog.FirstOrDefault(a=>a.Op==n.Op)?.Title??n.Op:n.Kind=="bind"?"取值":"常量",r.X+11,r.Y+8,190,act?Gold:Cyan);
-            if(!act){TextAt(n.Op,r.X+10,r.Y+34,190,Color.White);g.FillEllipse(port,r.Right-6,r.Y+26,12,12);}
+            TextAt(act?Catalog.FirstOrDefault(a=>a.Op==n.Op)?.Title??n.Op:n.Op.StartsWith("$select(")?"目标选择器":LabelOf(ValueTypeOf(n.Op))+"  /  "+(n.Kind=="bind"?"取值":"常量"),r.X+11,r.Y+8,190,act?Gold:Cyan);
+            if(!act){TextAt(targets.FirstOrDefault(t=>t.Value==n.Op).Label??n.Op,r.X+10,r.Y+34,190,Color.White);port.Color=PinColor(ValueTypeOf(n.Op));g.FillEllipse(port,r.Right-6,r.Y+26,12,12);}
             else{
                 foreach(var y in new[]{r.Top,r.Bottom})g.FillPolygon(goldBrush,new Point[]{new(r.X+98,y-5),new(r.X+114,y-5),new(r.X+106,y+6)});
-                if(n.Condition is {} c)TextAt($"若 {c.Lhs} {c.Op} {c.Rhs}",r.X+10,r.Bottom-28,195,Gold);
+                if(n.Condition is {} c){
+                    TextAt($"◇ {Pretty(c.Lhs)} {c.Op} {Pretty(c.Rhs)}",r.X+8,r.Bottom-28,194,Gold);
+                    using var skip=new Pen(Color.FromArgb(182,147,108),1.5f){DashStyle=DashStyle.Dash};
+                    g.DrawLines(skip,new Point[]{new(r.Right,r.Top+15),new(r.Right+16,r.Top+15),new(r.Right+16,r.Bottom+14),new(r.X+106,r.Bottom+14)});
+                    TextAt("否",r.Right+21,r.Y+36,30,Gold);
+                }
                 else if(n.RawCondition!=null)TextAt("条件 · 详见代码",r.X+10,r.Bottom-28,195,Gold);
             }
             foreach(var key in KeysOf(n))
             {
-                var p=pins[(n.Id,key)];g.FillEllipse(port,p.X-5,p.Y-5,10,10);
+                var p=pins[(n.Id,key)];
+                var type=InputType(n,key);
+                port.Color=wire!=null&&!Compatible(type,wire.Op)?Color.DimGray:PinColor(type);
+                g.FillEllipse(port,p.X-5,p.Y-5,10,10);
                 var edge=inputs.GetValueOrDefault((n.Id,key));
                 var v=edge==null?n.Args.GetValueOrDefault(key):edge.Op;
-                TextAt(key+"    "+v,p.X+12,p.Y-10,193,edge==null?Color.White:Cyan);
+                var title=Info(n)?.Pins.FirstOrDefault(pin=>pin.Name==key)?.Label??key;
+                TextAt(title,p.X+12,p.Y-10,68,Color.Silver);
+                using var slot=new SolidBrush(Ink);
+                g.FillRectangle(slot,p.X+81,p.Y-11,122,22);
+                TextAt(Pretty(v??""),p.X+87,p.Y-10,114,edge==null?Color.White:port.Color);
             }
         }
         if(boxing){g.FillRectangle(folderFill,Marquee);g.DrawRectangle(data,Marquee);}
         g.ResetTransform();
-        TextAt($"{zoom:P0}   ·   已选 {selection.Count}    右键平移   F 聚焦    Ctrl+G 分组",12,Height-24,Width-20,Color.LightGray);
-    }
-    void Edit(OrcxGraphNode node,Point p)
-    {
-        {
-            if(node.Kind!="action"){
-                var value=Ask("数据","数值或取值表达式",node.Op);
-                if(value.Length>0){node.Op=value;Commit();}
-            }else{
-                var key=node.Args.Keys.FirstOrDefault(k=>Math.Abs(p.Y-pins[(node.Id,k)].Y)<14);
-                key??=Ask("添加参数","参数名","");
-                if(key.Length==0)return;
-                var value=Ask("参数",key,node.Args.GetValueOrDefault(key,""));
-                if(value.Length>0){
-                    Graph.Edges.RemoveAll(x=>x.ToNodeId==node.Id&&x.ToPort==key);
-                    node.Args[key]=value;Commit();
-                }
-            }
-            return;
-        }
+        if(Graph.Nodes.Count==0)TextAt("右键或空格搜索节点，拖动金色端口添加第一步",28,Height/2,Width-48,Cyan);
+        TextAt($"{zoom:P0}   ·   已选 {selection.Count}    右键搜索   拖动端口连线   双击改值   F 聚焦",12,Height-24,Width-20,Color.LightGray);
     }
 }
