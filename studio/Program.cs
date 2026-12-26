@@ -11,7 +11,7 @@ internal static class Program
         {
             try
             {
-                StudioBackendSmoke.Run();
+                OrcxStudioBackendSmoke.Run();
                 return 0;
             }
             catch (Exception ex)

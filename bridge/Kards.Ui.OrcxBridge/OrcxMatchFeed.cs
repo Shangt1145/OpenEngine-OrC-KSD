@@ -89,8 +89,10 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
     public event Action<OrcxSequence>? SequenceReady;
     private int presentationCursor;
     private readonly Dictionary<string,UiCardView> presentationCards = new();
+#pragma warning disable CS0067 // 契约预留事件：当前 v5 规则包不含起手换牌阶段；CombatReady 由 SequenceReady/ProjectionReady 替代，未单独触发。
     public event Action<IReadOnlyList<UiOrderImpact>, UiMatchView, UiBattleActions>? CombatReady;
     public event Action? MulliganRequested;
+#pragma warning restore CS0067
     public event Action<UiTargetRequest, IUiTargetResponder>? TargetRequested;
     public event Action? TargetClosed;
     public event Action<UiCommand>? CommandRefused;
@@ -595,7 +597,9 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
         }
         var cap = (int)Num(Kernel.GetField(seat, "pointSlots"));
         var cur = (int)Num(Kernel.GetField(seat, "resources"));
-        Kernel.SetField(seat, "resources", (long)Math.Min(Math.Max(cap, cur), cur + refund));
+        // 退费后不超过指挥点上限；若当前已高于上限（临时溢出）则保留当前值，不吞退费也不倒扣。
+        var next = cur >= cap ? cur : Math.Min(cap, cur + refund);
+        Kernel.SetField(seat, "resources", (long)next);
         Kernel.Emit("countermeasure.disarmed",new Dictionary<string,object?> { ["card"]=card.Value });
         return true;
     }

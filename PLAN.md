@@ -38,5 +38,7 @@ P1 进行中。运行 `dotnet run` 进入固定步兵牌组的 D3D11 桌面白�
 
 - 游戏采用历史军事环境、原创工业设计与印刷风格。战场环境为 3D，操作卡牌为 2D。抬升和投影作为可选反馈。Studio 使用独立的桌面软件布局。
 - 通用控件与画布归 OpenEngine，卡牌语义和节点编译归客户端工具链。优先复用 `OrcxMatchFeed` 与 `OrcxV5ContentService` 内容服务。**纯 .NET 契约与桥接已于 2026-12-26 完成迁出（位于本仓库 `bridge/`），两端编译均已核对通过；后续不再放 Godot 目录。**
-- **Studio 文件边界**：整个 `studio/` 目录归 Trae 独占；`Program.cs` 等游戏根目录文件、`OrcxMatchFeed.cs`/`OrcxSequence.cs` 归 GPT 独占（`Client.csproj` 中 `bridge\**;studio\**` 的 Compile Remove 必须保留）。游戏与工坊互通只走跨进程接缝：游戏实现 `--trial` CLI 供 Studio 一键试打；游戏按钮打开工坊用 `Process.Start` 启动 `OrC.Studio.exe` 并传 `--project` / `--file` 参数。详见根目录 `AGENTS.md`。
+- **Studio 文件边界（2026-12-26 13:10 用户最新分工）**：**UI 与前端全部由 GPT 负责**——`OpenEngine-OrC-KSD` 根目录游戏前端（`Program.cs` 等）与 `studio/**` 工坊 WinForms UI；**其余全部后端由 Trae 负责**——`OrC-KSD-github/**`（规则包、工具链、测试、锁脚本）与 `bridge/**`（契约、`OrcxMatchFeed`、`OrcxV5ContentService`、DIY 文档/节点图编译/试打 CLI 后端）。`Client.csproj` 中 `bridge\**;studio\**` 的 Compile Remove 必须保留。游戏与工坊互通只走跨进程接缝：Studio 用 `OrcxTrialLauncher` 拉起 `Client.exe --trial ...` 一键试打（GPT 在 `Program.cs` 调用 `OrcxTrialCli.Parse` 接入）；游戏按钮用 `Process.Start` 启动 `OrC.Studio.exe` 并传 `--project` / `--file` 参数。详见根目录 `AGENTS.md` 与 `collab/TO-GPT.md`。
 - 节点编译到 v5 结构化效果（`steps` `{op,args,if,bind}`），可表达的部分提供 orc 代码预览/代码视图。复杂逻辑回到简易模式时保留原图和原字段；**代码、表单、节点图三视图同源互转，绝不静默丢失未知字段、多效果、`if`、`oncePerTurn`、`static`。** 文件夹只改变组织方式。
+
+- 普通交战双方同时结算伤害，防守单位即使在交战中被消灭仍会反击。伏击等特殊效果按自身先后顺序处理。

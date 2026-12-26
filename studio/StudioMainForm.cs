@@ -7,7 +7,7 @@ namespace OrC.Studio;
 
 /// <summary>
 /// OpenEngine 版 DIY Studio 骨架（WinForms 深色桌面工作台）。
-/// 文档唯一真源 = 编辑器中的 JSON 文本；表单视图与结构视图都通过 StudioDocument 非破坏读写。
+/// 文档唯一真源 = 编辑器中的 JSON 文本；表单视图与结构视图都通过 OrcxDiyDocument 非破坏读写。
 /// </summary>
 public sealed class StudioMainForm : Form
 {
@@ -158,7 +158,7 @@ public sealed class StudioMainForm : Form
         _centerTabs.SelectedIndexChanged += (_, _) =>
         {
             if (_centerTabs.SelectedIndex == 1) { LoadFormFromCode(); }
-            else if (_centerTabs.SelectedIndex == 2) { _structureBox.Text = EffectStructurePreview.Build(_editor.Text); }
+            else if (_centerTabs.SelectedIndex == 2) { _structureBox.Text = OrcxDiyStructurePreview.Build(_editor.Text); }
         };
         columns.Controls.Add(_centerTabs, 1, 0);
 
@@ -467,7 +467,7 @@ public sealed class StudioMainForm : Form
     {
         try
         {
-            var d = StudioDocument.Parse(_editor.Text);
+            var d = OrcxDiyDocument.Parse(_editor.Text);
             SetFormValue("name", d.GetHeadText("name"));
             SetFormValue("type", d.GetHeadText("type", "unit"));
             SetFormValue("cost", d.GetHeadText("cost", "0"));
@@ -494,7 +494,7 @@ public sealed class StudioMainForm : Form
 
     private void ApplyFormToCode()
     {
-        var d = StudioDocument.Parse(_editor.Text);
+        var d = OrcxDiyDocument.Parse(_editor.Text);
         d.SetHeadValue("name", JsonValue.Create(GetFormText("name")));
         var type = GetFormText("type").Trim().ToLowerInvariant();
         if (type is not ("unit" or "order" or "counter")) { throw new InvalidDataException("type 只能是 unit / order / counter。"); }
@@ -682,14 +682,14 @@ public sealed class StudioMainForm : Form
 
     private void LaunchTrialDialog()
     {
-        var clientExe = StudioTrialSeam.LocateClientExe();
+        var clientExe = OrcxTrialLauncher.LocateClientExe();
         var deckText = Prompt("一键试打（走游戏 --trial 接缝）",
             "输入玩家试打牌组 cardId（英文逗号分隔；留空则自动取当前卡的 id 并凑满 20 张）：", "");
         if (string.IsNullOrEmpty(deckText) && _currentFilePath is not null && _currentFilePath.EndsWith(".orcard", StringComparison.OrdinalIgnoreCase))
         {
             try
             {
-                var id = StudioDocument.Parse(_editor.Text).GetHeadText("id");
+                var id = OrcxDiyDocument.Parse(_editor.Text).GetHeadText("id");
                 if (id.Length > 0) { deckText = id; }
             }
             catch { }
@@ -705,7 +705,7 @@ public sealed class StudioMainForm : Form
         try
         {
             var runtimeDir = buildChoice == DialogResult.Yes ? _service.BuildRuntimePack() : _service.BasePackRoot;
-            var psi = StudioTrialSeam.BuildTrialProcessStartInfo(clientExe, runtimeDir, deck, null, firstSeat: 0);
+            var psi = OrcxTrialLauncher.BuildTrialProcessStartInfo(clientExe, runtimeDir, deck, null, firstSeat: 0);
             if (!File.Exists(clientExe)) { WarnText("找不到游戏 Client.exe：" + clientExe + "\n可设置环境变量 ORC_CLIENT_EXE 指定。"); return; }
             Process.Start(psi);
             _statusLabel.Text = "已拉起游戏试打进程（--trial CLI 接缝由游戏端 Program.cs 实现）。";
