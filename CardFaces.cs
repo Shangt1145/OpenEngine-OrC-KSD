@@ -71,6 +71,13 @@ internal sealed class CardFaces
             return;
         }
         using var image=Image.FromFile(def.ArtPath);
+        if(!string.Equals(def.ArtPath,FindArt(def.CardId),StringComparison.OrdinalIgnoreCase))
+        {
+            float factor=Math.Min((float)image.Width/box.Width,(float)image.Height/box.Height);
+            float cw=box.Width*factor,ch=box.Height*factor;
+            g.DrawImage(image,box,(image.Width-cw)/2,(image.Height-ch)/2,cw,ch,GraphicsUnit.Pixel);
+            return;
+        }
         float w=image.Width*.946f,h=image.Height*.49f;
         float crop=Math.Min(w,h*box.Width/box.Height);
         float height=crop*box.Height/box.Width;

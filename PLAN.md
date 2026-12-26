@@ -23,16 +23,16 @@
 > - `Kards.Ui.Contracts` 与 `Kards.Ui.OrcxBridge` 已迁出 Godot，迁入本仓库 `bridge/`（namespace 与程序集名不变），`Client.csproj` 与 Godot `Kards.Ui.csproj` 均 0 错误编译通过。
 > - `studio/OrC.Studio.csproj`（Trae 独占，独立 WinForms exe `OrC.Studio.exe`）骨架已建好：代码输入 + 简易表单（无损回写）+ 效果结构预览、工程/散卡/已装包/官方模板源管理、打包/解包/Mod/动作目录/试打进程拉起。自检 `--verify-backend` 与 `--verify-ui-init` 均通过。
 > - `--verify`、`--verify-match`（24 回合整局结算）、`--verify-effects` 已由 Trae 无窗口复跑通过；`--verify-keywords`（170 cues）与 `--verify-combined` 有 GPT 12:08 PASS 日志与截图。
-> - **未达标/待 GPT 修复（详见 `TO-GPT.md`）**：全量 `Orc.Orcx.Tests` 串行实测 103 个中 3 个失败（此前只跑了 14 个过滤测试）；`std.move` 前线拦截误伤 `placement.orcx` 造成“卡在手牌容器但 `lineIndex=1` 且触发部署”分裂；P2 正常入口选牌组与重开未做（启动仍写死测试牌组，`MulliganRequested`/`CombatReady` 未触发）；`--trial`/`--headless-verify` 试打接缝待游戏端实现。
+> **2026-12-26 进度** 前线部署回归与同时反击已修复，锁脚本串行全量 104/104。游戏端通过 OrcxTrialCli 接收 Studio 试打参数，卡图优先读取工作区原画。
 > - **构建纪律**：所有涉及引擎项目的 `dotnet restore/build/test` 一律走 `H:\TheProject\OrC-KSD-v5\OrC-KSD-github\tools\Invoke-OrcDotnet.ps1`（带跨进程锁，防 `artifacts/slot` 互踩与分页文件耗尽 OOM 崩溃），测试必须串行且验收跑全量。
 
-玩家与 AI 共用普通移动、攻击、射程和行动费检查。运行 `dotnet run -- --verify-match` 可从开局自动打到结算，逐次核对双方行动费、越距攻击、前线互斥及反击信号。
+玩家与 AI 共用普通移动、攻击、射程和行动费检查。运行 `Client.exe --verify-match` 可从开局自动打到结算，逐次核对双方行动费、越距攻击、前线互斥及反击信号。
 
-P1 战斗演出已接入 v5 信号。客户端按动作顺序播放部署、移动、攻击、反击、伤害、死亡和抽牌，播放期间暂缓提交下一次动作。测试混编牌组加入「血红镰刀」和「无心漫谈」。从客户端目录运行 `dotnet run -- --verify-effects` 可验证反制武装、撤回退费、敌方部署死亡和指令伤害后抽牌。
+P1 战斗演出已接入 v5 信号。客户端按动作顺序播放部署、移动、攻击、反击、伤害、死亡和抽牌，播放期间暂缓提交下一次动作。测试混编牌组加入「血红镰刀」和「无心漫谈」。从客户端目录运行 `Client.exe --verify-effects` 可验证反制武装、撤回退费、敌方部署死亡和指令伤害后抽牌。
 
-P0 已通过。运行 `dotnet run -- --verify` 检查三档画布命中及部署。运行 `dotnet run -- --verify-window` 通过 Win32 鼠标消息验证真实窗口的取消、部署、AI 回合、推进和下一轮攻击，并在程序目录生成 table.png 和 battle.png。
+P0 已通过。运行 `Client.exe --verify` 检查三档画布命中及部署。运行 `Client.exe --verify-window` 通过 Win32 鼠标消息验证真实窗口的取消、部署、AI 回合、推进和下一轮攻击，并在程序目录生成 table.png 和 battle.png。
 
-P1 进行中。运行 `dotnet run` 进入固定步兵牌组的 D3D11 桌面白盒。拖手牌到我方支援，拖单位到前线或敌方目标，右键或 Esc 取消。当前卡面使用 SoftwareCanvas 与 GPU HUD 合成。下一步实现 GPU 批绘、动态窗口尺寸验证、选靶指示和可行动状态。
+P2 已接通作战室、两套预设、已保存的 DIY 牌组、结算与重开。运行 Client.exe --verify-entry 可用隔离工作区进行两局窗口自检。当前规则包没有起手换牌阶段，MulliganRequested 预留。交战通过 SequenceReady 和 ProjectionReady 展示，CombatReady 仅兼容旧接口。
 
 ## 实现约定
 

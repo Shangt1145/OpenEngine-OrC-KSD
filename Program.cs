@@ -10,6 +10,74 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        try
+        {
+            var trial=OrcxTrialCli.Parse(args);
+            if(args.Contains("--headless-verify") && trial==null) throw new Exception("缺少 --trial");
+            if(trial!=null)
+            {
+                var root=OrcxV5ContentService.ResolveBasePackRoot();
+                var options=Trial.Options(trial,new OrcxV5ContentService(root));
+                if(trial.HeadlessVerify)
+                {
+                    Trial.Verify(options,root).WaitAsync(TimeSpan.FromMinutes(2)).GetAwaiter().GetResult();
+                    return 0;
+                }
+                ApplicationConfiguration.Initialize();
+                return Lobby(args,options,null);
+            }
+            ApplicationConfiguration.Initialize();
+            if(args.Contains("--verify-entry")) return EntryCheck.Run();
+            return args.Length==0 ? Lobby(args,null,null) : Play(args,null);
+        }
+        catch(Exception ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            if(!args.Contains("--headless-verify") && (args.Length==0 || args.Contains("--trial")))
+                MessageBox.Show(ex.Message,"无法启动对局");
+            return 1;
+        }
+    }
+
+    private const int Again=80, Menu=81;
+    internal static int Lobby(string[] args,OrcxMatchOptions? options,OrcxV5ContentService? test)
+    {
+        var service=test??new OrcxV5ContentService(OrcxV5ContentService.ResolveBasePackRoot());
+        int index=test==null?0:2, games=0;
+        string? owned=null;
+        try
+        {
+        while(true)
+        {
+            if(options==null)
+            {
+                using var menu=new Sortie(service,index);
+                if(test!=null) menu.Shown+=(_,_)=>menu.AcceptButton!.PerformClick();
+                if(menu.ShowDialog()!=DialogResult.OK) return 0;
+                index=menu.Index;
+                try {options=menu.SelectDeck(service); if(menu.IsDiy) owned=options.RuntimePackDir;}
+                catch(Exception e) when(test==null){MessageBox.Show(e.Message,"无法使用牌组");continue;}
+            }
+            int result=Play(args,options);
+            games++;
+            if(result==Again) continue;
+            if(result==Menu)
+            {
+                service.CleanupRuntimePack(owned);
+                owned=null;
+                options=null;
+                if(test!=null) return games==2?0:1;
+                continue;
+            }
+            return test==null?result:1;
+        }
+        }
+        finally { service.CleanupRuntimePack(owned); }
+    }
+    private static int checks;
+
+    private static int Play(string[] args,OrcxMatchOptions? options)
+    {
         if (args.Contains("--verify-match"))
         {
             MatchCheck.Run().WaitAsync(TimeSpan.FromMinutes(2)).GetAwaiter().GetResult();
@@ -33,7 +101,7 @@ internal static class Program
                 : units).ToArray();
         if(keyword) deck=KeywordCheck.Deck(0);
         else if(args.Length==0) deck=KeywordCheck.StandardDeck();
-        using var feed = new OrcxMatchFeed(new OrcxMatchOptions
+        using var feed = new OrcxMatchFeed(options ?? new OrcxMatchOptions
         {
             RuntimePackDir = OrcxV5ContentService.ResolveBasePackRoot(),
             ArtLookup = CardFaces.FindArt,
@@ -45,7 +113,8 @@ internal static class Program
         if(args.Contains("--probe-keywords")) { KeywordCheck.Probe(feed).GetAwaiter().GetResult(); return 0; }
         var board = new DeploymentBoard();
         string? error = null;
-        feed.ErrorRaised += message => { Console.Error.WriteLine(message); Volatile.Write(ref error,message); };
+        void Failed(string message){Console.Error.WriteLine(message);Volatile.Write(ref error,message);}
+        feed.ErrorRaised+=Failed;
         if (args.Contains("--verify"))
         {
             feed.StartAsync().WaitAsync(TimeSpan.FromMinutes(2)).GetAwaiter().GetResult();
@@ -65,7 +134,6 @@ internal static class Program
             return 0;
         }
 
-        ApplicationConfiguration.Initialize();
         var engine = new Engine(AppContext.BaseDirectory,new Logger { DebugEnabled = false });
         foreach (var module in CoreModules.All().Where(m => m.Id is not "core.presenter" and not "core.window"))
             engine.Modules.Discover(module);
@@ -80,8 +148,15 @@ internal static class Program
             var timeline=new BattleTimeline();
             feed.SequenceReady += timeline.Enqueue;
             Tuple<UiTargetRequest,IUiTargetResponder>? target=null;
-            feed.TargetRequested += (request,responder) => Volatile.Write(ref target,Tuple.Create(request,responder));
-            feed.TargetClosed += () => Volatile.Write(ref target,null);
+            void Requested(UiTargetRequest request,IUiTargetResponder responder)=>Volatile.Write(ref target,Tuple.Create(request,responder));
+            void Closed()=>Volatile.Write(ref target,null);
+            feed.TargetRequested+=Requested;
+            feed.TargetClosed+=Closed;
+            bool finishing=false;
+            int navigation=0;
+            bool check=args.Contains("--verify-entry");
+            using var deadline=new System.Windows.Forms.Timer{Interval=45000};
+            if(check){deadline.Tick+=(_,_)=>window.Close();deadline.Start();}
             Task pending = Task.CompletedTask;
             bool Ready() => pending.IsCompletedSuccessfully && !feed.IsSubmitting && !timeline.Busy &&
                 feed.CurrentView is { Phase: "play", ActivePlayerSide: "self" };
@@ -93,6 +168,23 @@ internal static class Program
             window.OnFrame = (_,dt) =>
             {
                 timeline.Tick(board);
+                if(check && Ready()) Send(new PlayCard(feed.CurrentView!.SelfHand.First().Uid));
+                if(options!=null && !finishing && !timeline.Busy && timeline.View is {Phase:"over"} end)
+                {
+                    finishing=true;
+                    window.BeginInvoke(()=>{
+                        using var result=new Sortie(new OrcxV5ContentService(OrcxV5ContentService.ResolveBasePackRoot()),
+                            outcome:end.Outcome.ToString()=="Win"?"胜利":end.ResultTitle??"对局结束",
+                            detail:$"第 {end.Turn} 回合    /    总部耐久    {end.SelfHq?.Health}   –   {end.EnemyHq?.Health}");
+                        if(check) result.Shown+=(_,_)=>{
+                            if(end.EnemyHq?.Health!=0 || end.Turn!=1) result.DialogResult=DialogResult.Cancel;
+                            else if(++checks==1) result.AcceptButton!.PerformClick();
+                            else result.DialogResult=DialogResult.Retry;
+                        };
+                        navigation=result.ShowDialog(window) switch {DialogResult.OK=>Again,DialogResult.Retry=>Menu,_=>0};
+                        window.Close();
+                    });
+                }
                 board.Choice=Volatile.Read(ref target)?.Item1;
                 if (!timeline.Busy && board.Choice==null) feed.Advance(dt);
             };
@@ -132,8 +224,15 @@ internal static class Program
                 WindowCheck.Attach(window,feed,board,args.Contains("--verify-mixed"),timeline,args.Contains("--verify-advance"));
             if (combined) CombinedCheck.Attach(window,feed,timeline,board,Ready,Send);
             if(keyword) KeywordCheck.Attach(window,feed,board,timeline,Ready,Send);
-            Application.Run(window);
-            return Environment.ExitCode;
+            try { Application.Run(window); }
+            finally
+            {
+                feed.SequenceReady-=timeline.Enqueue;
+                feed.TargetRequested-=Requested;
+                feed.TargetClosed-=Closed;
+                feed.ErrorRaised-=Failed;
+            }
+            return options==null?Environment.ExitCode:navigation;
         }
         finally { engine.Shutdown(); }
     }
