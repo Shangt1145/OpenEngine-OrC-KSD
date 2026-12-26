@@ -103,3 +103,6 @@ Studio 锁构建 0 警告错误。--verify-ui-init、--verify-backend、--verify
 
 ## 2026-12-26 蓝图中文化与 OpenEngine 开屏草稿
 移除节点页实时源码栏，常用触发、目标、引脚、选择器、条件显示中文，保留源码页与动作 ID 搜索。断线后选回动作。锁构建 0 警告错误，--verify-workshop 实窗多效果、切换重开、组牌试打通过。tools/OpenEngine-Intro.html 为独立静音动效草稿，未接入客户端或修改引擎。
+
+## 2026-12-26 OpenEngine 品牌动画管道钳版
+使用根目录 icon.blend 的原齿轮和立方体顶点局部轴，输出 ../OE-Pipe/OpenEngine-Pipe.blend 与 OpenEngine.mp4。末帧管道钳按原斜盒三轴适配，金属到白色标志阶段改变模型比例。机械声独立合成。未接入客户端。保留原始文件。
