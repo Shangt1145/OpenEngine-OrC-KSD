@@ -6,7 +6,7 @@ internal sealed class Sortie : Form
     private static readonly Color Sand=Color.FromArgb(235,222,186), Gold=Color.FromArgb(242,185,83),
         Slate=Color.FromArgb(39,59,58), Night=Color.FromArgb(20,34,35);
     private readonly ListBox decks=new(){BorderStyle=BorderStyle.None,BackColor=Slate,ForeColor=Sand,
-        DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=48,IntegralHeight=false};
+        DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=54,IntegralHeight=false};
     private readonly List<(string Name,string[] Cards,bool Diy)> choices=new();
     private readonly Label count;
     internal bool IsDiy=>choices[Index].Diy;
@@ -15,7 +15,7 @@ internal sealed class Sortie : Form
     private Label Caption(string title,int x,int y,int w,int h,float size,Color color)
     {
         var label=new Label{Text=title,Bounds=new(x,y,w,h),Font=new("Microsoft YaHei UI",size,FontStyle.Bold),
-            ForeColor=color,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
+            BackColor=Color.Transparent,ForeColor=color,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
         Controls.Add(label);
         return label;
     }
@@ -37,23 +37,56 @@ internal sealed class Sortie : Form
         FormBorderStyle=FormBorderStyle.FixedDialog;
         MaximizeBox=false;
         AutoScaleMode=AutoScaleMode.Dpi;
-        ClientSize=new(760,456);
-        Caption("OrC   /   KSD       +       01",36,24,420,32,11,Gold);
-        Caption(outcome??"选择出战牌组",34,60,690,65,26,Sand);
-        Caption("",36,137,686,2,8,Gold).BackColor=Slate;
-        count=Caption(detail??"",36,165,205,100,13,Sand);
+        DoubleBuffered=true;
+        ClientSize=new(942,556);
+        var atlas=new Bitmap(942,556);
+        using(var g=Graphics.FromImage(atlas))
+        using(var map=Image.FromFile(BattleArt.Map))
+        using(var wash=new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0,0,942,556),
+            Color.FromArgb(244,Night),Color.FromArgb(outcome==null?207:135,Night),15f))
+        {
+            g.DrawImage(map,0,-315,942,1256);
+            g.FillRectangle(wash,0,0,942,556);
+            using var line=new Pen(Color.FromArgb(34,Sand));
+            for(int x=0;x<942;x+=46) g.DrawLine(line,x,0,x,556);
+            for(int y=0;y<556;y+=46) g.DrawLine(line,0,y,942,y);
+            using var stripe=new SolidBrush(Gold);
+            g.FillRectangle(stripe,42,38,5,74);
+            if(outcome!=null)
+            {
+                g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using var compass=new Pen(Color.FromArgb(145,Sand),2);
+                foreach(int r in new[]{52,118,131}) g.DrawEllipse(compass,709-r,249-r,2*r,2*r);
+                g.DrawLine(compass,548,249,870,249);
+                g.DrawLine(compass,709,88,709,410);
+                g.FillPolygon(stripe,new Point[]{new(709,156),new(741,284),new(709,259),new(677,284)});
+            }
+        }
+        BackgroundImage=atlas;
+        BackgroundImageLayout=ImageLayout.Stretch;
+        Disposed+=(_,_)=>atlas.Dispose();
+        Caption(outcome==null?"OrC   /   KSD      ·      作战室":"OrC   /   KSD      ·      战后报告",62,30,520,34,11,Gold);
+        Caption(outcome??"选择出战牌组",58,60,690,58,26,Sand);
+        Caption("",42,456,858,1,8,Gold).BackColor=Sand;
+        count=Caption(detail??"",outcome==null?485:42,outcome==null?137:195,450,40,13,Sand);
         if(outcome!=null)
         {
-            count.Width=670;
-            ActionButton("退出",36,373,118,DialogResult.Cancel);
-            ActionButton("返回作战室",358,373,165,DialogResult.Retry);
-            ActionButton("再来一局",535,373,187,DialogResult.OK,true);
+            Caption("行动结束",42,154,380,35,11,Gold);
+            ActionButton("退出",42,480,118,DialogResult.Cancel);
+            ActionButton("返回作战室",536,480,165,DialogResult.Retry);
+            ActionButton("再来一局",713,480,187,DialogResult.OK,true);
             return;
         }
+        var pool=service.GetCardPool().ToDictionary(c=>c.CardId);
+        var roster=new ListBox{Bounds=new(488,185,412,246),BorderStyle=BorderStyle.None,
+            IntegralHeight=false,BackColor=Night,ForeColor=Sand,Font=new("Microsoft YaHei UI",11)};
+        Controls.Add(roster);
+        Caption("我的牌组",42,137,290,40,13,Sand);
+        Caption("对手    /    AI 联合兵种",674,71,230,36,12,Gold);
         choices.Add(("联合兵种",Enumerable.Range(0,4).SelectMany(_=>CombinedCheck.Units).ToArray(),false));
         choices.Add(("伏击与反制",KeywordCheck.StandardDeck(),false));
         choices.AddRange(service.ListV5Decks().Select(d=>(d.Name,d.CardIds.ToArray(),true)));
-        decks.Bounds=new(246,164,476,183);
+        decks.Bounds=new(42,185,412,246);
         decks.DrawItem+=(_,e)=>{
             if(e.Index<0) return;
             var choice=choices[e.Index];
@@ -68,11 +101,17 @@ internal sealed class Sortie : Form
         foreach(var c in choices) decks.Items.Add(c.Name);
         decks.SelectedIndexChanged+=(_,_)=>{
             var c=choices[Index];
-            count.Text=$"{c.Cards.Length} 张卡牌\n{c.Cards.Distinct().Count()} 种卡牌";
+            count.Text=$"编成    /    {c.Cards.Length} 张    ·    {c.Cards.Distinct().Count()} 种";
+            roster.Items.Clear();
+            foreach(var group in c.Cards.GroupBy(id=>id).OrderBy(g=>pool.GetValueOrDefault(g.Key)?.Cost))
+            {
+                var info=pool.GetValueOrDefault(group.Key);
+                roster.Items.Add($"   {info?.Cost.ToString()??"?"} K      ×{group.Count()}      {info?.Name??group.Key}");
+            }
         };
         decks.SelectedIndex=Math.Clamp(selected,0,choices.Count-1);
-        Caption("对手   /   AI 联合兵种",36,288,210,34,10,Gold);
-        ActionButton("DIY 工坊",36,373,165,DialogResult.None).Click+=(_,_)=>{
+
+        ActionButton("DIY 工坊",42,480,165,DialogResult.None).Click+=(_,_)=>{
             try
             {
                 var dir=new DirectoryInfo(AppContext.BaseDirectory);
@@ -83,7 +122,7 @@ internal sealed class Sortie : Form
             }
             catch(Exception ex){MessageBox.Show(this,"无法打开 DIY 工坊\n"+ex.Message);}
         };
-        ActionButton("开始对战",535,373,187,DialogResult.OK,true);
+        ActionButton("开始对战",713,480,187,DialogResult.OK,true);
     }
 
     internal OrcxMatchOptions SelectDeck(OrcxV5ContentService service)

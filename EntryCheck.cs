@@ -3,6 +3,13 @@ using System.Text.Json;
 
 internal static class EntryCheck
 {
+    public static void Capture(Form form,string name)
+    {
+        using var bitmap=new Bitmap(form.Width,form.Height);
+        form.DrawToBitmap(bitmap,new Rectangle(Point.Empty,form.Size));
+        bitmap.Save(Path.Combine(AppContext.BaseDirectory,name+".png"));
+    }
+
     public static int Run()
     {
         string root=Path.Combine(AppContext.BaseDirectory,"entry-"+Guid.NewGuid().ToString("N"));

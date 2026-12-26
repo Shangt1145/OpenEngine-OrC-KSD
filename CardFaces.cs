@@ -121,7 +121,10 @@ internal sealed class CardFaces
             g.Clear(paper.Color);
             g.FillRectangle(band,10,10,480,110);
             DrawText(g,"指挥部",new(0,10,500,110),68,paper);
-            DrawText(g,"HQ",new(0,150,500,220),135,band);
+            using var map=Image.FromFile(BattleArt.Map);
+            g.DrawImage(map,10,120,480,570);
+            g.FillEllipse(paper,125,380,250,250);
+            g.DrawEllipse(Pens.Black,136,391,228,228);
             DrawText(g,hp,new(0,370,500,300),182,preview ? band : ink);
             return;
         }

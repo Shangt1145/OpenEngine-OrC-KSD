@@ -9,6 +9,7 @@
     <OpenEngineRoot Condition="'$(OpenEngineRoot)' == ''">../../OpenEngine/dotnet</OpenEngineRoot>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="../OrC-KSD.Godot/proto/assets/battle/card-back-v2.png;../OrC-KSD.Godot/proto/assets/battle/hq-map-v2.png" Link="Battle/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="FieldFrame.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../OrC-KSD.Godot/proto/assets/cardface/astral/*.png" Link="Astral/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="$(OpenEngineRoot)/OpenEngine.Windows/OpenEngine.Windows.csproj" />

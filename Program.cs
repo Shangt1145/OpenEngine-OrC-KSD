@@ -52,7 +52,7 @@ internal static class Program
             if(options==null)
             {
                 using var menu=new Sortie(service,index);
-                if(test!=null) menu.Shown+=(_,_)=>menu.AcceptButton!.PerformClick();
+                if(test!=null) menu.Shown+=(_,_)=>{EntryCheck.Capture(menu,"sortie");menu.AcceptButton!.PerformClick();};
                 if(menu.ShowDialog()!=DialogResult.OK) return 0;
                 index=menu.Index;
                 try {options=menu.SelectDeck(service); if(menu.IsDiy) owned=options.RuntimePackDir;}
@@ -177,6 +177,7 @@ internal static class Program
                             outcome:end.Outcome.ToString()=="Win"?"胜利":end.ResultTitle??"对局结束",
                             detail:$"第 {end.Turn} 回合    /    总部耐久    {end.SelfHq?.Health}   –   {end.EnemyHq?.Health}");
                         if(check) result.Shown+=(_,_)=>{
+                            EntryCheck.Capture(result,"settlement");
                             if(end.EnemyHq?.Health!=0 || end.Turn!=1) result.DialogResult=DialogResult.Cancel;
                             else if(++checks==1) result.AcceptButton!.PerformClick();
                             else result.DialogResult=DialogResult.Retry;

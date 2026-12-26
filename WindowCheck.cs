@@ -39,8 +39,8 @@ internal static class WindowCheck
                     };
                     for(int turn=3;turn<=5;turn+=2)
                     {
-                        Mouse(0x201,1160,350);
-                        Mouse(0x202,1160,350);
+                        Mouse(0x201,1187,463);
+                        Mouse(0x202,1187,463);
                         await Wait(()=>feed.CurrentView!.Turn>=turn && feed.CurrentView.ActivePlayerSide=="self");
                     }
                     if(!seen || !feed.CurrentView!.EnemyLine.Any(c=>c.Zone=="frontline"))
@@ -74,6 +74,20 @@ internal static class WindowCheck
                     Environment.ExitCode = 0;
                     return;
                 }
+                void Click(int x,int y)
+                {
+                    Mouse(0x201,x,y);
+                    Mouse(0x202,x,y);
+                }
+                Click(45,130);
+                if(!board.LogOpen) throw new InvalidOperationException("Journal failed");
+                Click(45,130);
+                Click(1230,32);
+                Click(1145,145);
+                if(!board.ConfirmingConcede) throw new InvalidOperationException("Concede confirmation missing");
+                Click(1010,190);
+                if(board.ConfirmingConcede) throw new InvalidOperationException("Dismiss failed");
+                Console.WriteLine("PASS journal and concede cancellation");
                 Mouse(0x201,475,640);
                 Mouse(0x204,475,640);
                 Mouse(0x205,475,640);
@@ -94,8 +108,8 @@ internal static class WindowCheck
                 Mouse(0x202,475,500);
                 await Wait(() => !feed.IsSubmitting);
                 Program.CheckDeployment(feed);
-                Mouse(0x201,1160,350);
-                Mouse(0x202,1160,350);
+                Mouse(0x201,1187,463);
+                Mouse(0x202,1187,463);
                 await Wait(() => feed.CurrentView is { Turn: >= 3, ActivePlayerSide: "self" });
                 Console.WriteLine($"PASS AI turn, draws={window.LastVisible}, frame={window.FrameMs:F1} ms");
                 Mouse(0x201,585,500);
@@ -105,8 +119,8 @@ internal static class WindowCheck
                 if (view.SelfLine.Single().Zone != "frontline")
                     throw new InvalidOperationException(feed.LastRejectionReason ?? "Move failed");
                 Console.WriteLine("PASS move");
-                Mouse(0x201,1160,350);
-                Mouse(0x202,1160,350);
+                Mouse(0x201,1187,463);
+                Mouse(0x202,1187,463);
                 await Wait(() => feed.CurrentView is { Turn: >= 5, ActivePlayerSide: "self" });
                 view = feed.CurrentView!;
                 if (view.SelfLine.Any(c=>c.Zone=="frontline") && view.EnemyLine.Any(c=>c.Zone=="frontline"))

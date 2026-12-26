@@ -60,12 +60,10 @@ internal sealed partial class DeploymentBoard
                     Reserved=held.EffectiveOpCost ?? held.Definition.BaseOpCost;
             }
         }
+        Credits($"{view.EnemyKredits}",$"{view.EnemyMaxKredits}",0,"对手");
+        Credits($"{view.SelfKredits-(Reserved??0)}",$"{view.SelfMaxKredits}",614,"我方");
         if(Reserved is int cost)
-        {
-            Text($"{view.SelfKredits} → {view.SelfKredits-cost}",95,645,25,Gold);
-            Text(cost<0?$"预计退还  {-cost} K":cost==0 ? "免费行动" : $"预计消耗  {cost} K",95,676,15,Mint);
-        }
-        else Text($"{view.SelfKredits} / {view.SelfMaxKredits}",95,656,29,Gold);
+            Text(cost<0?$"退还  {-cost} K":cost==0 ? "免费行动" : $"消耗  {cost} K",171,687,15,Mint);
     }
     private void Corners(Rectangle r,Rgba color)
     {
@@ -158,8 +156,8 @@ internal sealed partial class DeploymentBoard
         float t=Smooth(Progress(Now-cueStart,.28));
         var r=slots.FirstOrDefault(s=>s.Card.Uid==(cue.Kind=="intent.attack"?cue.Source:cue.Target)).Bounds;
         string label=cue.Kind switch {"intent.attack"=>"敌方攻击","intent.move"=>"敌方推进",_=>"敌方部署"};
-        Fill(new(1090,329,158,52),Ink);
-        Text(label,1169,355,19,Danger);
+        Fill(End,Ink);
+        Text(label,1187,463,19,Danger);
         if(cue.Kind=="intent.deploy" && cue.Card is {} card)
             Card(card,567,(int)float.Lerp(-110,72,t),true,0,true);
         else if(!r.IsEmpty)

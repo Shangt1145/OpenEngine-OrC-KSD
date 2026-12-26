@@ -13,7 +13,7 @@ internal sealed partial class DeploymentBoard
     private static readonly Rgba Paper = new(235, 227, 201);
     private static readonly Rgba Ink = new(25, 34, 34);
     private static readonly Rgba Gold = new(246, 187, 79);
-    private static readonly Rectangle End = new(1090, 329, 158, 52);
+    private static readonly Rectangle End = new(1120, 445, 135, 36);
     private static readonly Rectangle Support = new(188, 439, 904, 160);
     private static readonly Rectangle Front = new(188, 270, 904, 169);
     private readonly CardFaces faces = new();
@@ -59,6 +59,7 @@ internal sealed partial class DeploymentBoard
     public double PlayCue(OrcxCue next, UiMatchView after)
     {
         cue=next;
+        Remember(next,after);
         inspected=null;
         if(next.Kind is "countermeasure.triggered" or "order.played" or "order.countered" && next.Target!=null)
             spentCards.Add(next.Target);
@@ -139,7 +140,7 @@ internal sealed partial class DeploymentBoard
             Text("效果触发",bounds.X+56,bounds.Y-15,18,Gold);
         if (moving!=null && !bounds.IsEmpty)
         {
-            int row=moving.Zone=="frontline" ? 282 : moving.OwnerSide=="self" ? 443 : 82;
+            int row=moving.Zone=="frontline" ? 273 : moving.OwnerSide=="self" ? 443 : 82;
             Card(moving,bounds.X,(int)float.Lerp(bounds.Y,row,t),false);
         }
         if (drawnCards.Length>0)
@@ -206,6 +207,7 @@ internal sealed partial class DeploymentBoard
     }
     public void Cancel()
     {
+        panel=0;
         if (held != null && fromHand && Pointer.X>=0 && Pointer.Y>=0)
             positions[held.Uid] = new(Pointer.X-72,Pointer.Y-101);
         held = null;
@@ -220,6 +222,7 @@ internal sealed partial class DeploymentBoard
     {
         Move(p);
         if (attacking != null && Now-attackTime < flight+.18) return null;
+        if (PanelPress(out var command)) return command;
         if (End.Contains(Pointer)) return new EndTurn();
         var slot = slots.LastOrDefault(s => s.Bounds.Contains(Pointer));
         if (slot.Card is { OwnerSide: "self", IsHq: false } card && (!slot.Hand || card.CanPlayCard))
@@ -238,8 +241,8 @@ internal sealed partial class DeploymentBoard
     {
         Move(p);
         var card = held;
-        Cancel();
         if (card == null) return null;
+        Cancel();
         var target = slots.LastOrDefault(s => s.Bounds.Contains(Pointer)).Card;
         if (fromHand)
         {
@@ -293,9 +296,7 @@ internal sealed partial class DeploymentBoard
         if (active) gpu?.Draw(null,cx,cy,w+5*scale,h+5*scale,angle,Gold);
         if (flip<0)
         {
-            gpu?.Draw(null,cx,cy,w,h,angle,Paper);
-            gpu?.Draw(null,cx,cy,w*.94f,h*.96f,angle,new Rgba(49,77,71));
-            gpu?.Draw(null,cx,cy,w*.23f,h*.16f,angle+.785f,Gold);
+            gpu?.Draw(BattleArt.Back,cx,cy,w,h,angle);
         }
         else gpu?.Draw(faces.Get(card,full),cx,cy,w,h,angle,new Rgba(255,255,255,(byte)(255*opacity)));
     }
@@ -494,37 +495,20 @@ internal sealed partial class DeploymentBoard
         }
         var self = view.ActivePlayerSide == "self";
         var finished = view.Phase == "over";
-        for (int i=0;i<view.EnemyHandCount.GetValueOrDefault();i++)
-        {
-            int x=610+(2*i-view.EnemyHandCount.GetValueOrDefault()+1)*27;
-            Fill(new(x,0,58,48),Paper);
-            Fill(new(x+2,0,54,46),new(112,58,48));
-        }
-        if (held != null && (fromHand || actions.Moves.Any(m => m.Uid == held.Uid && m.ToZone == "frontline")))
-            Fill(fromHand ? Support : Front,new(223,188,95,65));
-        Text("敌方支援",244,155,16,Paper);
-        Text("我方支援",244,514,16,held != null && fromHand ? Gold : Paper);
+        Desk(view);
         Row(view.EnemyLine.Where(c=>c.Zone!="frontline").Concat(stagedDeployments.Values.Where(c=>c.OwnerSide=="enemy" && c.Zone!="frontline"))
             .Concat(new[]{view.EnemyHq}.OfType<UiCardView>()),82);
-        Row(view.EnemyLine.Concat(view.SelfLine).Concat(stagedDeployments.Values).Where(c=>c.Zone=="frontline"),282);
+        Row(view.EnemyLine.Concat(view.SelfLine).Concat(stagedDeployments.Values).Where(c=>c.Zone=="frontline"),273);
         Row(view.SelfLine.Where(c=>c.Zone!="frontline").Concat(stagedDeployments.Values.Where(c=>c.OwnerSide=="self" && c.Zone!="frontline"))
             .Concat(new[]{view.SelfHq}.OfType<UiCardView>()),443);
         Row(view.SelfHand.Where(c=>!spentCards.Contains(c.Uid) && !stagedDeployments.ContainsKey(c.Uid)),603,true);
         handIds.Clear();
         foreach (var c in view.SelfHand) handIds.Add(c.Uid);
         previousHand=true;
-        Fill(new(25,305,140,100),Ink);
-        Text($"回合   {view.Turn}",95,332,17,Paper);
-        Text($"前  线",95,373,22,Gold);
-        Fill(new(25,590,140,103),Ink);
-        Text("我方指挥点",95,614,15,Paper);
         Budget(view);
-        Fill(End,self && !finished ? Gold : Ink);
-        Text(finished ? "对局结束" : self ? "结束回合" : "敌方行动",1169,355,19,self && !finished ? Ink : Paper);
-        Fill(new(1090,591,158,102),Ink);
-        Text("拖牌至己方支援线",1169,612,15,Paper);
-        Text("拖单位推进或攻击",1169,640,15,Paper);
-        Text("Esc 取消",1169,670,14,Gold);
+        Outline(End,Paper);
+        Fill(End,new(0,0,0,(byte)(End.Contains(Pointer)?65:22)));
+        Text(finished ? "对局结束" : self ? "结束回合" : "敌方行动",1187,463,17,Paper);
 
         if (finished) status = view.ResultTitle ?? "对局结束";
         if (!string.IsNullOrEmpty(status))
@@ -537,6 +521,7 @@ internal sealed partial class DeploymentBoard
         DrawCue();
         Intent();
         DrawChoice();
+        Panels();
     }
 }
 
