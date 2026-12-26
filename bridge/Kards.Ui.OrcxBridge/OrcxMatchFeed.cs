@@ -942,7 +942,36 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             // 炮兵与空军可直接打击敌方任意排与总部（仍受 Guard 限制）
         }
 
+        // 钳击目标税（tupolev_sb2 等）：攻击已配对且带 targetTax 静态的目标需额外支付指挥点（与规则 AttackAsync 一致）
+        var tax = TargetTaxOf(target);
+        if (tax > 0)
+        {
+            var resources = Num(Kernel.GetField(SeatEntity(attackerOwner), "resources"));
+            if (resources < OperationCost(attacker) + tax)
+            {
+                reason = $"攻击该目标需要额外支付 {tax} 点指挥点（钳击）。"; return false;
+            }
+        }
+
         return true;
+    }
+
+    /// <summary>钳击目标税：目标为在场、已配对钳击（pincerActive）且带 targetTax 静态时返回税额（与规则 AttackTargetTax/FxTargetTaxFor 一致）。</summary>
+    private int TargetTaxOf(EntityId target)
+    {
+        if (target == default || !Kernel.Exists(target) || Kernel.HasTag(target, "hq")) { return 0; }
+        if (!(Kernel.GetField(target, "pincerActive") is true)) { return 0; }
+        var cardId = Text(Kernel.GetField(target, "cardId"));
+        if (string.IsNullOrEmpty(cardId)) { return 0; }
+        var tax = 0;
+        foreach (var mod in Kernel.Query(kind: "modifier"))
+        {
+            if (Text(Kernel.GetField(mod, "op")) != "targetTax") { continue; }
+            if (Text(Kernel.GetField(mod, "cardId")) != cardId) { continue; }
+            var value = (int)Num(Kernel.GetField(mod, "value") ?? 0L);
+            if (value > tax) { tax = value; }
+        }
+        return tax;
     }
 
     private int HeavyArmor(EntityId unit)
