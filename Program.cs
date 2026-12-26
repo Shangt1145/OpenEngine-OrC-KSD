@@ -24,7 +24,7 @@ internal static class Program
                     return 0;
                 }
                 ApplicationConfiguration.Initialize();
-                return Lobby(args,options,null);
+                return Lobby(args,options,args.Contains("--verify-entry")?new OrcxV5ContentService(root):null);
             }
             ApplicationConfiguration.Initialize();
             if(args.Contains("--verify-mobile")) return CollectionWebPrototype.Run(true,null,true);
@@ -33,6 +33,12 @@ internal static class Program
                 return CollectionPrototype.Run(args.Contains("--verify-collection"));
             if(args.Contains("--collection-web") || args.Contains("--verify-collection-web"))
                 return CollectionWebPrototype.Run(args.Contains("--verify-collection-web"));
+            if(args.Contains("--verify-studio-builder"))
+            {
+                var svc=new OrcxV5ContentService(OrcxV5ContentService.ResolveBasePackRoot());
+                if(!File.Exists(Path.Combine(svc.WorkspaceRoot,".studio-smoke")))return 1;
+                return CollectionWebPrototype.Run(false,null,false,new WebMenu{Check=true,Selected=-2},svc);
+            }
             if(args.Contains("--verify-entry")) return EntryCheck.Run();
             return args.Length==0 ? Lobby(args,null,null) : Play(args,null);
         }

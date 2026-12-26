@@ -9,7 +9,7 @@ namespace OrC.Studio;
 /// OpenEngine 版 DIY Studio 骨架（WinForms 深色桌面工作台）。
 /// 文档唯一真源 = 编辑器中的 JSON 文本；表单视图与结构视图都通过 OrcxDiyDocument 非破坏读写。
 /// </summary>
-public sealed class StudioMainForm : Form
+public sealed partial class StudioMainForm : Form
 {
     private static readonly Color Bg = Color.FromArgb(20, 26, 23);
     private static readonly Color PanelBg = Color.FromArgb(30, 40, 34);
@@ -71,6 +71,7 @@ public sealed class StudioMainForm : Form
 
         BuildLayout();
         StyleInputs(Controls);
+        ConnectViews();
 
         _editor.TextChanged += (_, _) => { if (!_loading) { _dirty = true; UpdateTitle(); } };
         _editor.SelectionChanged += (_, _) =>
@@ -112,6 +113,7 @@ public sealed class StudioMainForm : Form
             b.Click += (_, _) => SafeRun(onClick);
             toolbar.Controls.Add(b);
         }
+        AddBtn("▶ 试打", RunTrial,86);
         AddBtn("新建工程…", NewProjectDialog);
         AddBtn("打开工程目录…", OpenProjectDirDialog);
         AddBtn("新建卡", NewCardInCurrent);
@@ -122,13 +124,14 @@ public sealed class StudioMainForm : Form
         AddBtn("打包 .orcpak…", PackCurrentDialog);
         AddBtn("安装 .orcpak…", InstallOrcpackDialog);
         AddBtn("解包为工程…", UnpackToProjectDialog);
-        AddBtn("一键试打", LaunchTrialDialog);
+        AddBtn("高级试打", LaunchTrialDialog);
+        toolbar.AutoScroll=true;
 
         // 三栏主体：TableLayoutPanel 固定左右列宽，避免 WinForms SplitContainer 初始化宽度陷阱
         var columns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, BackColor = Bg, Margin = new Padding(0) };
-        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 276));
+        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
         columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 320));
+        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 306));
         root.Controls.Add(columns, 0, 1);
 
         var leftTop = new Panel { Dock = DockStyle.Top, Height = 74, BackColor = Bg };
@@ -154,16 +157,19 @@ public sealed class StudioMainForm : Form
         // 中栏：代码 / 表单 / 结构 三视图
         _centerTabs.TabPages.Add(BuildCodeTab());
         _centerTabs.TabPages.Add(BuildFormTab());
+        _centerTabs.TabPages.Add(BuildGraph());
         _centerTabs.TabPages.Add(BuildStructureTab());
         _centerTabs.SelectedIndexChanged += (_, _) =>
         {
             if (_centerTabs.SelectedIndex == 1) { LoadFormFromCode(); }
-            else if (_centerTabs.SelectedIndex == 2) { _structureBox.Text = OrcxDiyStructurePreview.Build(_editor.Text); }
+            else if (_centerTabs.SelectedIndex == 2) { LoadGraph(0); }
+            else if (_centerTabs.SelectedIndex == 3) { _structureBox.Text = OrcxDiyStructurePreview.Build(_editor.Text); }
         };
         columns.Controls.Add(_centerTabs, 1, 0);
 
         // 右栏：动作目录与触发时机
         var rightTabs = new TabControl { Dock = DockStyle.Fill };
+        rightTabs.TabPages.Add(BuildPreview());
         var actTab = new TabPage("动作目录") { BackColor = Bg };
         actTab.Controls.Add(_actionList);
         actTab.Controls.Add(_actionFilter);
@@ -204,7 +210,8 @@ public sealed class StudioMainForm : Form
         var p = new Panel { Dock = DockStyle.Fill };
         p.Controls.Add(_editor);
         p.Controls.Add(_errorList);
-        p.Controls.Add(_statusLabel);
+        Controls.Add(_statusLabel);
+        _statusLabel.BringToFront();
         tab.Controls.Add(p);
         return tab;
     }
@@ -243,7 +250,7 @@ public sealed class StudioMainForm : Form
             _formFields[key] = input;
         }
 
-        var bodyPanel = new Panel { Dock = DockStyle.Right, Width = 420, BackColor = Bg, Padding = new Padding(8) };
+        var bodyPanel = new Panel { Dock = DockStyle.Bottom, Height = 140, BackColor = Bg, Padding = new Padding(8) };
         var bodyLbl = new Label { Text = "首个效果 body（orc 语句，与左侧字段一起回写）：", Dock = DockStyle.Top, Height = 30, ForeColor = Gold };
         _formBody.BackColor = EditorBg;
         _formBody.ForeColor = Fg;
@@ -397,12 +404,15 @@ public sealed class StudioMainForm : Form
         _loading = true;
         try
         {
+            _graphs.Clear();_graphDirty=_formDirty=false;
+            _centerTabs.SelectedIndex=0;
             _currentFilePath = path;
             _editor.Text = File.ReadAllText(path);
             _editor.SelectionStart = 0;
             _errorList.Items.Clear();
             var readOnly = _service.IsReadOnlySourcePath(path);
             _editor.ReadOnly = readOnly;
+            _canvas.Enabled=!readOnly;
             _dirty = false;
             _statusLabel.Text = readOnly ? "只读来源（官方/已装卡包）：修改后请「新建工程」并粘贴或另存到散卡。" : "已打开 " + path;
         }
@@ -413,6 +423,7 @@ public sealed class StudioMainForm : Form
 
     private void ValidateCurrent()
     {
+        if(!Flush())return;
         if (_currentFilePath is null) { return; }
         var errors = _service.ValidateSourceText(_currentFilePath, _editor.Text, _currentProject?.RootPath);
         ShowErrors(errors);
@@ -421,6 +432,7 @@ public sealed class StudioMainForm : Form
 
     private void SaveCurrent()
     {
+        if(!Flush())return;
         if (_currentFilePath is null) { WarnText("请先打开一个文件。"); return; }
         if (_editor.ReadOnly || _service.IsReadOnlySourcePath(_currentFilePath))
         {
@@ -465,6 +477,7 @@ public sealed class StudioMainForm : Form
 
     private void LoadFormFromCode()
     {
+        _sync=true;
         try
         {
             var d = OrcxDiyDocument.Parse(_editor.Text);
@@ -484,38 +497,21 @@ public sealed class StudioMainForm : Form
             SetFormValue("text", d.GetHeadText("text"));
             SetFormValue("flavor", d.GetHeadText("flavor"));
             _formBody.Text = d.GetFirstBody();
-            _statusLabel.Text = "表单已从当前代码加载（尚未写回）。";
+            _formBody.ReadOnly=_editor.ReadOnly||d.GetEffectAt(0)?["steps"]!=null;
+            foreach(var c in _formFields.Values)c.Enabled=!_editor.ReadOnly;
+            SnapshotForm();
+            _statusLabel.Text = _formBody.ReadOnly?"结构化效果请在节点图编辑":"表单修改在切换或保存时同步";
         }
         catch (Exception ex)
         {
             _statusLabel.Text = "代码 JSON 尚未合法，表单未覆盖代码：" + ex.Message;
         }
+        finally{_sync=false;}
     }
 
     private void ApplyFormToCode()
     {
-        var d = OrcxDiyDocument.Parse(_editor.Text);
-        d.SetHeadValue("name", JsonValue.Create(GetFormText("name")));
-        var type = GetFormText("type").Trim().ToLowerInvariant();
-        if (type is not ("unit" or "order" or "counter")) { throw new InvalidDataException("type 只能是 unit / order / counter。"); }
-        d.SetHeadValue("type", JsonValue.Create(type));
-        foreach (var numKey in new[] { "cost", "opCost", "attack", "defense" })
-        {
-            if (GetFormText(numKey).Trim().Length == 0 && type != "unit") { d.SetHeadValue(numKey, 0); continue; }
-            if (!int.TryParse(GetFormText(numKey).Trim(), out var v) || v < 0) { throw new InvalidDataException($"{numKey} 必须是非负整数。"); }
-            d.SetHeadValue(numKey, JsonValue.Create(v));
-        }
-        d.SetHeadValue("faction", JsonValue.Create(GetFormText("faction").Trim()));
-        d.SetHeadValue("rarity", JsonValue.Create(GetFormText("rarity").Trim()));
-        d.SetHeadValue("unitTypes", new JsonArray(GetFormText("unitTypes").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => (JsonNode)JsonValue.Create(x)!).ToArray()));
-        d.SetHeadValue("keywords", new JsonArray(GetFormText("keywords").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => (JsonNode)JsonValue.Create(x)!).ToArray()));
-        d.SetHeadValue("text", JsonValue.Create(GetFormText("text")));
-        d.SetHeadValue("flavor", JsonValue.Create(GetFormText("flavor")));
-        if (_formBody.Text.Trim().Length > 0 || d.GetFirstBody().Length > 0) { d.SetFirstBody(_formBody.Text); }
-        _editor.Text = d.ToJson();
-        _dirty = true;
-        _centerTabs.SelectedIndex = 0;
-        _statusLabel.Text = "表单已无损写回代码视图（未保存到磁盘，按 Ctrl+S 保存并校验）。";
+        if(Flush())_centerTabs.SelectedIndex=0;
     }
 
     private string GetFormText(string key) => _formFields[key] is ComboBox cb ? cb.Text : ((TextBox)_formFields[key]).Text;
@@ -562,9 +558,11 @@ public sealed class StudioMainForm : Form
     private void InsertSelectedAction()
     {
         if (_actionList.SelectedItem is not OrcxActionInfo a) { return; }
+        if(_centerTabs.SelectedIndex==2){_canvas.Add("action",a.Op);return;}
         var pins = a.Pins.Where(p => p.Required).Select(p => $"{p.Label}: {PlaceholderFor(p)}").ToArray();
         var text = pins.Length > 0 ? $"{a.Title}({string.Join(", ", pins)})" : a.Title;
         _centerTabs.SelectedIndex = 0;
+        if(_centerTabs.SelectedIndex!=0||_editor.ReadOnly)return;
         _editor.SelectionLength = 0;
         _editor.SelectedText = text + Environment.NewLine;
         _editor.Focus();
@@ -682,6 +680,7 @@ public sealed class StudioMainForm : Form
 
     private void LaunchTrialDialog()
     {
+        EnsureSaved();
         var clientExe = OrcxTrialLauncher.LocateClientExe();
         var deckText = Prompt("一键试打（走游戏 --trial 接缝）",
             "输入玩家试打牌组 cardId（英文逗号分隔；留空则自动取当前卡的 id 并凑满 20 张）：", "");

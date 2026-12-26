@@ -10,6 +10,7 @@
     <RootNamespace>OrC.Studio</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="../../OrC-KSD.Godot/proto/assets/cardface/astral/*.png" Link="Astral/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\bridge\Kards.Ui.OrcxBridge\Kards.Ui.OrcxBridge.csproj" />
   </ItemGroup>
 </Project>

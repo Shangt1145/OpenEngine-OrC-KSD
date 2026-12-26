@@ -326,7 +326,7 @@ internal sealed partial class CollectionWebPrototype
         {
             Text = "OrC-KSD",
             ClientSize = new Size(1280, menu!=null?720:820),
-            MinimumSize = new Size(360, 560),
+            MinimumSize = new Size(360, 320),
             StartPosition = FormStartPosition.CenterScreen,
             BackColor = Color.FromArgb(15, 25, 27),
             KeyPreview = true,
@@ -456,10 +456,12 @@ internal sealed partial class CollectionWebPrototype
                         if(!await WaitUntilAsync(webView,"window.__orcLastOp?.ok===true",5000) ||
                             service.ListV5Decks().Single().CardIds.Count!=12)throw new Exception("牌组保存失败");
                         await Shot("ui-saved");
+                        await Click("manage");
                         await Click("newDeck");
                         await EvalAsync(webView,"document.querySelector('.deck-load').click()");
                         if(await EvalAsync(webView,"window.__orcDebug().deck.length")!="12")
                             throw new Exception("重新载入牌组失败");
+                        if(menu.Selected==-2){form.Close();return;}
                         await Click("sortie");
                         await Shot("ui-room");
                         if(await EvalAsync(webView,"document.querySelector('#pick2')?.getAttribute('aria-pressed')==='true'")!="true")
@@ -548,7 +550,7 @@ internal sealed partial class CollectionWebPrototype
         if(offline)
         {
             var size=form.ClientSize;
-            form.ClientSize=new Size(420,800);
+            form.ClientSize=new Size(844,390);
             foreach(var id in new[]{"battle","pick1","home","library"})
             {
                 if(!await WaitUntilAsync(webView,$"!!document.getElementById('{id}')",4000))
@@ -753,15 +755,23 @@ internal sealed partial class CollectionWebPrototype
         await CaptureAsync(webView, desktopPng);
 
         // 8) 窄屏（移动端布局）适配验证
-        form.ClientSize = new Size(420, 820);
+        form.ClientSize = new Size(844, 390);
         await Task.Delay(450);
         var compact = await DebugAsync(webView);
         var layout = StrOf(compact, "layout");
         var cols = IntOf(compact, "cols");
-        if (layout != "compact") { throw new InvalidOperationException($"窄屏未切到 compact 布局：{layout}"); }
-        if (cols < 1 || cols > 3) { throw new InvalidOperationException($"窄屏列数异常：{cols}"); }
+        if (layout != "wide" || cols!=4) { throw new InvalidOperationException($"横屏未切到四列布局：{layout}"); }
         await EvalAsync(webView, "document.getElementById('toast').hidden = true");
         await Task.Delay(120);
+        await EvalAsync(webView,"""
+            (()=>{const name=document.getElementById('deckName');name.value='联合演习';name.dispatchEvent(new Event('input'));
+            for(const card of Array.from(document.querySelectorAll('.card')).slice(0,12))
+                card.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
+            document.getElementById('toast').hidden=true;})()
+            """);
+        await Task.Delay(250);
+        if(await EvalAsync(webView,"document.querySelectorAll('.deck-row').length>=8 && document.querySelector('.side').getBoundingClientRect().left > innerWidth*0.7")!="true")
+            throw new Exception("横屏牌表未正确显示");
         var mobilePng = Path.Combine(AppContext.BaseDirectory, "collection-web-mobile.png");
         await CaptureAsync(webView, mobilePng);
         form.ClientSize = new Size(1280, 820);
@@ -787,7 +797,7 @@ internal sealed partial class CollectionWebPrototype
             $"COLLECTION_WEB OK pool={total} rendered={rendered0} bottomRendered={renderedBottom} lastIndex={lastIndex} " +
             $"scrollFrames={IntOf(perf, "frames")} scrollAvgMs={DoubleOf(perf, "avgMs"):F2} scrollP95Ms={DoubleOf(perf, "p95Ms"):F2} " +
             $"renderAvgMs={DoubleOf(perf, "renderAvgMs"):F2} jsHeapMB={jsHeapMb:F1} browserMB={browserMb:F1} " +
-            $"compactCols={cols} savedDeck=1 screenshot={desktopPng} mobileScreenshot={mobilePng}");
+            $"landscapeCols={cols} savedDeck=1 screenshot={desktopPng} mobileScreenshot={mobilePng}");
         return true;
     }
 }

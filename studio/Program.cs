@@ -22,6 +22,7 @@ internal static class Program
         }
 
         ApplicationConfiguration.Initialize();
+        if(args.Contains("--verify-workshop"))return StudioMainForm.VerifyWorkshop();
         if (args.Contains("--verify-ui-init"))
         {
             try

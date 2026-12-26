@@ -50,7 +50,33 @@
     toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2200);
   }
 
+  const landscape=matchMedia('(orientation:landscape)');
+  const panel=$('app');
+  function toggle(mode){
+    panel.dataset.panel=panel.dataset.panel===mode?'':mode;
+  }
+  const top=panel.querySelector('.topbar');
+  top.append(panel.querySelector('.searchbox'),$('costs'));
+  for(const [id,text] of [['filterMenu','筛选'],['manage','牌组']]){
+    const b=document.createElement('button');b.id=id;b.textContent=text;b.onclick=()=>toggle(id);top.append(b);
+  }
+  const deckPanel=panel.querySelector('.deck-panel');
+  const footer=document.createElement('div');footer.className='deckFoot';
+  footer.append(deckCountEl,saveDeckBtn,$('sortie'));deckPanel.append(footer);
+  $('sortie').textContent='出战';
+  const deckTitle=document.createElement('button');deckTitle.id='deckTitle';deckTitle.onclick=()=>toggle('manage');
+  deckPanel.prepend(deckTitle);
+  const refreshTitle=()=>deckTitle.textContent=deckNameInput.value||'新建牌组';
+  deckNameInput.addEventListener('input',refreshTitle);
   function computeLayout() {
+    if(landscape.matches){
+      document.body.dataset.layout='wide';
+      cols=4;
+      const width=gridWrap.clientWidth||innerWidth*.78;
+      padX=Math.round(width*.079);padY=Math.round(innerHeight*.05);gap=Math.round(width*.048);
+      cardW=Math.floor((width-2*padX-3*gap)/4);cardH=Math.round(cardW*1.402);
+      rowH=cardH+Math.round(width*.066);return;
+    }
     const compact = window.innerWidth <= 760;
     document.body.dataset.layout = compact ? 'compact' : 'wide';
     gap = compact ? 8 : 12;
@@ -159,6 +185,11 @@
       magnifier.style.left=Math.max(4,r.right+w+16<innerWidth?r.right+10:r.left-w-10)+'px';
       magnifier.style.top=Math.max(4,Math.min(innerHeight-magnifier.offsetHeight-6,r.top-60))+'px';
     };
+    let touchTime=0;
+    el.onpointerup=e=>{
+      if(e.pointerType==='touch'){touchTime=Date.now();selectCard(c.id);addToDeck(c.id);}
+    };
+    el.ondblclick=e=>{if(Date.now()-touchTime<500)e.stopPropagation();};
     el.onpointerleave=()=>magnifier.hidden=true;
     el.oncontextmenu=e=>{e.preventDefault();removeFromDeck(c.id);};
     el.ondragstart=e=>{
@@ -201,6 +232,7 @@
         gridInner.appendChild(el);
         renderedEls.set(c.id, el);
       }
+      el.dataset.owned=String(deck.filter(id=>id===c.id).length);
       el.dataset.index = String(i);
       el.dataset.type = c.type;
       el.style.left = `${padX + (i % cols) * (cardW + gap)}px`;
@@ -315,20 +347,22 @@
   }
 
   function renderDeck() {
+    refreshTitle();
+    for(const [id,el] of renderedEls)el.dataset.owned=String(deck.filter(x=>x===id).length);
     deckCountEl.textContent = `${deck.length} 张`;
     if (!deck.length) {
-      deckListEl.innerHTML = '<div class="deck-empty">牌组为空：单击卡牌后点「加入牌组」或双击卡牌</div>';
+      deckListEl.innerHTML = '<div class="deck-empty">点按、双击或拖入卡牌</div>';
       return;
     }
     const counts = new Map();
     for (const id of deck) { counts.set(id, (counts.get(id) || 0) + 1); }
     const rows = [];
-    for (const [id, n] of counts) {
+    for (const [id, n] of [...counts].sort(([a],[b])=>(cardMap.get(a)?.cost??0)-(cardMap.get(b)?.cost??0))) {
       const c = cardMap.get(id);
       rows.push(`
         <div class="deck-row" data-id="${esc(id)}">
           <b>${c?.cost??"?"}</b><span class="d-name">${esc(c ? c.name : id)}</span>
-          <span class="d-count">×${n}</span>
+          ${c?.art?`<img src="${esc(collectionStore.art(id))}" alt="">`:''}<span class="d-count">×${n}</span>
           <button type="button" title="移除一张" aria-label="移除一张">−</button>
         </div>`);
     }
@@ -353,7 +387,7 @@
     savedDecksEl.querySelectorAll('.saved-deck').forEach(row => {
       const d = savedDecks[Number(row.dataset.index)];
       row.querySelector('.deck-load').addEventListener('click', () => {
-        if(!loadDeck(d))return;
+        if(!loadDeck(d))return;panel.dataset.panel="";
         toast(`已载入牌组：${d.name}`);
       });
       row.querySelector('.deck-del').addEventListener('click', () => deleteDeck(d.filePath));
@@ -361,6 +395,7 @@
   }
 
   async function saveDeck() {
+    if(!deckNameInput.value.trim()){panel.dataset.panel="manage";deckNameInput.focus();return;}
     window.__orcLastOp = { type: 'save', done: false, ok: false, error: '' };
     try {
       const name = deckNameInput.value.trim();
@@ -482,6 +517,7 @@
 
   document.addEventListener('keydown', e => {
     if($('app').hidden)return;
+    if(e.key==='Escape'&&panel.dataset.panel){panel.dataset.panel='';e.stopImmediatePropagation();return;}
     const tag = (e.target && e.target.tagName || '').toLowerCase();
     const typing = tag === 'input' || tag === 'select' || tag === 'textarea';
     if (e.key === 'Escape') {
