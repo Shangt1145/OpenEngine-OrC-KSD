@@ -154,6 +154,82 @@ public class OrcxTrialCliTests
         Assert.Throws<ArgumentException>(() => OrcxTrialLauncher.BuildTrialProcessStartInfo(
             "Client.exe", dir, Array.Empty<string>(), null, requestDir: dir));
     }
+
+    [Fact]
+    public void TryLocateClientExe_FindsReleasePackageRootFromStudioSubdir()
+    {
+        // 发布包布局：<包根>\Client.exe + <包根>\studio\OrC.Studio.exe
+        var pkg = Path.Combine(TempDir(), "pkg");
+        var studio = Path.Combine(pkg, "studio");
+        Directory.CreateDirectory(studio);
+        var expected = Path.Combine(pkg, "Client.exe");
+        File.WriteAllBytes(expected, Array.Empty<byte>());
+
+        Assert.True(OrcxTrialLauncher.TryLocateClientExe(out var found, studio));
+        Assert.Equal(expected, found);
+        Assert.Equal(expected, OrcxTrialLauncher.LocateClientExe(studio));
+    }
+
+    [Fact]
+    public void TryLocateClientExe_FindsOpenEngineReleaseBinFromNestedStudio()
+    {
+        var root = Path.Combine(TempDir(), "repo");
+        var releaseBin = Path.Combine(root, "OpenEngine-OrC-KSD", "bin", "Release", "net10.0-windows");
+        Directory.CreateDirectory(releaseBin);
+        var expected = Path.Combine(releaseBin, "Client.exe");
+        File.WriteAllBytes(expected, Array.Empty<byte>());
+        var studio = Path.Combine(root, "OpenEngine-OrC-KSD", "studio", "bin", "Debug", "net8.0-windows");
+        Directory.CreateDirectory(studio);
+
+        Assert.True(OrcxTrialLauncher.TryLocateClientExe(out var found, studio));
+        Assert.Equal(expected, found);
+    }
+
+    [Fact]
+    public void TryLocateClientExe_MissingReturnsFalseAndLocateThrowsClearError()
+    {
+        // 系统临时目录不含任何 Client.exe；旧实现会凭空拼出 ..\..\..\..\bin\Debug\...\Client.exe（如 C:\Users\bin\...）
+        var root = Path.Combine(Path.GetTempPath(), "orc-wb-locate-" + Guid.NewGuid().ToString("N"), "a", "b", "studio");
+        Directory.CreateDirectory(root);
+        var previous = Environment.GetEnvironmentVariable("ORC_CLIENT_EXE");
+        try
+        {
+            Environment.SetEnvironmentVariable("ORC_CLIENT_EXE", null);
+            Assert.False(OrcxTrialLauncher.TryLocateClientExe(out var found, root));
+            Assert.Equal("", found);
+
+            var ex = Assert.Throws<FileNotFoundException>(() => OrcxTrialLauncher.LocateClientExe(root));
+            Assert.Contains("ORC_CLIENT_EXE", ex.Message);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ORC_CLIENT_EXE", previous);
+            try { Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(root)!)!)!, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void TryLocateClientExe_EnvOverrideWinsOverPackageLayout()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "orc-wb-env-" + Guid.NewGuid().ToString("N"));
+        var studio = Path.Combine(root, "pkg", "studio");
+        Directory.CreateDirectory(studio);
+        File.WriteAllBytes(Path.Combine(root, "pkg", "Client.exe"), Array.Empty<byte>());
+        var envExe = Path.Combine(root, "CustomClient.exe");
+        File.WriteAllBytes(envExe, Array.Empty<byte>());
+        var previous = Environment.GetEnvironmentVariable("ORC_CLIENT_EXE");
+        try
+        {
+            Environment.SetEnvironmentVariable("ORC_CLIENT_EXE", envExe);
+            Assert.True(OrcxTrialLauncher.TryLocateClientExe(out var found, studio));
+            Assert.Equal(Path.GetFullPath(envExe), found);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ORC_CLIENT_EXE", previous);
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
 }
 
 public class OrcxResourceMathTests

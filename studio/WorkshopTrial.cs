@@ -11,10 +11,24 @@ public sealed partial class StudioMainForm
         if(_dirty)SaveCurrent();
         if(_dirty)throw new InvalidDataException("请先修复卡牌并保存");
     }
-    Process OpenBuilder(bool verify)
+    static readonly string ClientExeMissingMessage =
+        "找不到游戏 Client.exe。\n可设置环境变量 ORC_CLIENT_EXE 指向 Client.exe 的完整路径，" +
+        "或把 Studio 放在含 Client.exe 的发布包 studio\\ 子目录下再试。";
+
+    /// <summary>试打/组牌器统一取 Client.exe：交互模式找不到时弹友好提示并返回空串（调用方直接 return），验证模式直接抛异常避免弹窗阻塞自检。</summary>
+    string LocateClientExeForStudio(bool interactive)
+    {
+        if(OrcxTrialLauncher.TryLocateClientExe(out var clientExe))return clientExe;
+        if(!interactive)throw new FileNotFoundException(ClientExeMissingMessage,"Client.exe");
+        WarnText(ClientExeMissingMessage);
+        return "";
+    }
+    Process? OpenBuilder(bool verify)
     {
         EnsureSaved();
-        var start=new ProcessStartInfo(OrcxTrialLauncher.LocateClientExe(),verify?"--verify-studio-builder":"--collection-web"){UseShellExecute=false,CreateNoWindow=true};
+        var clientExe=LocateClientExeForStudio(interactive:!verify);
+        if(clientExe.Length==0)return null;
+        var start=new ProcessStartInfo(clientExe,verify?"--verify-studio-builder":"--collection-web"){UseShellExecute=false,CreateNoWindow=true};
         if(verify)start.Environment["WEBVIEW2_USER_DATA_FOLDER"]=Path.Combine(_service.WorkspaceRoot,"builder-webview");
         var p=Process.Start(start)??throw new IOException("无法打开组牌器");
         if(!verify){
@@ -24,15 +38,17 @@ public sealed partial class StudioMainForm
         return p;
     }
     void RunTrial()=>StartTrial(false);
-    Process StartTrial(bool verify,bool window=false)
+    Process? StartTrial(bool verify,bool window=false)
     {
         EnsureSaved();
+        var clientExe=LocateClientExeForStudio(interactive:!verify);
+        if(clientExe.Length==0)return null;
         var id=_trials.SelectedIndex<=0?CurrentCardId():"";
         if(_trials.SelectedIndex<=0&&string.IsNullOrEmpty(id))throw new InvalidDataException("请先打开卡牌或选择牌组");
         var deck=_trials.SelectedIndex>0?_service.ListV5Decks().Single(d=>d.Name==_trials.Text).CardIds:Enumerable.Repeat(id,20).ToArray();
         var pack=_service.BuildRuntimePack();
         try{
-            var psi=OrcxTrialLauncher.BuildTrialProcessStartInfo(OrcxTrialLauncher.LocateClientExe(),pack,deck,
+            var psi=OrcxTrialLauncher.BuildTrialProcessStartInfo(clientExe,pack,deck,
                 verify&&!window?Enumerable.Repeat("1_infantry_regiment",12).ToArray():null,
                 firstSeat:verify&&!window?1:0,requestDir:Path.Combine(pack,"trial"),headlessVerify:verify&&!window);
             if(window)psi.ArgumentList.Add("--verify-entry");
@@ -79,7 +95,8 @@ public sealed partial class StudioMainForm
             using var bmp=new Bitmap(Width,Height);DrawToBitmap(bmp,new Rectangle(Point.Empty,Size));
             bmp.Save(Path.Combine(AppContext.BaseDirectory,"workshop-"+tag+".png"));
         }
-        async Task Wait(Process p){
+        async Task Wait(Process? p){
+            if(p is null)throw new Exception("客户端未启动");
             using(p){
                 try{await p.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(3));}
                 catch(TimeoutException){p.Kill(true);throw;}

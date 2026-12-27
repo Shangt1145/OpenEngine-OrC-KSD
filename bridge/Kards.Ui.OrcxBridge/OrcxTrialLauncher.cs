@@ -185,19 +185,71 @@ public static class OrcxTrialLauncher
         return psi;
     }
 
-    /// <summary>定位游戏 Client.exe：环境变量 ORC_CLIENT_EXE 优先，其次向上查找工作区默认输出路径。</summary>
-    public static string LocateClientExe()
+    /// <summary>
+    /// 定位游戏 Client.exe：环境变量 ORC_CLIENT_EXE 优先；否则从 Studio 所在目录向上逐级查找——
+    /// 同目录 / 发布包 studio\ 的父目录下的 Client.exe，以及 dev 布局 bin\{Debug,Release}\net10.0-windows\Client.exe
+    /// 和 OpenEngine-OrC-KSD\bin\{Debug,Release}\net10.0-windows\Client.exe。找不到返回 false，绝不返回不存在的路径。
+    /// </summary>
+    public static bool TryLocateClientExe(out string path) => TryLocateClientExe(out path, null);
+
+    /// <summary>按指定起始目录（默认 AppContext.BaseDirectory）定位 Client.exe；找不到返回 false 且 path 为空串。</summary>
+    public static bool TryLocateClientExe(out string path, string? startDirectory)
     {
+        path = "";
         var env = Environment.GetEnvironmentVariable("ORC_CLIENT_EXE");
-        if (!string.IsNullOrWhiteSpace(env) && File.Exists(env)) { return env; }
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        if (!string.IsNullOrWhiteSpace(env))
+        {
+            try
+            {
+                var envFull = Path.GetFullPath(env.Trim().Trim('"'));
+                if (File.Exists(envFull)) { path = envFull; return true; }
+            }
+            catch (ArgumentException) { /* 非法环境变量值：视为未设置，继续按目录查找 */ }
+            catch (NotSupportedException) { }
+            catch (IOException) { }
+        }
+
+        DirectoryInfo? dir;
+        try
+        {
+            var start = string.IsNullOrWhiteSpace(startDirectory) ? AppContext.BaseDirectory : startDirectory!;
+            dir = new DirectoryInfo(Path.GetFullPath(start));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException or System.Security.SecurityException)
+        {
+            return false;
+        }
+
         for (var d = dir; d is not null; d = d.Parent)
         {
-            var candidate = Path.Combine(d.FullName, "OpenEngine-OrC-KSD", "bin", "Debug", "net10.0-windows", "Client.exe");
-            if (File.Exists(candidate)) { return candidate; }
-            var direct = Path.Combine(d.FullName, "bin", "Debug", "net10.0-windows", "Client.exe");
-            if (File.Exists(direct)) { return direct; }
+            foreach (var candidate in CandidateClientExes(d.FullName))
+            {
+                if (File.Exists(candidate)) { path = candidate; return true; }
+            }
         }
-        return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "bin", "Debug", "net10.0-windows", "Client.exe"));
+        return false;
+    }
+
+    /// <summary>单层目录下的候选位置：发布包（Client.exe 与 studio\ 同级或在 Studio 同目录）优先于 dev 输出目录。</summary>
+    private static IEnumerable<string> CandidateClientExes(string baseDir)
+    {
+        yield return Path.Combine(baseDir, "Client.exe");
+        yield return Path.Combine(baseDir, "bin", "Debug", "net10.0-windows", "Client.exe");
+        yield return Path.Combine(baseDir, "bin", "Release", "net10.0-windows", "Client.exe");
+        yield return Path.Combine(baseDir, "OpenEngine-OrC-KSD", "bin", "Debug", "net10.0-windows", "Client.exe");
+        yield return Path.Combine(baseDir, "OpenEngine-OrC-KSD", "bin", "Release", "net10.0-windows", "Client.exe");
+    }
+
+    /// <summary>定位游戏 Client.exe（从 AppContext.BaseDirectory 起向上查找）；找不到抛 FileNotFoundException，不再返回凭空拼接的路径。</summary>
+    public static string LocateClientExe() => LocateClientExe(null);
+
+    /// <summary>从指定起始目录（默认 AppContext.BaseDirectory）定位 Client.exe；找不到抛 FileNotFoundException 并提示 ORC_CLIENT_EXE 与发布包布局。</summary>
+    public static string LocateClientExe(string? startDirectory)
+    {
+        if (TryLocateClientExe(out var path, startDirectory)) { return path; }
+        var start = string.IsNullOrWhiteSpace(startDirectory) ? AppContext.BaseDirectory : startDirectory;
+        throw new FileNotFoundException(
+            $"找不到游戏 Client.exe（已从 {start} 逐级向上查找 Client.exe、bin\\Debug|Release\\net10.0-windows\\Client.exe 与 OpenEngine-OrC-KSD\\bin\\Debug|Release\\net10.0-windows\\Client.exe）。" +
+            "可设置环境变量 ORC_CLIENT_EXE 指向 Client.exe 的完整路径，或把 Studio 放在含 Client.exe 的发布包 studio\\ 子目录下再试。", "Client.exe");
     }
 }

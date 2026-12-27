@@ -797,7 +797,11 @@ public sealed partial class StudioMainForm : Form
     private void LaunchTrialDialog()
     {
         EnsureSaved();
-        var clientExe = OrcxTrialLauncher.LocateClientExe();
+        if (!OrcxTrialLauncher.TryLocateClientExe(out var clientExe))
+        {
+            WarnText(ClientExeMissingMessage);
+            return;
+        }
         var deckText = Prompt("一键试打（走游戏 --trial 接缝）",
             "输入玩家试打牌组 cardId（英文逗号分隔；留空则自动取当前卡的 id 并凑满 20 张）：", "");
         if (string.IsNullOrEmpty(deckText) && _currentFilePath is not null && _currentFilePath.EndsWith(".orcard", StringComparison.OrdinalIgnoreCase))
@@ -821,7 +825,6 @@ public sealed partial class StudioMainForm : Form
         {
             var runtimeDir = buildChoice == DialogResult.Yes ? _service.BuildRuntimePack() : _service.BasePackRoot;
             var psi = OrcxTrialLauncher.BuildTrialProcessStartInfo(clientExe, runtimeDir, deck, null, firstSeat: 0);
-            if (!File.Exists(clientExe)) { WarnText("找不到游戏 Client.exe：" + clientExe + "\n可设置环境变量 ORC_CLIENT_EXE 指定。"); return; }
             Process.Start(psi);
             _statusLabel.Text = "已拉起游戏试打进程（--trial CLI 接缝由游戏端 Program.cs 实现）。";
         }
