@@ -1137,3 +1137,17 @@ body[data-layout="compact"] .saved-decks { max-height: 70px; }
 .face .op{left:12.2%;width:4.8%;top:7.99%;height:3.28%}
 .face.unit:has(.multiple) .k{left:14.4%;width:2.4%;top:4.99%;height:2.14%}
 .face.unit:has(.multiple) .op{left:13.6%;width:3.8%;top:7.85%;height:2.43%}
+
+/* ── AI 对手卡组编辑 ─────────────────────────────────── */
+#app #deckTarget{display:block;flex:none;margin:4px 12px 0;padding:5px 10px;background:#383630;color:#ede6cf;border:1px solid #706349;cursor:pointer;font:inherit;text-align:left}
+#app #deckTarget:hover{border-color:var(--gold);color:var(--gold)}
+#app #deckTarget.ai{background:#3d2c17;color:#ffd27a;border-color:#bda06d}
+#app .deck-panel.aiMode{box-shadow:inset 0 0 0 1px #bda06d55}
+#app .saved-deck.active{border-color:var(--gold);background:#2b2619}
+#app .saved-deck button.deck-active{color:#ffd27a}
+#app .saved-deck.active button.deck-active{color:#1b1a18;background:#e4b760;border-color:#e4b760}
+#app .card .studioEdit{right:auto;left:2%}
+@media(max-width:760px){#app #deckTarget{display:none}}
+#command .selected #aiDeck{position:absolute;bottom:26%;left:5%;width:90%;padding:1.6% 2%;font-size:1.05cqw;background:#1b1a18cc;color:#f0e3c2;border:1px solid #b89a67;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#command .selected #aiDeck:hover{background:#2c2a25;color:#ffd27a}
+@media(max-aspect-ratio: 6/5){#command .selected #aiDeck{display:none}}

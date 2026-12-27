@@ -34,6 +34,12 @@ public sealed record OrcxPoolCard(
 /// <summary>一套保存的 v5 牌组（不经过旧引擎构筑限制，可直接交给 v5 单机开局）。</summary>
 public sealed record OrcxV5DeckInfo(string Name, string FilePath, IReadOnlyList<string> CardIds);
 
+/// <summary>AI 对手卡组列表与当前启用项（ActiveFilePath 为空表示使用默认对手牌组）。</summary>
+public sealed record OrcxAiDeckState(IReadOnlyList<OrcxV5DeckInfo> Decks, string ActiveFilePath);
+
+/// <summary>一张卡对应的可编辑源文件定位结果（供收藏页直接打开 Studio 编辑）。</summary>
+public sealed record OrcxCardSourceInfo(string CardId, string FilePath, string? ProjectDir, bool ReadOnly, string Origin);
+
 /// <summary>新建卡牌时可选的 Orc 母版。</summary>
 public sealed record OrcxCardTemplateInfo(string Key, string Title, string Description);
 

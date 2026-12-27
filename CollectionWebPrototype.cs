@@ -229,6 +229,7 @@ internal sealed partial class CollectionWebPrototype
                     return new ResourcePayload(200,"image/png",bytes.ToArray(),NoStore:true);
                 }
             }
+            if (TryHandleAiDecksApi(uri, out var aiDecksPayload)) { return aiDecksPayload; }
             if (path == "/api/cards")
             {
                 return new ResourcePayload( 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(cardsJson), NoStore: true);
@@ -459,6 +460,12 @@ internal sealed partial class CollectionWebPrototype
                 core.WebMessageReceived+=async (_,e)=>{
                     if(e.Source!="https://orc.local/index.html")return;
                     var message=e.TryGetWebMessageAsString();
+                    if(message.StartsWith("studio-card:",StringComparison.Ordinal))
+                    {
+                        var cardId=message["studio-card:".Length..];
+                        if(!form.IsDisposed)form.BeginInvoke(()=>OpenCardInStudio(form,service,cardId));
+                        return;
+                    }
                     if(!message.StartsWith("edit-face:",StringComparison.Ordinal))return;
                     try
                     {
@@ -618,6 +625,15 @@ internal sealed partial class CollectionWebPrototype
                         await ClickOnce("leaveArchive");
                     }
                     await ClickOnce("battle");
+                    if (!await WaitUntilAsync(webView, "!!document.getElementById('aiDeck') && document.getElementById('aiDeck').textContent.startsWith('AI 对手')", 6000))
+                        throw new InvalidOperationException("作战室缺少 AI 对手卡组入口");
+                    await ClickOnce("aiDeck");
+                    if (!await WaitUntilAsync(webView, "!!document.getElementById('deckTarget')?.classList.contains('ai') && document.getElementById('deckTarget').textContent.includes('AI')", 6000))
+                        throw new InvalidOperationException("AI 对手卡组入口未切到 AI 编辑模式");
+                    await ClickOnce("sortie");
+                    if (!await WaitUntilAsync(webView, "!!document.getElementById('aiDeck') && !!document.getElementById('pick0')", 8000))
+                        throw new InvalidOperationException("AI 对手卡组编辑返回作战室失败");
+                    Console.WriteLine("AI_OPPONENT_UI_OK");
                     if(!Environment.GetCommandLineArgs().Contains("--full-look"))
                     {
                         await ClickOnce("pick0");
@@ -1085,6 +1101,48 @@ internal sealed partial class CollectionWebPrototype
         if (app.service.ListV5Decks().Any(d => d.Name == "WebVerifyDeck"))
         {
             throw new InvalidOperationException("删除牌组后仍存在于 bridge 工作区。");
+        }
+
+        // 6b) AI 对手卡组：切换编辑对象 → 保存 → 设为对手 → 解析对局对手 → 删除并恢复默认
+        if (!offline)
+        {
+            await EvalAsync(webView, """
+                (() => {
+                  window.orcSetDeckTarget && window.orcSetDeckTarget('ai');
+                  const card = document.querySelector('.card');
+                  if (card) { card.click(); card.click(); }
+                  document.getElementById('deckName').value = 'WebVerifyAi';
+                })();
+                """);
+            if (!await WaitUntilAsync(webView, "document.getElementById('deckTarget')?.classList.contains('ai')", 3000))
+                throw new InvalidOperationException("未切换到 AI 对手卡组编辑模式。");
+            await EvalAsync(webView, "document.getElementById('saveDeck').click()");
+            if (!await WaitUntilAsync(webView, "window.__orcLastOp && window.__orcLastOp.type === 'save' && window.__orcLastOp.done === true && window.__orcLastOp.ok === true", 10000))
+                throw new InvalidOperationException("保存 AI 对手卡组超时或失败。");
+            var aiSaved = app.service.ListAiDecks().FirstOrDefault(d => d.Name == "WebVerifyAi");
+            if (aiSaved is null || aiSaved.CardIds.Count == 0) { throw new InvalidOperationException("AI 对手卡组未落盘。"); }
+            await EvalAsync(webView, """
+                (() => {
+                  const row = Array.from(document.querySelectorAll('.saved-deck')).find(r => r.dataset.name === 'WebVerifyAi');
+                  row?.querySelector('.deck-active')?.click();
+                })();
+                """);
+            if (!await WaitUntilAsync(webView, "window.__orcLastOp && window.__orcLastOp.type === 'ai-active' && window.__orcLastOp.done === true && window.__orcLastOp.ok === true", 10000))
+                throw new InvalidOperationException("启用 AI 对手卡组失败。");
+            if (app.service.GetActiveAiDeckFilePath() != aiSaved.FilePath || !app.service.ResolveActiveAiDeckCardIds(Array.Empty<string>()).SequenceEqual(aiSaved.CardIds))
+                throw new InvalidOperationException("AI 对手卡组启用状态或对局解析不一致。");
+            await EvalAsync(webView, """
+                (() => {
+                  const row = Array.from(document.querySelectorAll('.saved-deck')).find(r => r.dataset.name === 'WebVerifyAi');
+                  row?.querySelector('.deck-del')?.click();
+                })();
+                """);
+            if (!await WaitUntilAsync(webView, "window.__orcLastOp && window.__orcLastOp.type === 'delete' && window.__orcLastOp.done === true && window.__orcLastOp.ok === true", 10000))
+                throw new InvalidOperationException("删除 AI 对手卡组失败。");
+            if (app.service.ListAiDecks().Any(d => d.Name == "WebVerifyAi") || app.service.GetActiveAiDeckFilePath() != "")
+                throw new InvalidOperationException("删除 AI 对手卡组后仍残留或未恢复默认对手。");
+            await EvalAsync(webView, "window.orcSetDeckTarget && window.orcSetDeckTarget('player')");
+            Console.WriteLine("AI_DECK_OK save, activate, resolve, delete");
         }
 
         // 7) 桌面截图（选中一张有插画的卡）

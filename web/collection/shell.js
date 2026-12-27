@@ -25,7 +25,16 @@
     if(primary)b.className='primary';
     return b;
   };
-  let chosen=state.selected||0, decks=[], route='';
+  let chosen=state.selected||0, decks=[], route='', aiDecks=[], aiActive='';
+  const aiLabel=()=>{
+    const active=aiDecks.find(d=>d.filePath===aiActive);
+    return 'AI 对手：'+(active?active.name+' · '+active.cardIds.length+' 张':'默认（联合兵种）');
+  };
+  window.addEventListener('orcAiDecksChanged',e=>{
+    if(!e.detail||!e.detail.ok)return;
+    aiDecks=e.detail.decks||[];aiActive=e.detail.active||'';
+    const ai=find('#aiDeck');if(ai)ai.textContent=aiLabel();
+  });
   const back=button('leaveArchive','‹  主页',()=>show('home'));
   archive.querySelector('.topbar').prepend(back);
   const cards=new Map();
@@ -42,7 +51,8 @@
     selectedFile=e.detail?.filePath;
     if(!selectedFile)chosen=Math.max(0,state.presets.findIndex(d=>d.name===e.detail?.name));
   });
-  async function openLibrary(build,source){
+  async function openLibrary(build,source,target){
+    if(window.orcSetDeckTarget)window.orcSetDeckTarget(target==='ai'?'ai':'player');
     if(source!==undefined){
       await cardsReady;
       if(!window.orcLoadDeck(source))return;
@@ -79,6 +89,7 @@
       grid.querySelectorAll('button[data-index]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.index)===chosen));
       const empty=filter==='custom' && decks.length===2;
       panel.hidden=empty;
+      const ai=find('#aiDeck');if(ai)ai.textContent=aiLabel();
       find('#details').disabled=empty;find('#edit').disabled=empty;
       find('#start').disabled=mobile||empty||!deck.cardIds.length;
     };
@@ -123,6 +134,10 @@
       }
       dlg.showModal();
     });
+    if(!mobile&&collectionStore.aiDecks){
+      const aiBtn=add(panel,'aiDeck','',()=>openLibrary(true,aiDecks.find(d=>d.filePath===aiActive)||null,'ai'));
+      aiBtn.title='选择或编辑 AI 对手卡组';
+    }
     add(panel,'start',mobile?'离线组牌':'开始对战',()=>{
       startMatch('start:'+chosen,find('#start'));
     });
@@ -303,9 +318,13 @@
       shell.innerHTML='<header><button id="backToHome">返回总部</button><span role="status">正在加载牌组…</span></header>';
       find('#backToHome').onclick=()=>show('home');
       try{
-        const {decks:saved}=await collectionStore.decks();
+        const [{decks:saved},aiState]=await Promise.all([
+          collectionStore.decks(),
+          (!mobile&&collectionStore.aiDecks)?collectionStore.aiDecks().catch(()=>null):Promise.resolve(null)
+        ]);
         if(current!==transition || route!==page)return;
         decks=[...state.presets,...saved];
+        if(aiState&&aiState.ok){aiDecks=aiState.decks||[];aiActive=aiState.active||'';}
       }catch(error){
         if(current!==transition)return;
         find('[role=status]').textContent=error.message;

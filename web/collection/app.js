@@ -30,6 +30,9 @@
   let selectedId = null;
   let deck = [];
   let savedDecks = [];
+  let deckTarget = 'player'; // 'player' = 我方牌组；'ai' = AI 对手牌组
+  let aiDecks = [];
+  let aiActive = '';
   let cols = 1, cardW = 132, cardH = 188, gap = 12, rowH = 200, padX = 12, padY = 10;
   let lastRenderMs = 0;
   let lastIndex = -1;
@@ -59,6 +62,7 @@
   }
 
   const mobile=Boolean(window.orcSnapshot || window.OrcHost);
+  const aiSupported=!mobile && typeof collectionStore.aiDecks === 'function';
   const landscape=matchMedia('(orientation:landscape)');
   const panel=$('app');
   panel.classList.toggle('androidHost',Boolean(window.OrcHost));
@@ -89,6 +93,10 @@
   panel.querySelector('.hint').textContent=hint;
   const guide=document.createElement('div');guide.className='deckGuide';guide.textContent=hint;
   deckPanel.insertBefore(guide,footer);
+  const targetBtn=document.createElement('button');
+  targetBtn.id='deckTarget';targetBtn.type='button';
+  targetBtn.onclick=()=>setDeckTarget(deckTarget==='ai'?'player':'ai');
+  if(aiSupported)deckPanel.insertBefore(targetBtn,deckPanel.querySelector('.deck-actions'));
   const refreshTitle=()=>deckTitle.textContent=deckNameInput.value||'新建牌组';
   deckNameInput.addEventListener('input',refreshTitle);
   function computeLayout() {
@@ -298,6 +306,12 @@
       edit.onpointerdown=e=>e.stopPropagation();
       edit.onclick=e=>{e.preventDefault();e.stopPropagation();magnifier.hidden=true;window.chrome.webview.postMessage('edit-face:'+c.id);};
       el.append(edit);
+      const studio=document.createElement('button');
+      studio.className='faceEdit studioEdit';studio.textContent='Studio';
+      studio.title='在 DIY 工坊 Studio 中打开这张卡';studio.type='button';studio.draggable=false;
+      studio.onpointerdown=e=>e.stopPropagation();
+      studio.onclick=e=>{e.preventDefault();e.stopPropagation();magnifier.hidden=true;window.chrome.webview.postMessage('studio-card:'+c.id);};
+      el.append(studio);
     }
     function preview(){
       const r=el.getBoundingClientRect();
@@ -416,10 +430,12 @@
       <div class="detail-actions">
         <button id="addToDeck" class="btn-primary" type="button">加入牌组 +</button>
         <button id="removeFromDeck" class="btn-ghost" type="button">移除一张</button>
+        ${(!mobile&&window.chrome?.webview)?'<button id="editStudio" class="btn-ghost" type="button">在 Studio 编辑</button>':''}
       </div>`;
     if(mobile)$('addToDeck').remove();
     else $('addToDeck').addEventListener('click', () => addToDeck(c.id));
     $('removeFromDeck').addEventListener('click', () => removeFromDeck(c.id));
+    $('editStudio')?.addEventListener('click', () => window.chrome.webview.postMessage('studio-card:'+c.id));
   }
 
   const target=document.querySelector('.side');
@@ -451,7 +467,7 @@
     deck=d?d.cardIds.slice():[];
     deckNameInput.value=d?.name||'';
     baseline=JSON.stringify(deck);
-    window.dispatchEvent(new CustomEvent('orcSaved',{detail:d}));
+    if(deckTarget==='player')window.dispatchEvent(new CustomEvent('orcSaved',{detail:d}));
     renderDeck();return true;
   }
   window.orcLoadDeck=loadDeck;
@@ -531,25 +547,78 @@
   };
 
   function renderSavedDecks() {
-    if (!savedDecks.length) {
-      savedDecksEl.innerHTML = '<div class="deck-empty">暂无已保存牌组</div>';
+    const ai = deckTarget === 'ai';
+    const list = ai ? aiDecks : savedDecks;
+    if (!list.length) {
+      savedDecksEl.innerHTML = `<div class="deck-empty">${ai ? '暂无 AI 对手卡组' : '暂无已保存牌组'}</div>`;
       return;
     }
-    savedDecksEl.innerHTML = savedDecks.map((d, i) => `
-      <div class="saved-deck" data-name="${esc(d.name)}" data-index="${i}">
+    savedDecksEl.innerHTML = list.map((d, i) => `
+      <div class="saved-deck${ai && aiActive === d.filePath ? ' active' : ''}" data-name="${esc(d.name)}" data-index="${i}">
         <span class="s-name">${esc(d.name)}</span>
         <span class="s-count">${(d.cardIds || []).length} 张</span>
         <button type="button" class="deck-load">载入</button>
+        ${ai ? `<button type="button" class="deck-active">${aiActive === d.filePath ? '当前对手' : '设为对手'}</button>` : ''}
         <button type="button" class="deck-del">删除</button>
       </div>`).join('');
     savedDecksEl.querySelectorAll('.saved-deck').forEach(row => {
-      const d = savedDecks[Number(row.dataset.index)];
+      const d = list[Number(row.dataset.index)];
       row.querySelector('.deck-load').addEventListener('click', () => {
         if(!loadDeck(d))return;panel.dataset.panel="";
-        toast(`已载入牌组：${d.name}`);
+        toast(`已载入${ai ? ' AI 对手' : ''}牌组：${d.name}`);
       });
+      row.querySelector('.deck-active')?.addEventListener('click', () => setActiveAi(aiActive === d.filePath ? '' : d.filePath));
       row.querySelector('.deck-del').addEventListener('click', () => deleteDeck(d.filePath));
     });
+  }
+
+  function applyAiState(data) {
+    if (!data || !data.ok) return;
+    aiDecks = data.decks || [];
+    aiActive = data.active || '';
+    window.dispatchEvent(new CustomEvent('orcAiDecksChanged', { detail: { ok: true, decks: aiDecks, active: aiActive } }));
+  }
+
+  async function refreshAiDecks() {
+    if (!aiSupported) return;
+    try { applyAiState(await collectionStore.aiDecks()); } catch (e) { /* 读取失败时保留现有列表 */ }
+    if (deckTarget === 'ai') renderSavedDecks();
+  }
+
+  function updateTargetUi() {
+    if (!aiSupported) return;
+    targetBtn.textContent = deckTarget === 'ai' ? '编辑对象：AI 对手卡组' : '编辑对象：我方牌组';
+    targetBtn.classList.toggle('ai', deckTarget === 'ai');
+    deckPanel.classList.toggle('aiMode', deckTarget === 'ai');
+    $('sortie').textContent = deckTarget === 'ai' ? '返回' : '出战';
+  }
+
+  function setDeckTarget(target, quiet) {
+    if (target === 'ai' && !aiSupported) { toast('当前环境不支持 AI 对手卡组', true); return; }
+    const next = target === 'ai' ? 'ai' : 'player';
+    if (deckTarget === next) { updateTargetUi(); return; }
+    if (dirty() && !confirm('当前牌组有未保存修改，切换编辑对象会放弃这些修改，继续？')) return;
+    deckTarget = next;
+    updateTargetUi();
+    if (deckTarget === 'ai') refreshAiDecks();
+    renderSavedDecks();
+    if (!quiet) toast(deckTarget === 'ai' ? '正在编辑 AI 对手卡组' : '正在编辑我方牌组');
+  }
+  window.orcSetDeckTarget = target => setDeckTarget(target === 'ai' ? 'ai' : 'player', true);
+
+  async function setActiveAi(filePath) {
+    window.__orcLastOp = { type: 'ai-active', done: false, ok: false, error: '' };
+    try {
+      const data = await collectionStore.setActiveAi(filePath || '');
+      if (!data.ok) throw new Error(data.error || '设置失败');
+      applyAiState(data);
+      renderSavedDecks();
+      window.__orcLastOp = { type: 'ai-active', done: true, ok: true, error: '' };
+      toast(aiActive ? '已设为当前 AI 对手卡组' : '已恢复默认 AI 对手卡组');
+    } catch (e) {
+      window.__orcLastOp = { type: 'ai-active', done: true, ok: false, error: e.message || String(e) };
+      toast(e.message || String(e), true);
+    }
   }
 
   async function saveDeck() {
@@ -559,8 +628,20 @@
       const name = deckNameInput.value.trim();
       if (!name) { throw new Error('请先填写牌组名称'); }
       if (!deck.length) { throw new Error('牌组至少需要 1 张卡'); }
-      if(savedDecks.some(d=>d.name===name) && !confirm('覆盖同名牌组？')) return;
       const snapshot=deck.slice();
+      if (deckTarget === 'ai') {
+        if (!aiSupported) throw new Error('当前环境不支持 AI 对手卡组');
+        if(aiDecks.some(d=>d.name===name) && !confirm('覆盖同名 AI 对手卡组？')) return;
+        const data = await collectionStore.saveAi(name,snapshot);
+        if (!data.ok) { throw new Error(data.error || '保存失败'); }
+        applyAiState(data);
+        renderSavedDecks();
+        baseline=JSON.stringify(snapshot);
+        window.__orcLastOp = { type: 'save', done: true, ok: true, error: '' };
+        toast(`已保存 AI 对手卡组：${name}`);
+        return;
+      }
+      if(savedDecks.some(d=>d.name===name) && !confirm('覆盖同名牌组？')) return;
       const data = await collectionStore.save(name,snapshot);
       if (!data.ok) { throw new Error(data.error || '保存失败'); }
       savedDecks = data.decks || [];
@@ -579,6 +660,18 @@
     window.__orcLastOp = { type: 'delete', done: false, ok: false, error: '' };
     try {
       if(!window.orcChecking && !confirm('确认删除这副牌组？')) return;
+      if (deckTarget === 'ai') {
+        if (!aiSupported) throw new Error('当前环境不支持 AI 对手卡组');
+        const removedAi = aiDecks.find(d=>d.filePath===filePath);
+        const aiData = await collectionStore.removeAi(filePath);
+        if (!aiData.ok) { throw new Error(aiData.error || '删除失败'); }
+        applyAiState(aiData);
+        renderSavedDecks();
+        if(removedAi?.name===deckNameInput.value&&!dirty())loadDeck(null);
+        window.__orcLastOp = { type: 'delete', done: true, ok: true, error: '' };
+        toast('已删除 AI 对手卡组');
+        return;
+      }
       const removed=savedDecks.find(d=>d.filePath===filePath);
       const data = await collectionStore.remove(filePath);
       if (!data.ok) { throw new Error(data.error || '删除失败'); }
@@ -837,13 +930,19 @@
   // ── 初始化 ──────────────────────────────────────────
   async function init() {
     try {
-      const [cardsRes, decksRes] = await Promise.all([
+      const [cardsRes, decksRes, aiRes] = await Promise.all([
         collectionStore.cards(), collectionStore.decks(),
+        aiSupported ? collectionStore.aiDecks().catch(() => null) : Promise.resolve(null),
       ]);
       allCards = cardsRes.cards || [];
       for (const c of allCards) { c._search = `${c.name} ${rules(c)} ${c.id}`.toLowerCase(); }
       cardMap = new Map(allCards.map(c => [c.id, c]));
       savedDecks = decksRes.decks || [];
+      if (aiRes && aiRes.ok) { aiDecks = aiRes.decks || []; aiActive = aiRes.active || ''; }
+      if (aiSupported) {
+        deckTarget = new URLSearchParams(location.search).get('ai') === '1' ? 'ai' : 'player';
+        updateTargetUi();
+      }
       setupFilters();
       const factions = Array.from(new Set(allCards.map(c => c.faction).filter(Boolean)))
         .sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));

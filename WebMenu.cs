@@ -37,8 +37,9 @@ internal static class MatchDecks
     static string[] Combined()=>Enumerable.Range(0,4).SelectMany(_=>CombinedCheck.Units).ToArray();
     internal static OrcxMatchOptions Start(OrcxV5ContentService service,int index)
     {
-        var opponent=Combined();
-        var cards=index switch {0=>opponent,1=>KeywordCheck.StandardDeck(),_=>service.ListV5Decks()[index-2].CardIds.ToArray()};
+        // AI 对手牌组：优先使用大厅里启用/编辑过的 AI 对手卡组，未启用时回退默认「联合兵种」
+        var opponent=service.ResolveActiveAiDeckCardIds(Combined()).ToArray();
+        var cards=index switch {0=>Combined(),1=>KeywordCheck.StandardDeck(),_=>service.ListV5Decks()[index-2].CardIds.ToArray()};
         var root=index>=2?service.BuildRuntimePack():OrcxV5ContentService.ResolveBasePackRoot();
         try{return Trial.Options(new(root,cards,opponent,0,4,false),service);}
         catch{if(index>=2) service.CleanupRuntimePack(root);throw;}

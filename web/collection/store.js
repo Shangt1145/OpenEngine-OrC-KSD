@@ -107,13 +107,21 @@
         } catch (_) { /* ignore */ }
       }
       return write(read().filter(d=>d.filePath!==id));
-    }
+    },
+    aiDecks: async () => ({ ok: true, decks: [], active: '' }),
+    saveAi: async () => ({ ok: false, error: '当前环境不支持 AI 对手卡组' }),
+    removeAi: async () => ({ ok: false, error: '当前环境不支持 AI 对手卡组' }),
+    setActiveAi: async () => ({ ok: false, error: '当前环境不支持 AI 对手卡组' }),
   } : {
     cards: () => cardRequest ??= api('cards').catch(error => {cardRequest=null;throw error;}),
     decks: () => deckRequest ??= api('decks').catch(error => {deckRequest=null;throw error;}),
     art: id => '/api/art/' + encodeURIComponent(id),
     save: (name,ids) => api('deck/save?name='+encodeURIComponent(name)+'&cards='+encodeURIComponent(ids.join(','))).then(refreshDecks),
     remove: id => api('deck/delete?file='+encodeURIComponent(id)).then(refreshDecks),
+    aiDecks: () => api('ai-decks'),
+    saveAi: (name,ids) => api('ai-deck/save?name='+encodeURIComponent(name)+'&cards='+encodeURIComponent(ids.join(','))),
+    removeAi: id => api('ai-deck/delete?file='+encodeURIComponent(id)),
+    setActiveAi: id => api('ai-deck/active?file='+encodeURIComponent(id||'')),
     invalidateDecks: () => {deckRequest=null;}
   };
 })();

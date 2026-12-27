@@ -127,11 +127,12 @@ internal sealed class Sortie : Form
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr window, int command);
 
-    internal static void OpenStudio(Form owner)
+    internal static void OpenStudio(Form owner, string? file = null, string? project = null)
     {
             try
             {
-                if (studioProcess is { HasExited: false })
+                // 指定了要打开的卡牌/工程时总是新开一个带参数的 Studio 实例（单实例只能聚焦，无法切文件）
+                if (string.IsNullOrWhiteSpace(file) && string.IsNullOrWhiteSpace(project) && studioProcess is { HasExited: false })
                 {
                     studioProcess.Refresh();
                     var handle = studioProcess.MainWindowHandle;
@@ -148,7 +149,12 @@ internal sealed class Sortie : Form
                 while(dir!=null && !Directory.Exists(Path.Combine(dir.FullName,"studio"))) dir=dir.Parent;
                 var root=Path.Combine(dir?.FullName??AppContext.BaseDirectory,"studio");
                 var exe=new[]{"OrC.Studio.exe",@"bin\Debug\net8.0-windows\OrC.Studio.exe"}.Select(n=>Path.Combine(root,n)).First(File.Exists);
-                studioProcess=Process.Start(new ProcessStartInfo(exe){WorkingDirectory=Path.GetDirectoryName(exe)!});
+                var psi=new ProcessStartInfo(exe){WorkingDirectory=Path.GetDirectoryName(exe)!};
+                if(!string.IsNullOrWhiteSpace(project)){psi.ArgumentList.Add("--project");psi.ArgumentList.Add(project!);}
+                if(!string.IsNullOrWhiteSpace(file)){psi.ArgumentList.Add("--file");psi.ArgumentList.Add(file!);}
+                var started=Process.Start(psi);
+                if(string.IsNullOrWhiteSpace(file) && string.IsNullOrWhiteSpace(project)) studioProcess=started;
+                else started?.Dispose();
             }
             catch(Exception ex){MessageBox.Show(owner,"无法打开 DIY 工坊\n"+ex.Message);}
     }
@@ -156,8 +162,9 @@ internal sealed class Sortie : Form
     internal OrcxMatchOptions SelectDeck(OrcxV5ContentService service)
     {
         var c=choices[Index];
+        var opponent=service.ResolveActiveAiDeckCardIds(choices[0].Cards).ToArray();
         var root=c.Diy?service.BuildRuntimePack():OrcxV5ContentService.ResolveBasePackRoot();
-        try {return Trial.Options(new(root,c.Cards,choices[0].Cards,0,4,false),service);}
+        try {return Trial.Options(new(root,c.Cards,opponent,0,4,false),service);}
         catch {if(c.Diy) service.CleanupRuntimePack(root);throw;}
     }
 }
