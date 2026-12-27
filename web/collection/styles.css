@@ -1074,3 +1074,26 @@ body[data-layout="compact"] .saved-decks { max-height: 70px; }
 @keyframes marchLine{to{transform:translateX(258%)}}
 @keyframes marchFloat{0%,100%{transform:rotate(var(--tilt))}50%{transform:rotate(var(--tilt)) translateY(-9%)}}
 @media(prefers-reduced-motion:reduce){#march .lookFan i,.lookFan i{animation:none;transform:rotate(var(--tilt))}}
+
+#command #appearanceDialog[open]{width:min(94vw,162vh);height:min(94vh,65vw);grid-template-columns:47% 53%;font-size:clamp(11px,min(1.21vw,2.1vh),22px)}
+#command #appearanceDialog section{padding:4%;min-width:0;gap:.65em}
+#appearanceDialog :is(.categories,.lookup,.swatches){display:flex;gap:.55em;align-items:center}
+#appearanceDialog h2,#command #appearanceDialog .swatches button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#appearanceDialog .swatches{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));min-height:7em}
+#command #appearanceDialog .swatches button{min-width:0;display:block;font-size:.82em}
+#appearanceDialog .swatches button:before{content:'';display:block;height:6.65em;margin-bottom:.35em;background:var(--swatch) center/contain no-repeat}
+#appearanceDialog :is(input,select){border:1px solid #786b55;background:#191b18;color:#e9dbc0;padding:.45em;font:inherit;min-width:0}
+#appearanceDialog .lookup input{width:56%}
+#appearanceDialog .lookup output{min-width:5em;text-align:center}
+#appearanceDialog .props select{width:31%}
+#appearanceDialog .quick [hidden]{display:none}
+#appearanceDialog .lookPreview canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;filter:drop-shadow(4px 8px 6px #000a)}
+#appearanceDialog .lookFan{width:23%;margin-top:29%;pointer-events:none}
+#appearanceDialog .hqSample{position:absolute;width:22%;height:22%;object-fit:cover;top:10%;border:.26em solid #b9ad91;box-shadow:0 .5em 1em #0008;pointer-events:none}
+#appearanceDialog .lookPreview small{bottom:3%;pointer-events:none}
+#command #appearanceDialog button:disabled{opacity:.45}
+
+#command #appearanceDialog .quick [hidden]{display:none}
+#appearanceDialog .lookFan{margin-top:14%}
+#appearanceDialog .hqSample{width:24%;height:auto;aspect-ratio:1}
+#command #appearanceDialog .props button{white-space:nowrap}

@@ -62,10 +62,10 @@ internal static class BattleFiles
         return new Texture(bitmap.Width,bitmap.Height,pixels);
     }
 
-    // Two static RC3 GLBs: one interleaved primitive, identity node and embedded PNGs.
+    // Static RC3 GLBs: one interleaved primitive, identity node and embedded PNGs.
     internal static void LoadProp(string id,MeshLibrary meshes,TextureLibrary textures)
     {
-        var bytes=File.ReadAllBytes(Directory.GetFiles(PathOf(""),id+"-*.model.bin").Single());
+        var bytes=File.ReadAllBytes(Directory.GetFiles(PathOf(""),id+"-*.model.bin").OrderBy(f=>f.Length).First());
         int jsonSize=BitConverter.ToInt32(bytes,12), start=28+jsonSize;
         using var doc=JsonDocument.Parse(bytes.AsMemory(20,jsonSize));
         var root=doc.RootElement;

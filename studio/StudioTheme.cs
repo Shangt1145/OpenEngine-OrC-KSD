@@ -49,7 +49,7 @@ public sealed partial class StudioMainForm
     Control CommandBar(){
         var bar=new Panel{Dock=DockStyle.Fill,BackColor=Color.FromArgb(15,20,26),Padding=new Padding(14,8,14,8),Margin=Padding.Empty};
         var commands=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};
-        var brand=new Label{Dock=DockStyle.Left,Width=206,Text="◈   ORC   /   STUDIO",Font=new Font("Segoe UI",13,FontStyle.Bold),ForeColor=Accent,TextAlign=ContentAlignment.MiddleLeft};
+        var brand=new Label{Dock=DockStyle.Left,Width=206,Image=EngineIcon.ToBitmap(),ImageAlign=ContentAlignment.MiddleLeft,Text="       ORC   /   STUDIO",Font=new Font("Segoe UI",13,FontStyle.Bold),ForeColor=Accent,TextAlign=ContentAlignment.MiddleLeft};
         commands.Controls.AddRange(new Control[]{
             MenuButton("工程",("新建工程",NewProjectDialog),("打开目录",OpenProjectDirDialog),("新建 Mod",NewModInCurrent),("整包校验",CheckWholeProject)),
             MenuButton("卡包",("导出卡包",PackCurrentDialog),("安装卡包",InstallOrcpackDialog),("解包为工程",UnpackToProjectDialog)),
@@ -57,6 +57,7 @@ public sealed partial class StudioMainForm
             MenuButton("编辑",("查找与替换    Ctrl+F",ShowFindReplace),("转换为 Orc",ConvertCurrentJsonToOrc),("高级试打",LaunchTrialDialog)),
             Tool("＋ 新建卡",NewCardInCurrent),Tool("校验",ValidateCurrent),Tool("保存",SaveCurrent)});
         var trial=Tool("▶   试打",RunTrial);trial.Dock=DockStyle.Right;trial.AutoSize=false;trial.Width=128;
+        brand.Disposed+=(_,_)=>brand.Image?.Dispose();
         bar.Controls.Add(commands);bar.Controls.Add(brand);bar.Controls.Add(trial);
         return bar;
     }

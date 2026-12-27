@@ -343,7 +343,10 @@ internal sealed partial class CollectionWebPrototype
             service = content??new OrcxV5ContentService(basePack);
         }
 
-        var appTask = Task.Run(() => new CollectionWebPrototype(service));
+        // CSS also requests /api/font. Keep even that request from constructing the card pool before OE paints.
+        var logoReady=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if(menu?.ShowIntro!=true)logoReady.TrySetResult(true);
+        var appTask = new Lazy<Task<CollectionWebPrototype>>(() => Task.Run(() => new CollectionWebPrototype(service)));
         var exitCode = 0;
         using var form = new Form
         {
@@ -352,23 +355,27 @@ internal sealed partial class CollectionWebPrototype
             ClientSize = new Size(1280, menu!=null?720:820),
             MinimumSize = new Size(360, 320),
             StartPosition = FormStartPosition.CenterScreen,
-            BackColor = Color.FromArgb(15, 25, 27),
+            BackColor = menu?.ShowIntro==true ? Color.Black : Color.FromArgb(15, 25, 27),
             KeyPreview = true,
         };
         var webView = new WebView2
         {
             Dock = DockStyle.Fill,
-            DefaultBackgroundColor = Color.FromArgb(15, 25, 27),
+            DefaultBackgroundColor = menu?.ShowIntro==true ? Color.Black : Color.FromArgb(15, 25, 27),
         };
+        form.Disposed+=(_,_)=>logoReady.TrySetResult(false);
         form.Controls.Add(webView);
         using var boot=new MenuLoading();
         form.Controls.Add(boot);
-        form.Load+=(_,_)=>boot.BringToFront();
+        boot.Visible=menu?.ShowIntro!=true;
+        form.Load+=(_,_)=>{if(boot.Visible)boot.BringToFront();};
         webView.NavigationCompleted+=(_,_)=>boot.Visible=false;
         string appearancePath=menu?.VerifyNavigation==true
             ? BattleAppearance.ProbePath
             : BattleAppearance.ProfilePath;
-        if(menu?.VerifyNavigation==true) form.Disposed+=(_,_)=>File.Delete(appearancePath);
+        if(menu?.VerifyNavigation==true) form.Disposed+=(_,_)=>{
+            foreach(var key in new[]{"","preset-0","preset-1"}) File.Delete(BattleAppearance.DeckFile(appearancePath,key));
+        };
 
         form.Load += async (_, _) =>
         {
@@ -398,7 +405,8 @@ internal sealed partial class CollectionWebPrototype
                             if (!form.IsDisposed) e.Response = HandleStaticFile(uri.AbsolutePath, env);
                             return;
                         }
-                        var app = await appTask;
+                        if(!await logoReady.Task.WaitAsync(TimeSpan.FromSeconds(12)))return;
+                        var app = await appTask.Value;
                         var payload = await Task.Run(() => app.HandleApi(uri));
                         if (!form.IsDisposed) e.Response = BytesResponse(env, payload.Status, payload.ContentType,
                             payload.Data, payload.NoStore);
@@ -411,6 +419,9 @@ internal sealed partial class CollectionWebPrototype
                     finally { deferral.Complete(); }
                 };
 
+                string Key(int index)=>index<2?"preset-"+index:service.ListV5Decks()[index-2].FilePath;
+                string FileFor(int index)=>BattleAppearance.DeckFile(appearancePath,Key(index));
+                BattleAppearance Resolve(int index)=>BattleAppearance.Load(File.Exists(FileFor(index))?FileFor(index):appearancePath);
                 var nav = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 void OnNav(object? s, CoreWebView2NavigationCompletedEventArgs e)
                 {
@@ -421,20 +432,38 @@ internal sealed partial class CollectionWebPrototype
                 if(menu!=null)
                 {
                     core.SetVirtualHostNameToFolderMapping("table.orc.local", BattleFiles.PathOf(""), CoreWebView2HostResourceAccessKind.Allow);
-                    var state=JsonSerializer.Serialize(new { appearance=BattleAppearance.Load(appearancePath),presets=MatchDecks.Presets(),selected=menu.Selected,report=menu.Report,intro=menu.ShowIntro,persistent=menu.RunMatch!=null });
+                    if(menu.ShowIntro)
+                        await core.AddScriptToExecuteOnDocumentCreatedAsync(File.ReadAllText(Path.Combine(root,"intro.js")));
+                    var state=JsonSerializer.Serialize(new { appearance=new BattleAppearance(),presets=MatchDecks.Presets(),selected=menu.Selected,report=menu.Report,intro=menu.ShowIntro,persistent=menu.RunMatch!=null });
                     await core.AddScriptToExecuteOnDocumentCreatedAsync("window.orcMenu="+state);
                     core.NavigationStarting+=(_,e)=>e.Cancel=e.Uri!="https://orc.local/index.html";
                     bool launching = false;
                     core.WebMessageReceived+=async (_,e)=>{
                         if(e.Source!="https://orc.local/index.html") return;
                         var msg=e.TryGetWebMessageAsString();
+                        if(msg=="looks")
+                        {
+                            var all=new Dictionary<string,BattleAppearance>{{"",BattleAppearance.Load(appearancePath)}};
+                            foreach(var key in service.ListV5Decks().Select(d=>d.FilePath).Prepend("preset-0").Prepend("preset-1"))
+                            {
+                                var path=BattleAppearance.DeckFile(appearancePath,key);
+                                if(File.Exists(path)) all[key]=BattleAppearance.Load(path);
+                            }
+                            await core.ExecuteScriptAsync("window.receiveLooks("+JsonSerializer.Serialize(all)+")");
+                            return;
+                        }
                         if(msg.StartsWith("appearance:",StringComparison.Ordinal))
                         {
                             bool saved=false;
                             try
                             {
-                                if(msg.Length>512) throw new InvalidDataException();
-                                BattleAppearance.Parse(msg[11..]).Save(appearancePath);
+                                if(msg.Length>4096) throw new InvalidDataException();
+                                using var payload=JsonDocument.Parse(msg[11..]);
+                                var key=payload.RootElement.GetProperty("key").GetString()!;
+                                var file=BattleAppearance.DeckFile(appearancePath,key);
+                                var look=payload.RootElement.GetProperty("look");
+                                if(look.ValueKind==JsonValueKind.Null && key!="") File.Delete(file);
+                                else BattleAppearance.Parse(look.GetRawText()).Save(file);
                                 saved=true;
                             }
                             catch(Exception ex){System.Diagnostics.Trace.TraceError("Appearance save failed: "+ex);}
@@ -443,6 +472,7 @@ internal sealed partial class CollectionWebPrototype
                         }
                         if(msg.StartsWith("intro:"))
                         {
+                            if(msg!="intro:OpenEngine playing")logoReady.TrySetResult(true);
                             if(msg == "intro:OpenEngine playing" && !webView.ContainsFocus && Form.ActiveForm == form)
                                 webView.Focus();
                             Console.WriteLine("STARTUP "+msg[6..]);
@@ -465,6 +495,7 @@ internal sealed partial class CollectionWebPrototype
                                     await Task.Delay(260);
                                     await CaptureAsync(webView,Path.Combine(AppContext.BaseDirectory,"sortie-loading.png"));
                                 }
+                                if(selection is int selectedDeck) BattleAppearance.Active=Resolve(selectedDeck);
                                 await menu.PrepareMatch(selection);
                                 if(form.IsDisposed) return;
                                 await Task.Yield();
@@ -518,6 +549,7 @@ internal sealed partial class CollectionWebPrototype
                     await EvalAsync(webView, "window.launcherProbeIdentity = 42");
                     await ClickOnce("wardrobe");
                     await ClickOnce("back-star");
+                    await ClickOnce("DeskTab");
                     await ClickOnce("desk-felt");
                     await ClickOnce("toggleKnife");
                     await Task.Delay(300);
@@ -538,7 +570,46 @@ internal sealed partial class CollectionWebPrototype
                         await ClickOnce("leaveArchive");
                     }
                     await ClickOnce("battle");
+                    if(!Environment.GetCommandLineArgs().Contains("--full-look"))
+                    {
+                        await ClickOnce("pick0");
+                        await ClickOnce("start");
+                        if(!await WaitUntilAsync(webView,"!document.querySelector('#march') && !!document.querySelector('#pick1')",40000)
+                            || BattleAppearance.Active?.Back!="star") throw new Exception("Global look did not reach the first battle");
+                        Console.WriteLine("FIRST_LOOK_OK");
+                    }
+                    await ClickOnce("pick1");
+                    await ClickOnce("deckLook");
+                    await ClickOnce("back-crown");
+                    await ClickOnce("toggleKnife");
+                    await EvalAsync(webView,"document.querySelector('#leftProp').value='JapaneseBugleHorn';document.querySelector('#leftProp').dispatchEvent(new Event('change'))");
+                    await ClickOnce("HqTab");
+                    await ClickOnce("asset0");
+                    await ClickOnce("DeskTab");
+                    await ClickOnce("asset0");
+                    await ClickOnce("BackTab");
+                    await ClickOnce("asset0");
+                    await Task.Delay(800);
+                    await CaptureAsync(webView,Path.Combine(AppContext.BaseDirectory,"deck-preview.png"));
+                    await ClickOnce("applyLook");
+                    if(!await WaitUntilAsync(webView,"!document.querySelector('#appearanceDialog')",5000))throw new Exception("Deck save failed");
+                    await ClickOnce("pick0");
+                    await ClickOnce("pick1");
+                    await ClickOnce("deckLook");
+                    if(!await WaitUntilAsync(webView,"document.querySelector('#leftProp')?.value==='JapaneseBugleHorn'",3000))
+                        throw new Exception("Deck override missing");
+                    await ClickOnce("cancelLook");
+                    if(Resolve(0).Back!="star"||Resolve(1).Hq=="default"||Resolve(1).Back.Length!=64||Resolve(1).Desk.Length!=64)
+                        throw new Exception("Deck isolation failed");
+                    Console.WriteLine("DECK_LOOK_OK");
                     await ClickOnce("start");
+                    if(Environment.GetCommandLineArgs().Contains("--full-look"))
+                    {
+                        if(!await WaitUntilAsync(webView,"!!document.querySelector('#again')",320000)) throw new Exception("No settlement");
+                        await CaptureAsync(webView,Path.Combine(AppContext.BaseDirectory,"look-result.png"));
+                        await ClickOnce("home");
+                        await ClickOnce("battle");
+                    }
                     if (!await WaitUntilAsync(webView, "window.launcherProbeIdentity===42 && !document.querySelector('#start')?.disabled && !!document.querySelector('#pick0')", 40000))
                         throw new InvalidOperationException("Battle did not return to the original launcher");
                     menu.NavigationVerified = true;
@@ -634,7 +705,7 @@ internal sealed partial class CollectionWebPrototype
                 }
                 if (check)
                 {
-                    exitCode = await RunVerifyAsync(form, webView, await appTask,offline).ConfigureAwait(true) ? 0 : 1;
+                    exitCode = await RunVerifyAsync(form, webView, await appTask.Value,offline).ConfigureAwait(true) ? 0 : 1;
                     form.Close();
                 }
             }

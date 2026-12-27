@@ -30,4 +30,5 @@
     <None Update="Scenes/*.orcx;Scenes/**/*.glb" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="OrcBrand.ico" LogicalName="OrcBrand.ico" />
   </ItemGroup>
+  <Import Project="Wardrobe.targets" />
 </Project>

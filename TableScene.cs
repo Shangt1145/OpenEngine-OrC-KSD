@@ -31,6 +31,17 @@ internal static class TableScene
             window.Shown+=async (_,_)=>{
                 await Task.Delay(650);
                 if(!window.IsDisposed) window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"wardrobe-battle.png"));
+                bool captured=false;
+                board.MotionShown+=kind=>{
+                    if(kind!="draw-flight"||captured||window.IsDisposed)return;
+                    captured=true;
+                    window.BeginInvoke(async ()=>{
+                        if(window.IsDisposed)return;
+                        window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"deal-flight.png"));
+                        await Task.Delay(1250);
+                        if(!window.IsDisposed)window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,board.Appearance.Back=="star"?"global-table.png":"deck-table.png"));
+                    });
+                };
             };
         var sound=board.Sound=new BattleSound();
         window.Disposed+=(_,_)=>sound.Dispose();
@@ -80,10 +91,11 @@ internal static class TableScene
             window.Camera=restCamera with { Position=restCamera.Position+
                 (restCamera.Up*offset.Y-restCamera.Right*offset.X)*units };
         };
+        var loaded=new HashSet<string>();
         void Prop(TableProp prop)
         {
             var id=prop.Model;
-            BattleFiles.LoadProp(id,library,textures);
+            if(loaded.Add(id)) BattleFiles.LoadProp(id,library,textures);
             int entity=world.CreateEntity();
             var yaw=Quaternion.FromYaw(prop.Yaw);
             void Pose(float roll)
@@ -101,7 +113,7 @@ internal static class TableScene
             Pose(0);
             window.ClientSizeChanged+=(_,_)=>Pose(0);
             var clock=new System.Diagnostics.Stopwatch();
-            board.DecorationClicked+=anchor=>{if(anchor==prop) clock.Restart();};
+            board.DecorationClicked+=anchor=>{if(anchor.X==prop.X) clock.Restart();};
             animate+=()=>{
                 if(!clock.IsRunning) return;
                 float t=(float)clock.Elapsed.TotalSeconds/.65f;
@@ -110,8 +122,11 @@ internal static class TableScene
             };
             world.AddComponent(entity,new MeshRenderer(id,id));
         }
-        if(board.Appearance.Helmet) Prop(Helmet);
-        if(board.Appearance.Knife) Prop(Knife);
+        TableProp Fit(TableProp slot,string model)=>slot with {Model=model,Size=model switch {
+            "BritishBroadieHelmetMK1"=>1.96f,"JapaneseBugleHorn"=>2.6f,"German_m39Einhandgranate"=>1.4f,
+            _=>slot==Knife?5.78f:3.6f }};
+        if(board.Appearance.Helmet) Prop(Fit(Helmet,board.Appearance.Left));
+        if(board.Appearance.Knife) Prop(Fit(Knife,board.Appearance.Right));
         world.AddComponent(world.CreateEntity(), new DirectionalLight(new Vector3(.36f,-.84f,.405f),
             new Rgba(255,236,206), 1.28f));
         world.AddComponent(world.CreateEntity(), new AmbientLight(new Rgba(133,139,146)));

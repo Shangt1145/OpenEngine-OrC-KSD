@@ -1,6 +1,7 @@
 (async () => {
   const state=window.orcMenu || window.orcSnapshot;
   if(!state) return;
+  if(window.firstLogoFrame)await window.firstLogoFrame;
   const mobile=!window.orcMenu;
   const archive=document.getElementById('app');
   const shell=document.createElement('main');
@@ -61,6 +62,11 @@
   function cover(index){
     const el=document.createElement('i');
     el.className='back '+covers[index%covers.length];
+    if(!mobile){
+      const k=outfit(index).Back;
+      if(k.length===64)library().then(db=>el.style.backgroundImage='url("'+asset(k,db)+'")');
+      else el.style.backgroundImage='url("'+cardTexture(k)+'")';
+    }
     return el;
   }
   function renderRoom(){
@@ -103,6 +109,7 @@
     }
     const tools=find('.tools');
     add(tools,'home','总部',()=>show('home'));
+    if(!mobile)add(tools,'deckLook','装扮',()=>wardrobe(deckKey(chosen)));
     add(tools,'edit','编辑',()=>openLibrary(true,decks[chosen]));
     add(tools,'library','收藏',()=>openLibrary(false));
     add(tools,'details','详情',()=>{
@@ -122,61 +129,109 @@
     populate();
     find('#pick'+chosen)?.scrollIntoView({block:'nearest'});
   }
-  const cardTexture=k=>k==='default'?'https://table.orc.local/card-back-v2.png':'desk-'+k+'.jpg';
-  const deskTexture=k=>k==='default'?'https://table.orc.local/tabletop-v2.png':k+'.jpg';
-  function wardrobe(){
-    let draft={...state.appearance}, saving=false;
+  const looks={}, original={Back:'default',Desk:'default',Hq:'default',Helmet:true,Knife:true,Left:'BritishBroadieHelmetMK1',Right:'USA_Kabar_Knife'};
+  const deckKey=i=>i<2?'preset-'+i:decks[i]?.filePath;
+  const outfit=i=>looks[deckKey(i)]||looks['']||original;
+  const texture=name=>'https://table.orc.local/'+encodeURIComponent(name);
+  let catalog;
+  const library=()=>catalog??=fetch('looks.json').then(r=>r.json());
+  const asset=(k,db)=>texture(db.images[k][2]);
+  const cardTexture=(k,db)=>db?.images[k]?asset(k,db):k==='default'?texture('card-back-v2.png'):'desk-'+k+'.jpg';
+  const deskTexture=(k,db)=>db?.images[k]?asset(k,db):k==='default'?texture('tabletop-v2.png'):k+'.jpg';
+  if(!mobile){
+    const ready=new Promise(resolve=>window.receiveLooks=all=>{Object.assign(looks,all);resolve();});
+    send('looks');await ready;
+    if(Object.values(looks).some(o=>o.Back.length===64))await library().catch(console.error);
+  }
+  async function wardrobe(key=''){
+    if(find('#appearanceDialog'))return;
+    const db=await library().catch(()=>null);
+    if(!db){alert('装扮目录加载失败，请检查游戏文件。');return;}
+    if(find('#appearanceDialog'))return;
+    let draft={...original,...(looks[key]||looks[''])}, saving=false, inherit=false;
     const dialog=document.createElement('dialog');
     dialog.id='appearanceDialog';
-    dialog.setAttribute('aria-label','战场装扮');
-    dialog.innerHTML=`<div class="lookPreview"><div class="lookFan"><i></i><i></i><i></i></div>
-      <small>卡背与桌面预览</small></div>
-      <section><h2>战场装扮</h2><label>我的卡背</label><div class="backs"></div>
-      <label>桌面材质</label><div class="desks"></div>
-      <label>立体桌饰</label><div class="props"></div>
-      <p role="status">保存后从下一场对战生效</p>
-      <footer></footer></section>`;
+    dialog.innerHTML=`<div class="lookPreview"><canvas></canvas><div class="lookFan"><i></i><i></i><i></i></div>
+      <img class="hqSample" alt="总部"><small>拖动旋转桌饰 · 滚轮缩放</small></div>
+      <section><h2></h2><div class="categories"></div><div class="quick"><div class="backs"></div><div class="desks"></div></div>
+      <div class="lookup"><input placeholder="搜索资源名称" aria-label="搜索资源"><button id="prevLook">‹</button><output></output><button id="nextLook">›</button></div>
+      <div class="swatches"></div><div class="props"></div><p role="status"></p><footer></footer></section>`;
     shell.append(dialog);
     const q=sel=>dialog.querySelector(sel);
-    function update(){
-      q('.lookPreview').style.backgroundImage='linear-gradient(#13100a22,#100b0777),url("'+deskTexture(draft.Desk)+'")';
-      dialog.style.setProperty('--chosen-back','url("'+cardTexture(draft.Back)+'")');
+    q('h2').textContent=key?'牌组 · '+decks[chosen].name:'全局战场装扮';
+    let tab='Back',page=0;
+    const preview=await import('./preview.js').then(m=>m.scene(q('canvas'),db.models,texture)).catch(console.error);
+    if(!preview)q('small').textContent='3D 预览不可用';
+    const info=()=>q('[role=status]').textContent=inherit?'保存后跟随全局装扮':key?'仅应用于当前牌组':'未独立设置的牌组共用此装扮';
+    function update(changed=true){
+      if(changed)inherit=false;
+      info();
+      q('.lookPreview').style.backgroundImage='linear-gradient(#13100a22,#100b0777),url("'+deskTexture(draft.Desk,db)+'")';
+      dialog.style.setProperty('--chosen-back','url("'+cardTexture(draft.Back,db)+'")');
+      q('img').src=draft.Hq==='default'?texture('hq-map-v2.png'):asset(draft.Hq,db);
       for(const b of dialog.querySelectorAll('[data-key]'))
         b.setAttribute('aria-pressed',String(draft[b.dataset.key])===b.dataset.value);
+      q('#leftProp').value=draft.Left;q('#rightProp').value=draft.Right;
+      preview?.set(draft.Helmet?draft.Left:null,draft.Knife?draft.Right:null);
     }
-    for(const [key,group,items] of [
-      ['Back','.backs',{default:'原版',star:'星徽',stripe:'条纹',crown:'王冠',red:'赤金'}],
-      ['Desk','.desks',{default:'深胡桃',wood:'浅木纹',felt:'毛毡'}]]){
-      for(const [value,name] of Object.entries(items)){
-        const b=add(q(group),key.toLowerCase()+'-'+value,name,()=>{draft[key]=value;update();});
-        b.dataset.key=key;b.dataset.value=value;
-        b.style.setProperty('--swatch','url("'+(key==='Back'?cardTexture:deskTexture)(value)+'")');
-      }
+    function choice(group,field,k,label,id,url){
+      const b=add(group,id,label,()=>{draft[field]=k;update();});
+      b.dataset.key=field;b.dataset.value=k;b.title=label;
+      b.style.setProperty('--swatch','url("'+url+'")');
     }
-    for(const [key,title] of [['Helmet','左下 · 钢盔'],['Knife','右上 · 军刀']]){
-      const b=add(q('.props'),'toggle'+key,title,()=>{draft[key]=!draft[key];update();});
-      b.dataset.key=key;b.dataset.value='true';
+    for(const [k,label] of Object.entries({default:'原版',star:'星徽',stripe:'条纹',crown:'王冠',red:'赤金'}))
+      choice(q('.backs'),'Back',k,label,'back-'+k,cardTexture(k,db));
+    for(const [k,label] of Object.entries({default:'深胡桃',wood:'浅木纹',felt:'毛毡'}))
+      choice(q('.desks'),'Desk',k,label,'desk-'+k,deskTexture(k,db));
+    function list(){
+      defaultHq.hidden=tab!=='Hq';q('.backs').hidden=tab!=='Back';q('.desks').hidden=tab!=='Desk';
+      const term=q('input').value.trim().toLowerCase();
+      const entries=Object.entries(db.images).filter(([,v])=>v[0]===tab&&v[1].toLowerCase().includes(term));
+      const pages=Math.max(1,Math.ceil(entries.length/5));
+      page=Math.max(0,Math.min(page,pages-1));
+      q('output').textContent=(page+1)+' / '+pages;
+      q('#prevLook').disabled=!page;q('#nextLook').disabled=page===pages-1;
+      q('.swatches').replaceChildren();
+      entries.slice(page*5,page*5+5).forEach(([k,v],i)=>choice(q('.swatches'),tab,k,v[1].replaceAll('_',' '),'asset'+i,asset(k,db)));
+      for(const b of q('.categories').children)b.setAttribute('aria-pressed',b.id===tab+'Tab');
+      if(!entries.length)q('.swatches').textContent='没有匹配的资源';
+      update(false);
     }
-    function close(){if(!saving){dialog.close();dialog.remove();delete window.orcAppearanceSaved;}}
+    for(const [field,name] of [['Back','卡背'],['Hq','总部'],['Desk','桌布']])
+      add(q('.categories'),field+'Tab',name+' · '+Object.values(db.images).filter(v=>v[0]===field).length,()=>{tab=field;page=0;q('input').value='';list();});
+    const defaultHq=add(q('.quick'),'hqDefault','恢复地图总部',()=>{draft.Hq='default';update();});
+    q('input').oninput=()=>{page=0;list();};
+    q('#prevLook').onclick=()=>{page--;list();};q('#nextLook').onclick=()=>{page++;list();};
+    for(const [field,flag,title] of [['Left','Helmet','左下'],['Right','Knife','右上']]){
+      const b=add(q('.props'),'toggle'+flag,title,()=>{draft[flag]=!draft[flag];update();});
+      b.dataset.key=flag;b.dataset.value='true';
+      const select=document.createElement('select');select.id=field.toLowerCase()+'Prop';select.ariaLabel=title+'桌饰';
+      for(const [model,title] of Object.entries({BritishBroadieHelmetMK1:'英 · 钢盔',USA_Kabar_Knife:'美 · 军刀',JapaneseBugleHorn:'日 · 军号',German_m39Einhandgranate:'德 · 手雷','soviet_NR-40_Knife':'苏 · 侦察刀'}))
+        select.add(new Option(title,model));
+      select.onchange=()=>{draft[field]=select.value;draft[flag]=true;update();};q('.props').append(select);
+    }
+    function close(){if(!saving){preview?.dispose();dialog.close();dialog.remove();delete window.orcAppearanceSaved;}}
     dialog.oncancel=e=>{e.preventDefault();close();};
-    const footer=q('footer');
-    add(footer,'resetLook','恢复默认',()=>{draft={Back:'default',Desk:'default',Helmet:true,Knife:true};update();});
-    add(footer,'cancelLook','取消',close);
-    add(footer,'applyLook','保存装扮',()=>{
-      saving=true;
-      dialog.querySelectorAll('button').forEach(b=>b.disabled=true);
-      send('appearance:'+JSON.stringify(draft));
+    add(q('footer'),'resetLook',key?'跟随全局':'恢复默认',()=>{inherit=!!key;draft={...(key?looks['']:original)};update(false);});
+    add(q('footer'),'cancelLook','取消',close);
+    add(q('footer'),'applyLook','保存装扮',()=>{
+      saving=true;dialog.querySelectorAll('button,select,input').forEach(b=>b.disabled=true);
+      send('appearance:'+JSON.stringify({key,look:inherit?null:draft}));
     });
     window.orcAppearanceSaved=ok=>{
       saving=false;
-      if(ok){state.appearance=draft;close();return;}
-      dialog.querySelectorAll('button').forEach(b=>b.disabled=false);
+      if(ok){if(inherit)delete looks[key];else looks[key]=draft;close();if(key)renderCards();return;}
+      dialog.querySelectorAll('button,select,input').forEach(b=>b.disabled=false);
       q('[role=status]').textContent='保存失败，请检查装扮资源和目录权限';
     };
-    update();dialog.showModal();
+    dialog.showModal();list();
+  }
+  function renderCards(){
+    find('.selected i')?.replaceWith(cover(chosen));
+    shell.querySelectorAll('[data-index] i').forEach(i=>i.replaceWith(cover(+i.closest('[data-index]').dataset.index)));
   }
   function renderHome(){
-    if(!mobile && state.appearance)add(find('header'),'wardrobe','装扮',wardrobe);
+    if(!mobile && state.appearance)add(find('header'),'wardrobe','装扮',()=>wardrobe());
 
     const board=find('.board');
     add(board,'battle','进入作战室',()=>show('room'));
@@ -186,7 +241,7 @@
     if(mobile)add(board,'battleMobile','本地对战',()=>{location.href='OrC-Mobile-Battle.html';});
   }
   let pending=false;
-  function startMatch(message,button){
+  async function startMatch(message,button){
     if(pending)return;
     pending=true;
     button.disabled=true;
@@ -196,7 +251,10 @@
     stage.setAttribute('aria-label','正在准备对战');
     stage.innerHTML='<div class="lookFan"><i></i><i></i><i></i></div><h2></h2><p role="status">正在准备对战</p><div class="marchTrack"></div>';
     stage.querySelector('h2').textContent=decks[chosen]?.name||'作战室';
-    stage.style.setProperty('--chosen-back','url("'+cardTexture(state.appearance?.Back||'default')+'")');
+    const selected=outfit(chosen);
+    const db=await library().catch(()=>null);
+    stage.style.setProperty('--chosen-back','url("'+cardTexture(selected.Back,db)+'")');
+    stage.style.backgroundImage='radial-gradient(ellipse,#2e261bb0,#0f0f0efa),url("'+deskTexture(selected.Desk,db)+'")';
     stage.oncancel=e=>e.preventDefault();
     document.body.append(stage);stage.showModal();
     requestAnimationFrame(()=>requestAnimationFrame(()=>send(message)));
@@ -275,78 +333,5 @@
     if(e.key!=='Escape'||e.isComposing||find('dialog[open]')||['INPUT','SELECT'].includes(e.target.tagName))return;
     if(route==='room'||route==='archive')show('home');
   });
-  function playStartup(){
-    const stage=document.createElement('dialog');
-    stage.id='startup';
-    stage.innerHTML=`
-      <video hidden muted playsinline></video>
-      <canvas width="1920" height="1080"></canvas>
-      <div class="insignia" hidden><div class="brandLock" role="img" aria-label="OrC-KSD"><svg id="orc-symbol" viewBox="0 0 160 160"><g id="orc-glyph">
-<path id="orc-back" fill="#f4edd8" d="M22 17H84L62 42H48V80L66 60L137 143H103L65 99L48 118H70L91 143H22Z"/>
-<path id="orc-dart" fill="#ff522a" d="M73 55L101 27L91 17H142V68L128 54L95 81Z"/>
-</g></svg>
-<svg id="orc-name" viewBox="0 0 515 100"><g fill="#f4edd8" fill-rule="evenodd">
-<path d="M0 19L15 4H66L81 19V81L66 96H15L0 81ZM25 25V75H56V25Z"/>
-<path d="M93 30H115V41L127 30H146V52H118V96H93Z"/>
-<path d="M233 38H208V25H179V75H208V62H233V81L218 96H169L154 81V19L169 4H218L233 19Z"/>
-<path fill="#ff522a" d="M243 43H276L270 59H237Z"/>
-<path d="M283 4H308V38L336 4H365L328 47L368 96H337L308 59V96H283Z"/>
-<path d="M370 18L384 4H440V25H394V39H428L441 52V82L427 96H369V75H417V60H384L370 46Z"/>
-<path d="M452 4H499L515 20V80L499 96H452ZM476 25V75H491V25Z"/></g></svg></div></div>
-      <small><kbd>空格</kbd> 跳过</small>`;
-    document.body.append(stage);
-    stage.showModal();
-    const video=stage.querySelector('video');
-    const title=stage.querySelector('.insignia');
-    let phase='OpenEngine',timer;
-    // Keep presentation in the same compositor as the menu, even on scaled displays.
-    const canvas=stage.querySelector('canvas');
-    const context=canvas.getContext('2d',{alpha:false});
-    let frame;
-    function paint(){
-      if(phase!=='OpenEngine')return;
-      context.drawImage(video,0,0,canvas.width,canvas.height);
-      frame=video.requestVideoFrameCallback(paint);
-    }
-    function advance(expected,reason){
-      if(phase!==expected)return;
-      clearTimeout(timer);
-      send('intro:'+phase+' '+reason);
-      if(phase==='OpenEngine'){
-        phase='OrC-KSD';
-        if(frame!==undefined)video.cancelVideoFrameCallback(frame);
-        canvas.remove();
-        video.pause();
-        video.removeAttribute('src');
-        video.load();
-        video.remove();
-        title.hidden=false;
-        send('intro:OrC-KSD playing');
-        timer=setTimeout(()=>advance('OrC-KSD','ended'),2200);
-      }else{
-        phase=null;
-        document.removeEventListener('keydown',skip,true);
-        stage.close();
-        stage.remove();
-      }
-    }
-    function skip(e){
-      if(e.isComposing || (e.code!=='Space' && e.key!==' ' && e.key!=='Escape'))return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      if(!e.repeat)advance(phase,'skipped');
-    }
-    stage.oncancel=e=>e.preventDefault();
-    document.addEventListener('keydown',skip,true);
-    timer=setTimeout(()=>advance('OpenEngine','timeout'),7500);
-    video.onplaying=()=>{if(phase==='OpenEngine')send('intro:OpenEngine playing');};
-    video.onended=()=>advance('OpenEngine','ended');
-    video.onerror=()=>advance('OpenEngine','error');
-    video.muted=true;
-    video.src='https://intro.orc.local/OpenEngine.webm';
-    frame=video.requestVideoFrameCallback(paint);
-    video.play().catch(()=>advance('OpenEngine','error'));
-  }
-  if(state.intro)playStartup();
   await show(state.report?'report':'home');
 })();

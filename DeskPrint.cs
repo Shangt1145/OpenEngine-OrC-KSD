@@ -37,7 +37,12 @@ internal static class DeskPrint
         g.DrawPath(rim,edge);
         g.DrawRectangle(inset,12,12,476,677);
         g.DrawLine(rule,134,129,366,129);
-        if(ours)
+        if(ours && BattleAppearance.Active?.HqPath is {} artwork)
+        {
+            using var image=new Bitmap(artwork);
+            g.DrawImage(image,new Rectangle(16,136,468,468));
+        }
+        else if(ours)
         {
             g.DrawEllipse(rule,177,188,146,146);
             g.DrawEllipse(inset,209,220,82,82);

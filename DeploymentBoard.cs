@@ -485,6 +485,8 @@ internal sealed partial class DeploymentBoard
             }
             else if (hand && arrivals.TryGetValue(card.Uid,out double start))
             {
+                if(Now<start){positions[card.Uid]=rest;continue;}
+                if(start>=dealStart && start<dealEnd && i>=dealt){Sound?.Play("draw",1120);dealt=i+1;}
                 if(Now-start<DrawSeconds) { positions[card.Uid]=rest; FlyIn(card,rest,Now-start); continue; }
                 arrivals.Remove(card.Uid);
                 pos=rest;
@@ -681,6 +683,7 @@ internal sealed partial class DeploymentBoard
         Row(units.Where(c=>c.OwnerSide=="self" && c.Zone!="frontline")
             .Concat(new[]{view.SelfHq}.OfType<UiCardView>()),443,false,true);
         Row(view.SelfHand.Where(c=>!spentCards.Contains(c.Uid) && !stagedDeployments.ContainsKey(c.Uid)),628,true);
+        GatherDeck();
         previousHand=true;
         Budget(view);
         TurnButton(self,finished);

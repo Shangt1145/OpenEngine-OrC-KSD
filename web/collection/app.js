@@ -808,5 +808,5 @@
     }
   }
 
-  init();
+  if(window.firstLogoFrame)window.firstLogoFrame.then(init);else init();
 })();

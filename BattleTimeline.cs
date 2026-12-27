@@ -14,12 +14,14 @@ internal sealed class BattleTimeline
     private bool announced;
     public UiMatchView? View { get; private set; }
     private bool finishing;
-    public bool Busy => playing != null || !pending.IsEmpty || finishing && clock.Elapsed.TotalSeconds<due;
+    private bool opening;
+    public bool Busy => opening || playing != null || !pending.IsEmpty || finishing && clock.Elapsed.TotalSeconds<due;
     public void Enqueue(OrcxSequence sequence) => pending.Enqueue(sequence);
 
     public void Tick(DeploymentBoard board)
     {
         if (clock.Elapsed.TotalSeconds < due) return;
+        opening=false;
         if (playing != null && index == playing.Cues.Count)
         {
             View = playing.After;
@@ -27,7 +29,13 @@ internal sealed class BattleTimeline
         }
         while (playing == null && pending.TryDequeue(out var next))
         {
-            if (View == null || next.Cues.Count == 0) View = next.After;
+            if(View==null && next.After.SelfHand.Count>0)
+            {
+                View=next.After;
+                double deal=board.Deal(View.SelfHand);
+                if(deal>0){opening=true;due=clock.Elapsed.TotalSeconds+deal;return;}
+            }
+            else if (View == null || next.Cues.Count == 0) View = next.After;
             else
             {
                 playing = next;

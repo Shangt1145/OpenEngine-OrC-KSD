@@ -1,20 +1,46 @@
 using System.Text.Json;
 using OpenEngine.Render;
 
-internal sealed record BattleAppearance(string Back="default",string Desk="default",bool Helmet=true,bool Knife=true)
+internal sealed record BattleAppearance(string Back="default",string Desk="default",bool Helmet=true,bool Knife=true,
+    string Hq="default",string Left="BritishBroadieHelmetMK1",string Right="USA_Kabar_Knife")
 {
     internal static readonly string ProbePath=Path.Combine(AppContext.BaseDirectory,"appearance-test-"+Guid.NewGuid().ToString("N")+".json");
     internal static string ProfilePath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "OrC-KSD","v5","appearance-oe.json");
     internal static string WebFile(string asset)=>Path.Combine(AppContext.BaseDirectory,"web","collection",asset);
-    internal string BackPath=>Back=="default"?BattleFiles.PathOf("card-back-v2.png"):WebFile($"desk-{Back}.jpg");
-    internal string DeskPath=>Desk=="default"?BattleFiles.PathOf("tabletop-v2.png"):WebFile(Desk+".jpg");
-
+    // The desktop host runs one match at a time. Snapshot the selected deck before entering OE.
+    internal static BattleAppearance? Active;
+    internal static string DeckFile(string profile,string key)
+    {
+        if(key=="") return profile;
+        var hash=System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key));
+        return profile+"."+Convert.ToHexString(hash)+".json";
+    }
+    private static readonly Lazy<Dictionary<string,string[]>> Library=new(()=>
+    {
+        using var json=JsonDocument.Parse(File.ReadAllBytes(WebFile("looks.json")));
+        return json.RootElement.GetProperty("images").Deserialize<Dictionary<string,string[]>>()!;
+    });
+    private static string Asset(string key,string kind)
+    {
+        if(!Library.Value.TryGetValue(key,out var item)||item[0]!=kind) throw new InvalidDataException("未知装扮");
+        return BattleFiles.PathOf(item[2]);
+    }
+    internal string BackPath=>Back switch {
+        "default"=>BattleFiles.PathOf("card-back-v2.png"),
+        "star" or "stripe" or "red" or "crown"=>WebFile($"desk-{Back}.jpg"),
+        _=>Asset(Back,"Back")};
+    internal string DeskPath=>Desk switch {
+        "default"=>BattleFiles.PathOf("tabletop-v2.png"),
+        "felt" or "wood"=>WebFile(Desk+".jpg"),_=>Asset(Desk,"Desk")};
+    internal string? HqPath=>Hq=="default"?null:Asset(Hq,"Hq");
     private BattleAppearance Checked()
     {
-        if(Back is not ("default" or "star" or "stripe" or "red" or "crown") || Desk is not ("default" or "felt" or "wood"))
-            throw new InvalidDataException("装扮选项无效");
-        if(!File.Exists(BackPath)||!File.Exists(DeskPath)) throw new FileNotFoundException("缺少装扮资源");
+        static bool Model(string id)=>id is "BritishBroadieHelmetMK1" or "USA_Kabar_Knife" or
+            "JapaneseBugleHorn" or "German_m39Einhandgranate" or "soviet_NR-40_Knife";
+        if(!Model(Left)||!Model(Right)||Back==null||Desk==null||Hq==null) throw new InvalidDataException();
+        if(!File.Exists(BackPath)||!File.Exists(DeskPath)||HqPath is {} path&&!File.Exists(path))
+            throw new FileNotFoundException("缺少装扮资源");
         return this;
     }
     internal static BattleAppearance Load(string file)
@@ -48,7 +74,8 @@ internal sealed partial class DeploymentBoard
     private Texture OwnBack=>deck??=Appearance.DeckTexture();
     internal void LoadAppearance()
     {
-        if(Environment.GetCommandLineArgs().Contains("--verify-launcher"))
+        if(BattleAppearance.Active is {} selected) Appearance=selected;
+        else if(Environment.GetCommandLineArgs().Contains("--verify-launcher"))
             Appearance=BattleAppearance.Load(BattleAppearance.ProbePath);
         else if(!Environment.GetCommandLineArgs().Any(a=>a.StartsWith("--verify",StringComparison.Ordinal)))
             Appearance=BattleAppearance.Load(BattleAppearance.ProfilePath);

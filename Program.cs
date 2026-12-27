@@ -278,8 +278,9 @@ internal static class Program
             bool check=args.Contains("--verify-entry");
             bool miniPlayed=false;
             var sceneProbe=miniCheck?new MiniGameCheck(args.Contains("--aim-check")):null;
-            using var launcherProbe = new System.Windows.Forms.Timer { Interval = 1200 };
-            if(args.Contains("--verify-launcher-battle"))
+            using var launcherProbe = new System.Windows.Forms.Timer { Interval = 8200 };
+            bool lookGame=args.Contains("--verify-launcher-battle") && Environment.GetCommandLineArgs().Contains("--full-look");
+            if(args.Contains("--verify-launcher-battle") && !lookGame)
             {
                 launcherProbe.Tick += (_,_) => { launcherProbe.Stop(); window.Close(); };
                 window.Shown += (_,_) => launcherProbe.Start();
@@ -314,6 +315,17 @@ internal static class Program
                 miniGame.Warm();
                 animateDesk();
                 timeline.Tick(board);
+                if(lookGame && Ready() && timeline.View is { } current)
+                {
+                    var moves=feed.CurrentActions;
+                    if((moves.AttackPreviews.FirstOrDefault(a=>a.DefenderUid==current.EnemyHq?.Uid)
+                        ?? moves.AttackPreviews.FirstOrDefault()) is {} hit) Send(new AttackUnit(hit.AttackerUid,hit.DefenderUid));
+                    else if(moves.Moves.FirstOrDefault(m=>current.SelfLine.Any(c=>c.Uid==m.Uid && c.Definition.UnitType is "tank" or "infantry")) is {} step)
+                        Send(new MoveUnit(step.Uid,step.ToZone));
+                    else if(moves.PlayableUids.FirstOrDefault(id=>current.SelfHand.Any(c=>c.Uid==id && c.Definition.CardType=="unit")) is {} uid)
+                        Send(new PlayCard(uid));
+                    else Send(new EndTurn());
+                }
                 if(check && Ready()) Send(new PlayCard(feed.CurrentView!.SelfHand.First().Uid));
                 if(miniCheck && Ready() && !miniPlayed)
                 {

@@ -1,0 +1,2776 @@
+{
+ "images": {
+  "419EABDFFEA269EDBDB130FE4392007D470AB97C945C66229461101F780A69B3": [
+   "Back",
+   "11_infantry_division_a_512",
+   "11_infantry_division_a_512.png"
+  ],
+  "9B4617BE97DE546AD86835315E9F5DBB068273F059D7E4ACC173089053C4CB15": [
+   "Back",
+   "11_infantry_division_b_512",
+   "11_infantry_division_b_512.png"
+  ],
+  "7B6BB29442845905A4C1F636B37686F1254EA77AA8C4103B19DB77B3EE3BF442": [
+   "Back",
+   "11_infantry_division_c_512",
+   "11_infantry_division_c_512.png"
+  ],
+  "39E1E8F53E596DD8A5B0FCE9F6536DA75E37DF077F8D1B114CD0D0F07B5DE705": [
+   "Back",
+   "13th_mechanized_brigade_a",
+   "13th_mechanized_brigade_a.png"
+  ],
+  "D980A2785B5FA98E0F11178015C3CE21FF94E9C5F2D60661189A2E232648C6F5": [
+   "Back",
+   "13th_mechanized_brigade_b",
+   "13th_mechanized_brigade_b.png"
+  ],
+  "707852160D141428E15E9F29C4797DC76E80E98E21C2D05B69CF322A39991DCD": [
+   "Back",
+   "13th_mechanized_brigade_c",
+   "13th_mechanized_brigade_c.png"
+  ],
+  "60954046A29DA7CA2B2AE0E27A0C9E49568347702F8E6E2F99761261898CF154": [
+   "Back",
+   "16th_pz_a",
+   "16th_pz_a.png"
+  ],
+  "6F35F321AA1EC132FABEA1BC2DC182D0BD4263433C04A52CB33DEDF1D74270C9": [
+   "Back",
+   "16th_pz_b",
+   "16th_pz_b.png"
+  ],
+  "C09BF8C6E97120185EC2FBBB44BDF3D755F8799DF5691A5C2F9A890E5FEC02B4": [
+   "Back",
+   "16th_pz_c",
+   "16th_pz_c.png"
+  ],
+  "B8CED239FFA61B994A3C034BD2C97137EC1F37CD2A59A19B6D723539C0E351FF": [
+   "Back",
+   "25th_tank_brigade_a",
+   "25th_tank_brigade_a.png"
+  ],
+  "9E3642D0AB842036DFF47D3F9D0F870F23C92C4D14EF0995132D1514BF2BC44A": [
+   "Back",
+   "25th_tank_brigade_b",
+   "25th_tank_brigade_b.png"
+  ],
+  "CCAE4D71F38A6C5627273D41483E3F58CD6C70FD782CB34BBA36A185AB92F263": [
+   "Back",
+   "25th_tank_brigade_c",
+   "25th_tank_brigade_c.png"
+  ],
+  "CFA1228988E377BF28A8F821D877FCFC4E6594B427E9285068FF1E0F54C67C1B": [
+   "Back",
+   "27th_armored_brigade_a_512",
+   "27th_armored_brigade_a_512.png"
+  ],
+  "3E23A12EC41CE99F18C67F5B8A43DD85A686A1E3D1757B8629BE18438AEFABED": [
+   "Back",
+   "27th_armored_brigade_b_512",
+   "27th_armored_brigade_b_512.png"
+  ],
+  "B582FB56F8200150E736D3BDBB98343B0B55E94B55C14342C557DECA23255054": [
+   "Back",
+   "27th_armored_brigade_c_512",
+   "27th_armored_brigade_c_512.png"
+  ],
+  "65E9C08B5002DC1D63282F3674C943BDC43BC15C6F7E153A4BF325B78DF2B982": [
+   "Back",
+   "2nd_armored_division_a_512",
+   "2nd_armored_division_a_512.png"
+  ],
+  "E4BDB13113E7BC437C13E2F9AA380D3AB703DE962DCD65C7543FAD379A24B8F4": [
+   "Back",
+   "2nd_armored_division_b_512",
+   "2nd_armored_division_b_512.png"
+  ],
+  "677AEB9178275DF1E79A223A4F5B3A2424692DD7370B47EACA481305EB547C38": [
+   "Back",
+   "2nd_armored_division_c_512",
+   "2nd_armored_division_c_512.png"
+  ],
+  "99F3CCC42422E29B91A36E5BB9831A109CA20EB32D83257A40934C6FABA55A5D": [
+   "Back",
+   "2nd_japan_final_Ax512",
+   "2nd_japan_final_Ax512.png"
+  ],
+  "7FC81A066811E0F8E03FBDCA7C7D5F0DF7F804AE35135CD759A7C69F27163D37": [
+   "Back",
+   "2nd_japan_final_Bx512",
+   "2nd_japan_final_Bx512.png"
+  ],
+  "691B8CD28AAAAC5B74208A82D220C059AA3A24692DF646B573FC5ECF7B128860": [
+   "Back",
+   "2nd_japan_final_Cx512",
+   "2nd_japan_final_Cx512.png"
+  ],
+  "3F1DC433B91C92ACE9C5E1D5F7215C096C39E8CF2B3CF27F330F957E707B8E24": [
+   "Back",
+   "43rd_vessex_a_512",
+   "43rd_vessex_a_512.png"
+  ],
+  "9811642573BA43FF0FF8492AD6ABF2B2C09C04B6E22C237E335D33DCE62BDDB7": [
+   "Back",
+   "43rd_vessex_b_512",
+   "43rd_vessex_b_512.png"
+  ],
+  "B79559BE8AC12921A16430A684C255F8EDBF58D58D3B92129CD5FA03676FF20B": [
+   "Back",
+   "43rd_vessex_c_512",
+   "43rd_vessex_c_512.png"
+  ],
+  "8D9CD56EB75A050C5BA4A3363A4A36C98553BAEB97B2C735D6A0358CE8D95548": [
+   "Back",
+   "46th_Division_Ghost_Units_Ax512",
+   "46th_Division_Ghost_Units_Ax512.png"
+  ],
+  "A5239CF6175CE3A7D66BF61B8220C0FD201949C8103AC9B2CFD554E57778C576": [
+   "Back",
+   "46th_Division_Ghost_Units_Bx512",
+   "46th_Division_Ghost_Units_Bx512.png"
+  ],
+  "82962798BD54C6300307829DC747FA33D84FDB0452489A8FFFFD0C8BCCBED0E9": [
+   "Back",
+   "46th_Division_Ghost_Units_Cx512",
+   "46th_Division_Ghost_Units_Cx512.png"
+  ],
+  "05E25EE074830C10990940108DE5808147BB73DC49F951EF566152C708502E8B": [
+   "Back",
+   "502nd_pir_cardback_a",
+   "502nd_pir_cardback_a.png"
+  ],
+  "CD9AD96642A1DA38C1EB7F3444CB745C757064014D95BDDF415FC35562D837E8": [
+   "Back",
+   "502nd_pir_cardback_b",
+   "502nd_pir_cardback_b.png"
+  ],
+  "1C2D8E12EF9662663D4C8AF53B8CCE65FF905653D03930C6BFA7B01259022AB7": [
+   "Back",
+   "502nd_pir_cardback_c",
+   "502nd_pir_cardback_c.png"
+  ],
+  "FDE9C593D6266BDFDADE08CCB46E1398287BA09FE2F77F793F0333369CE73E6D": [
+   "Back",
+   "507th_vfinal",
+   "507th_vfinal.png"
+  ],
+  "211536D4A1B77F758D703F97C623D6C7A15C754F32D5AE028FF77CCF605A99F9": [
+   "Back",
+   "507th_vfinal2",
+   "507th_vfinal2.png"
+  ],
+  "C5E71F0AA9895DB666A417587C63634A70CA8838AC69CD5436A0D9D652B97F91": [
+   "Back",
+   "507th_vfinal3",
+   "507th_vfinal3.png"
+  ],
+  "F1161CB89DF8663DECF8842988A8333655481E9B6F14AD7692DFF85718EF3438": [
+   "Back",
+   "53rd_fighter_group_a_512",
+   "53rd_fighter_group_a_512.png"
+  ],
+  "F3F99AD96097488B6803CE9069E7B8C4BCDDC130A7AE3A96147EC30C478C645C": [
+   "Back",
+   "53rd_fighter_group_b_512",
+   "53rd_fighter_group_b_512.png"
+  ],
+  "09318676872B817FD6227935B62E7A93F0FF4606720CBD14F0AEDF4DE49441D0": [
+   "Back",
+   "53rd_fighter_group_c_512",
+   "53rd_fighter_group_c_512.png"
+  ],
+  "98606F99FEDDF9A524A91966F2FF6AAA3065929D73415ABB4474D63F907D0401": [
+   "Back",
+   "78th_infantry_a",
+   "78th_infantry_a.png"
+  ],
+  "4745B0EB53C47D16A453B585A8C82A0649AFFD42AA1650367D2831C883849F35": [
+   "Back",
+   "78th_infantry_b",
+   "78th_infantry_b.png"
+  ],
+  "A5C9E94911A492276C7F69163BB0E35148507AE4CE8F5512B503DD023E202575": [
+   "Back",
+   "78th_infantry_c",
+   "78th_infantry_c.png"
+  ],
+  "876FB2F4B3D476C9FF65321801C0E95EC49D2A2E8721E8CC8248ABE09D3464CC": [
+   "Back",
+   "9th_airforce_a",
+   "9th_airforce_a.png"
+  ],
+  "57A2BDFF8A4C1B0E84FD0CA8DF9B28A5391C9C05A57D402E25ADF71BFAA0F9CA": [
+   "Back",
+   "9th_airforce_b",
+   "9th_airforce_b.png"
+  ],
+  "5C5896A2B84A262E4CF2864FD2F546E31264FCEDC27913246BF61201BF21DA61": [
+   "Back",
+   "9th_airforce_c",
+   "9th_airforce_c.png"
+  ],
+  "4724D596A980F23F5126A523C26EACC358792F3EE5FA5393028F21171108DF1D": [
+   "Back",
+   "Allegiance_set_card_back_e",
+   "Allegiance_set_card_back_e.png"
+  ],
+  "262109FEE3AA2CD4E6615917826F82B2C17CF299B669783BF03369FF22CA8F0B": [
+   "Back",
+   "Allegiance_set_card_back_f",
+   "Allegiance_set_card_back_f.png"
+  ],
+  "9DB136F54BB651A9714FBE6EE49393776AC8FFC3137791496452CC50CA60A3BA": [
+   "Back",
+   "Allegiance_set_card_back_g",
+   "Allegiance_set_card_back_g.png"
+  ],
+  "2BFE7522C04AAA1CE2E8DB1BE7379991CAC6C714F1D1A4CAF50873550B228979": [
+   "Back",
+   "AlphaA",
+   "AlphaA.png"
+  ],
+  "59546D984B3A54A72AC1070DC5694D0DCB021431A9F91D0CA4F838503A2D3E52": [
+   "Back",
+   "AlphaB",
+   "AlphaB.png"
+  ],
+  "5CC101E449F921BA0BD17D2E807F1A841B4ECFADE0B00CB970B8DDB90C29174D": [
+   "Back",
+   "AlphaC",
+   "AlphaC.png"
+  ],
+  "117B3855EDCE1256E515DCB7D7CF7C96337953ADB2E2DAB5A56356D1A3032ACD": [
+   "Back",
+   "Armoured_Guards_Division_Ax512",
+   "Armoured_Guards_Division_Ax512.png"
+  ],
+  "0A2A887AA6E3DEFFF65576328C95A3790B281D330BA055AB6397A398B43DFCAD": [
+   "Back",
+   "Armoured_Guards_Division_Bx512",
+   "Armoured_Guards_Division_Bx512.png"
+  ],
+  "3FC23374B68C6396EB0351844F158C5F30F0F6815B29F5415D8C0E0D97471388": [
+   "Back",
+   "Armoured_Guards_Division_Cx512",
+   "Armoured_Guards_Division_Cx512.png"
+  ],
+  "A63B4D36053C5339B857F79CC6396B9C69BB9DF318CCE1B6DF8100CE335F6157": [
+   "Back",
+   "artillery_soviet_final_A_green_x512__1_",
+   "artillery_soviet_final_A_green_x512__1_.png"
+  ],
+  "C0CD753289A5A543FA217A703666A9C0DD532B02035C663E9C66F9FD3FE65BB0": [
+   "Back",
+   "artillery_soviet_final_B_green_x512__1_",
+   "artillery_soviet_final_B_green_x512__1_.png"
+  ],
+  "01EAE5B3F9B3FAB925CC5149703B163F87A765DD0BF8AE9480102CBD84857A26": [
+   "Back",
+   "artillery_soviet_final_C_green_x512__1_",
+   "artillery_soviet_final_C_green_x512__1_.png"
+  ],
+  "1EDD4A41F21C4FDFA24FFC983F569C899EB5268F15F259F98B5412B8140CDC83": [
+   "Back",
+   "Base_set_card_back_a",
+   "Base_set_card_back_a.png"
+  ],
+  "6E90302B5C01A09769B498B57B592BDA978B24089B8C70F07FE62DE930D797FE": [
+   "Back",
+   "Base_set_card_back_b",
+   "Base_set_card_back_b.png"
+  ],
+  "D5AE124B85B99F4AC74D16CBF3E10591B359884FEC215EBCF1B2C59934E73883": [
+   "Back",
+   "Base_set_card_back_c",
+   "Base_set_card_back_c.png"
+  ],
+  "58EF1E04A5AAB8E5A3A3AEFAF48E699EEE4CFAB7D1B92AFA40FD47D1AD04DD66": [
+   "Back",
+   "BasicBetaA",
+   "BasicBetaA.png"
+  ],
+  "FF4242D9B3A664A831E35B86AE58F23F9611503F1D19A38891170646A1F5308E": [
+   "Back",
+   "BasicBetaB",
+   "BasicBetaB.png"
+  ],
+  "6B3DCDA0445018EBF3228333F45BB411A6F753CE8DA431DC684E72CE0CDC2002": [
+   "Back",
+   "BasicBetaC",
+   "BasicBetaC.png"
+  ],
+  "1BEADA77C78C3C8D23D09A9689ACC22CD5D8B2FCDFDC837C0E5FE269957AA818": [
+   "Back",
+   "BasicBritainA",
+   "BasicBritainA.png"
+  ],
+  "83590AB53539997E80F282230380040B0CAE1A9844D57A6B3271BCBCA29F45F9": [
+   "Back",
+   "BasicBritainB",
+   "BasicBritainB.png"
+  ],
+  "2AA21A3A18E201F2CF46C6368C2321C72B1A596CFD8FAB3CE3429B23115516E5": [
+   "Back",
+   "BasicBritainC",
+   "BasicBritainC.png"
+  ],
+  "19DF63B05893221487E9FD8C940A3FAFF75191E79B9EB057A03D837FB968B014": [
+   "Back",
+   "BasicGermanA",
+   "BasicGermanA.png"
+  ],
+  "730D23EA471512A46D57BA154C7D79E275517E5318C36E1B453DAAF9ED6F97FB": [
+   "Back",
+   "BasicGermanB",
+   "BasicGermanB.png"
+  ],
+  "E3C19666DB32350A89DA607338BDA777D322CD233135C7B2266E93382541075D": [
+   "Back",
+   "BasicGermanC",
+   "BasicGermanC.png"
+  ],
+  "24DE25EA5A8987E1E09DB2B0F287945FACD0BBB14B1646FEB9D6E739AFFEA188": [
+   "Back",
+   "BattleOfMoscow_A",
+   "BattleOfMoscow_A.png"
+  ],
+  "B608956CED452870D8ADDDDC6B20056480276EFBC86110C6C0D496AD04AD1744": [
+   "Back",
+   "BattleOfMoscow_B",
+   "BattleOfMoscow_B.png"
+  ],
+  "AA2B745CC43D9C4968AAF01114CD73442712DF567E7CFEBC437B60C0A9E5C763": [
+   "Back",
+   "BattleOfMoscow_C",
+   "BattleOfMoscow_C.png"
+  ],
+  "51562BD7C21EB4D40FE947E311BC9FD347788E35F7B89EF65B97FFA3191D3E9E": [
+   "Back",
+   "BiA_set_cardback_Cx512",
+   "BiA_set_cardback_Cx512.png"
+  ],
+  "15BCDB91845035353AC8B8AB4FE9EF3A204D27839A846DA03443564715F3F7C9": [
+   "Back",
+   "Blood-and-Iron_cardback_A",
+   "Blood-and-Iron_cardback_A.png"
+  ],
+  "654949A600295A605D7999E4435AF1ACE71C7B08C54371EB312CE5790E51AF16": [
+   "Back",
+   "Blood-and-Iron_cardback_B",
+   "Blood-and-Iron_cardback_B.png"
+  ],
+  "B0FF7DDAC7238BA7A4FA161DF6B7C0633C7B8EBAC7E31B670DDC3A608C9BAC06": [
+   "Back",
+   "Blood-and-Iron_cardback_C",
+   "Blood-and-Iron_cardback_C.png"
+  ],
+  "A85EEFA248DC3BD5807FC000589D1DF4E0524F2AC94D8B3216D4B9CBC4A7BB9A": [
+   "Back",
+   "Blood_and_Iron_cardback_A_2",
+   "Blood_and_Iron_cardback_A_2.png"
+  ],
+  "527DC740BC865E15F7C27B826BAFB674133D4F5145F731096F501B5A092B86B7": [
+   "Back",
+   "Blood_and_Iron_cardback_B_2",
+   "Blood_and_Iron_cardback_B_2.png"
+  ],
+  "7C4C591DD8B73038B01E298F407B04C8F053ED6F0D0D6090382DA5768146C500": [
+   "Back",
+   "Blood_and_Iron_cardback_C_2",
+   "Blood_and_Iron_cardback_C_2.png"
+  ],
+  "13BE1BEFAE2D1C07905026C7EA78D68563EB3F75AEE575E76ED2E4ADB39E09CB": [
+   "Back",
+   "blue_and_gray_a_512",
+   "blue_and_gray_a_512.png"
+  ],
+  "F3353B43AFF94D50A8CC0136AE288709EE480FAF83E03288A42413AB4CF13B21": [
+   "Back",
+   "blue_and_gray_b_512",
+   "blue_and_gray_b_512.png"
+  ],
+  "BAF94F4FBC9380DB1C45550AD5476C496821F831C0ABFF9AE9299480C35DE7E0": [
+   "Back",
+   "blue_and_gray_c_512",
+   "blue_and_gray_c_512.png"
+  ],
+  "518F994A4BDF37D66C0E74650E8BF166B0DAD36FCB63381E88EB0DAB1F18D923": [
+   "Back",
+   "Breakthrough_a_color_po2",
+   "Breakthrough_a_color_po2.png"
+  ],
+  "6960DDFD66F0C3323410972550431AD2EE351FA4DA9BB7917F6C485A24ECFBD9": [
+   "Back",
+   "Breakthrough_b_color_po2",
+   "Breakthrough_b_color_po2.png"
+  ],
+  "5B8D2BBF91AEFA8710DD9690923B89793C86CFE68B26FE2501E46B9ABF741416": [
+   "Back",
+   "Breakthrough_c_color_po2",
+   "Breakthrough_c_color_po2.png"
+  ],
+  "F4138E8CC8B87F31D1C215028A97B4CD66177C68CCA79358E3FE2BD85E4AB10B": [
+   "Back",
+   "britain_final_Ax512",
+   "britain_final_Ax512.png"
+  ],
+  "D81381D80E172741B58AC7782B7954B03B7E07A8CACC0156863C5B3C26960BA2": [
+   "Back",
+   "britain_final_Bx512",
+   "britain_final_Bx512.png"
+  ],
+  "183C8EDD22665065466C53891F142ECF80C5D0A0F82C2A0B1FFBF42E0DEA3FE2": [
+   "Back",
+   "britain_final_Cx512",
+   "britain_final_Cx512.png"
+  ],
+  "2553CD2F5AE6648AA766FD037D0290FB18052E507B905575CEEB8479888F903E": [
+   "Back",
+   "BRITAIN_skirmish",
+   "BRITAIN_skirmish.png"
+  ],
+  "E520848CB756C7E53B87B2A677C2DACD0CBFCAD6006008055AAD6AB04D1BF211": [
+   "Back",
+   "BRITAIN_skirmish2",
+   "BRITAIN_skirmish2.png"
+  ],
+  "E1094719034FFD11ECBD164D7EE6E648A77C70F6D0701446CB1B443E9FA1215A": [
+   "Back",
+   "BRITAIN_skirmish3",
+   "BRITAIN_skirmish3.png"
+  ],
+  "B4F7657695127E2F89D9D2386B52889FC3B0331B1467EF42D1CEA9CCBA0F21F5": [
+   "Back",
+   "BritBasicExtraA",
+   "BritBasicExtraA.png"
+  ],
+  "0D9CA46A5FB88204E0DCB027FA7BE579D61E9207F263DC1067270819EE78A87C": [
+   "Back",
+   "BritBasicExtraB",
+   "BritBasicExtraB.png"
+  ],
+  "46F1F9B5E543ECDAEC46CA792E80C26BBE0E471ECE2608EF335718D8BFD52293": [
+   "Back",
+   "BritBasicExtraC",
+   "BritBasicExtraC.png"
+  ],
+  "24B4FE4DF21F519C50F2F7819CEBF14B9FCEB7D40F882D67AF0021432230C5CE": [
+   "Back",
+   "cardback_42nd_divisionA",
+   "cardback_42nd_divisionA.png"
+  ],
+  "A37D0868ECCD378D613A091E568842C20C4368DACD997BBE7779F081820AF2A2": [
+   "Back",
+   "cardback_42nd_divisionB",
+   "cardback_42nd_divisionB.png"
+  ],
+  "69BDA373349A32059757FADACBC60F8EFD163ADA0FFC3773658BF755AA473970": [
+   "Back",
+   "cardback_42nd_divisionC",
+   "cardback_42nd_divisionC.png"
+  ],
+  "6D12A8ED16B65BA14242DBE4A2A9E55BE994D4D510544D503BE55174751BE396": [
+   "Back",
+   "cardback_britain_airA",
+   "cardback_britain_airA.png"
+  ],
+  "71C79E33733FC9E80F27A63A000326CA418EB5B86D6F32E2D5B03D2AE0C6C594": [
+   "Back",
+   "cardback_britain_airB",
+   "cardback_britain_airB.png"
+  ],
+  "518BAD3EA9C82C3B9C0C990590A1584A80419F10D45FC9E2FAA41E21D3879BB0": [
+   "Back",
+   "cardback_britain_airC",
+   "cardback_britain_airC.png"
+  ],
+  "C5A7160A577E96A5F9A4894BD53CDF8CBB533125692C90BEA072C169D841A6CA": [
+   "Back",
+   "cardback_german_airA",
+   "cardback_german_airA.png"
+  ],
+  "398E01A45EB19BD38053D9339C0D10BAD5C3FE8A6E60D4BEB30BED69CB9B8199": [
+   "Back",
+   "cardback_german_airB",
+   "cardback_german_airB.png"
+  ],
+  "84FFE78641D328F006E388172BFD4A10A461EE3A41A2ED2FF19F25CA5A97A84F": [
+   "Back",
+   "cardback_german_airC",
+   "cardback_german_airC.png"
+  ],
+  "8B6649D8271A06D4FE8C0CF57F67B5DE90A8AB7F17016FE51859B5E18E0F4FD4": [
+   "Back",
+   "cardback_jap_airA",
+   "cardback_jap_airA.png"
+  ],
+  "31861EDC919D3981DAD874A2539F6D6A6CAAD631953E84E85F989957345DAD32": [
+   "Back",
+   "cardback_jap_airB",
+   "cardback_jap_airB.png"
+  ],
+  "83769548E862901EF50763E9846FC74BAD4AAD0987B1A0E6AD27A8D0AD6EE624": [
+   "Back",
+   "cardback_jap_airC",
+   "cardback_jap_airC.png"
+  ],
+  "085E1E769756BCC89EBF75801B946FA716F194437E3688F1149CD34770D22B39": [
+   "Back",
+   "cardback_soviet_airA",
+   "cardback_soviet_airA.png"
+  ],
+  "44BC35C8FA8C474CDDC2809BDBB4715EFF2649ABF0E5F7B07A4271F5CA2C0097": [
+   "Back",
+   "cardback_soviet_airB",
+   "cardback_soviet_airB.png"
+  ],
+  "0F2E730BFA3ECD127343F469882F05FD60036DF0E2D30FED254FAE4D64475F4C": [
+   "Back",
+   "cardback_soviet_airC",
+   "cardback_soviet_airC.png"
+  ],
+  "43879F5FC3D2DF0D18DA328A027F4ADD1E9C665BCA896D88D6FB27A77D4FE884": [
+   "Back",
+   "cardback_us_airA",
+   "cardback_us_airA.png"
+  ],
+  "85F3C3DB5A62DFD8781CB5748C2010E4FE7F52A8C49329835698813C79B0AE93": [
+   "Back",
+   "cardback_us_airB",
+   "cardback_us_airB.png"
+  ],
+  "04EA63488899225C80936F19AC1C40AFDA7F2F9D684B0C6DD1DA82D7B6CC60CC": [
+   "Back",
+   "cardback_us_airC",
+   "cardback_us_airC.png"
+  ],
+  "C895ACCDB33034C1515391BBE845FD89D07D07F0E8A42C7CFA7964C5863CEF38": [
+   "Back",
+   "Cardbacks_for_rewards_windows-01",
+   "Cardbacks_for_rewards_windows-01.png"
+  ],
+  "FC97CAE0ED6DCDB355C9D826F256C597416BCCD4DFE916894D031981CC482C98": [
+   "Back",
+   "Cardbacks_for_rewards_windows-02",
+   "Cardbacks_for_rewards_windows-02.png"
+  ],
+  "F30BFE934CFB1819B480C416ED6ED0A00EF036FD059F4D00CFF38CD0970AEC2C": [
+   "Back",
+   "Cardbacks_for_rewards_windows-03",
+   "Cardbacks_for_rewards_windows-03.png"
+  ],
+  "8CE415B1D6CC027AF50EA09ECEB038E19B307A60D1A288B1EB4FFE8DAADB0AAD": [
+   "Back",
+   "Cardbacks_for_rewards_windows-04",
+   "Cardbacks_for_rewards_windows-04.png"
+  ],
+  "DE7F2F88EB0B2D9CFFB0975D28D50EEF40FE272047E05A44745FD8655E3BC87E": [
+   "Back",
+   "Cardbacks_for_rewards_windows-05",
+   "Cardbacks_for_rewards_windows-05.png"
+  ],
+  "49E7F8B5402F874E6713DDEE565D2B4A99C2EFFC4052AF5B469DBA638FFA412B": [
+   "Back",
+   "Cardbacks_for_rewards_windows-06",
+   "Cardbacks_for_rewards_windows-06.png"
+  ],
+  "D89703B20CF870C6D62C900BDB6C4DC493AF226B68BB612D50EB9B02AC0A921B": [
+   "Back",
+   "Cardbacks_for_rewards_windows-07",
+   "Cardbacks_for_rewards_windows-07.png"
+  ],
+  "61F32360BA3E1D4D63FF1F114439B2A8325E4E04F69987A91154DB73A270CC89": [
+   "Back",
+   "Cardbacks_for_rewards_windows-08",
+   "Cardbacks_for_rewards_windows-08.png"
+  ],
+  "13A764497F81F4BB0656F1FD194EAE959C1E5E231C6861AC04097124DA12C781": [
+   "Back",
+   "Catalys_b_po2",
+   "Catalys_b_po2.png"
+  ],
+  "4BC9F275D6CE1576511086E9966858EE5FA2B818AC07600CD095970722CED06C": [
+   "Back",
+   "Catalyst_a_po2",
+   "Catalyst_a_po2.png"
+  ],
+  "A7D24135694F847EC2CE471271FE725FB89FA5006053B934A41FC7BAC3F5D3DF": [
+   "Back",
+   "Catalyst_c_po2",
+   "Catalyst_c_po2.png"
+  ],
+  "BD81D66C548D96731544A91EFE795C85E2AC1D75B4344F42B1035B5B0B523EE0": [
+   "Back",
+   "championship_2021_a_po2",
+   "championship_2021_a_po2.png"
+  ],
+  "6494C754C7E801347CFD2360EE11B956D6DDF5B524BCF8DD1B5AB18A0A593A16": [
+   "Back",
+   "championship_2021_b_po2",
+   "championship_2021_b_po2.png"
+  ],
+  "5ECF2983848F09EE90DBC36B11D3664D83C40F72D71E5776B80E2DE8993725EA": [
+   "Back",
+   "championship_2021_c_po2",
+   "championship_2021_c_po2.png"
+  ],
+  "A8C0950CF0C23F099D31CB24E354A9F68FFB2C357C5ACFD2EC1A09B868BDEC76": [
+   "Back",
+   "chinese_new_year_2025_a_po2",
+   "chinese_new_year_2025_a_po2.png"
+  ],
+  "A10B82A3C1B61E1A6E763CB527B3DEFDC5B110AFF03842509E2B5B54CF0A1754": [
+   "Back",
+   "chinese_new_year_2025_b_po2",
+   "chinese_new_year_2025_b_po2.png"
+  ],
+  "E636F7B325702788A86E7A3F1358CD5BF28FB7C7F44761844FF147AE62125936": [
+   "Back",
+   "chinese_new_year_2025_c_po2",
+   "chinese_new_year_2025_c_po2.png"
+  ],
+  "2D1AD9044285825ABCB3120B421FB7F85D78FFD229FCC856CA975ADC47541056": [
+   "Back",
+   "Covert_cardback_A_512x512",
+   "Covert_cardback_A_512x512.png"
+  ],
+  "944783983EA45298BBC39B844F3F0A27D51D601237D861F878C7B4C4AC966569": [
+   "Back",
+   "Covert_cardback_B_512x512",
+   "Covert_cardback_B_512x512.png"
+  ],
+  "93E204EDEE26B69F56903BC2C8836BDD76DF324B689A48247B136F0FF7BC3255": [
+   "Back",
+   "Covert_cardback_C_512x512",
+   "Covert_cardback_C_512x512.png"
+  ],
+  "CE1E401D8F0864E05F8C2449FE6D9F29252441F663FBA352CBA50A1BF3219C46": [
+   "Back",
+   "Covert_cardback_Reverse_A_512x512",
+   "Covert_cardback_Reverse_A_512x512.png"
+  ],
+  "71DF95CB1347E19B0A237B0C0FA850E1BAB95C30E40C600AF936BFFDB6BA74FA": [
+   "Back",
+   "Covert_cardback_Reverse_B_512x512",
+   "Covert_cardback_Reverse_B_512x512.png"
+  ],
+  "E268CF7DDCF1CF6B3F583A728BDFA1C8167EF8DEE007C743F9F7B2ABF7F1AE16": [
+   "Back",
+   "Covert_cardback_Reverse_C_512x512",
+   "Covert_cardback_Reverse_C_512x512.png"
+  ],
+  "8EECB348C93BCC4132771E5758402B57749F0AA412D004B93402DCE7E8D59E61": [
+   "Back",
+   "ddayA",
+   "ddayA.png"
+  ],
+  "0AB7C5D178A1C38526876BE39ABBCC09A62F2DD480B752A8E27EDB0A2AD43B9F": [
+   "Back",
+   "ddayB",
+   "ddayB.png"
+  ],
+  "858AC3EBB8F638967804197264059A7FA849717396395CA5E05596993048BE3F": [
+   "Back",
+   "ddayC",
+   "ddayC.png"
+  ],
+  "517F9ABC8F06BAF0669FB7CBA7C28BBA6273CD01DFC9BEE62BF753ADEC7BC060": [
+   "Back",
+   "desert_rats_desert_camo_a",
+   "desert_rats_desert_camo_a.png"
+  ],
+  "AB3FF621101A2C87088F231F91F73FE40025A8E7CEE3C014ACD0D88E23F1992E": [
+   "Back",
+   "desert_rats_desert_camo_b",
+   "desert_rats_desert_camo_b.png"
+  ],
+  "9F4A7A1FCC05B0EAC0DE500C4206E623542FFF9268B25A134F7C2A0C4B9DCAAF": [
+   "Back",
+   "desert_rats_desert_camo_c",
+   "desert_rats_desert_camo_c.png"
+  ],
+  "4FF1553BE4B9360001D3324BD8E50E34C7556BECC148E3B03C5384C087156B37": [
+   "Back",
+   "finland_c",
+   "finland_c.png"
+  ],
+  "F28B0D8693F71DE943E9ACC5CC5F50F0883DDA3ED4008250CCEC65E4C7322A57": [
+   "Back",
+   "finland_b",
+   "finland_b.png"
+  ],
+  "F3F21434B723187AD3271FC0C98FDF0976D48A1086B3A8A7C07A9D2BEBF358A4": [
+   "Back",
+   "france_a",
+   "france_a.png"
+  ],
+  "278708BA94F19C8BF721BDE56EBD6515AC75B0A5702326D7180861FB8277E8FF": [
+   "Back",
+   "france_b",
+   "france_b.png"
+  ],
+  "2696EC3679677330A74FCCC37BCF57B0D475361D9C926301DC3ADBE7A27C7D37": [
+   "Back",
+   "france_c",
+   "france_c.png"
+  ],
+  "B7A3C578A02E71A9701899EA5B28B4DE0892447E461035A389249C25A9E1A326": [
+   "Back",
+   "Gefreiter_Ax5122",
+   "Gefreiter_Ax5122.png"
+  ],
+  "F0A245DC84A2B7B0A0567ACD4C15579DC9B1AD4D2B98AE2D5DE400B88C30DD23": [
+   "Back",
+   "Gefreiter_Bx5122",
+   "Gefreiter_Bx5122.png"
+  ],
+  "295248779A17D2CD3DC5BDC40F42774AF14ED49AC61B9391BEC2E969AD4B9D5B": [
+   "Back",
+   "Gefreiter_Cx512",
+   "Gefreiter_Cx512.png"
+  ],
+  "30D2A7CF65E3DC2810BA9978D30451637EF02690590CAC517C2EB58BB23C162D": [
+   "Back",
+   "general_stars_a_po2",
+   "general_stars_a_po2.png"
+  ],
+  "CADD1B2F9D054F9C2AABAE466309D839667E256A60CFFB60658A8F6AA5C33F2F": [
+   "Back",
+   "general_stars_b_po2",
+   "general_stars_b_po2.png"
+  ],
+  "A3E2552FC4C5070786525B58F1079455BD469E3F2B3E5D4925BDB58CA02E6D35": [
+   "Back",
+   "general_stars_c_po2",
+   "general_stars_c_po2.png"
+  ],
+  "237E32EA1D2920D8D818D08BEDEF759BD5C75F319DA6E0C77CBBE9C3EA3693E5": [
+   "Back",
+   "GerBasicExtraA",
+   "GerBasicExtraA.png"
+  ],
+  "03F5AD639CE5759921BB641FEA11CE5668FA29147B4956796F3CC46AEDD2EF50": [
+   "Back",
+   "GerBasicExtraB",
+   "GerBasicExtraB.png"
+  ],
+  "4ADDCF2A22560CC21ACF899240BB75A13B1CA1D62528225B587DE080D02DE69B": [
+   "Back",
+   "GerBasicExtraC",
+   "GerBasicExtraC.png"
+  ],
+  "1D398A563D6F116D4E56F321C8BC1A2F43EEF00C3A5A05FF181E60AF2476DD5B": [
+   "Back",
+   "germany_final_Ax512",
+   "germany_final_Ax512.png"
+  ],
+  "28F14E9DE63550BF5EE003CB8E58DF435BF5A1266F399FAC496FBAF7CEB281E1": [
+   "Back",
+   "germany_final_Bx512",
+   "germany_final_Bx512.png"
+  ],
+  "8DF703BCB1894A8244D1BBF5FCC7B2BBBCD2DBAA86CBB208A6E6E72868AAF93C": [
+   "Back",
+   "germany_final_Cx512",
+   "germany_final_Cx512.png"
+  ],
+  "FE7923ADB111E02E1C87C35C07BEB3CCE57073C9235278EF152D5AE3FF9891CA": [
+   "Back",
+   "GERMANY_skirmish",
+   "GERMANY_skirmish.png"
+  ],
+  "1BFA73203C968321846E681E347CA266E08F7DD6DE31BB49A4CCAC23AE2B7D5A": [
+   "Back",
+   "GERMANY_skirmish2",
+   "GERMANY_skirmish2.png"
+  ],
+  "810D1D5353D17B6992AC2DA7684573B343CDD4DD104162B2A0F7152A23DA601B": [
+   "Back",
+   "GERMANY_skirmish3",
+   "GERMANY_skirmish3.png"
+  ],
+  "8E249252A823FE3D59DA8DDF8455ACA2BEAEBB339C43BC91A7883F3C5F5C1EF8": [
+   "Back",
+   "holiday_cardback_22_A512",
+   "holiday_cardback_22_A512.png"
+  ],
+  "188E7CB4D373697FDE477E0DAB963B15362D5860D1DE9AFEF2DFF1BD322F55FB": [
+   "Back",
+   "holiday_cardback_22_B512",
+   "holiday_cardback_22_B512.png"
+  ],
+  "36619270EE4381229D5F81E10D16F448FD62B2E4ACDFD0E6E8F15C681A4C15C1": [
+   "Back",
+   "holiday_cardback_22_C512",
+   "holiday_cardback_22_C512.png"
+  ],
+  "C94C17311CBFB0F3A9DBA2ABAB049723D5CF3F1F75ED04E4D8D1967CFA95FA8F": [
+   "Back",
+   "Holidays_cardback_-_flake_1",
+   "Holidays_cardback_-_flake_1.png"
+  ],
+  "580E1B98D8694489FB0F76A98AEEBDD6938DDF91C292A9E87D7E779E2B8F4F77": [
+   "Back",
+   "Holidays_cardback_-_flake_2",
+   "Holidays_cardback_-_flake_2.png"
+  ],
+  "91B2A33D6B5D9409122FE0A2C53CC391A89D663F8836CD44A62E5DB240AF008A": [
+   "Back",
+   "Holidays_cardback_-_flake_3",
+   "Holidays_cardback_-_flake_3.png"
+  ],
+  "C9D8B9A933702C822BDBB1293EE316BB827EA8658F2E13D6165A9548D12AFA69": [
+   "Back",
+   "Infantry_Emblem_Ax512",
+   "Infantry_Emblem_Ax512.png"
+  ],
+  "06D7342050956303B8EC69350CE77D7DAF32C6BD9CFD91EF9DB9A606BB77F8F6": [
+   "Back",
+   "Infantry_Emblem_Bx512",
+   "Infantry_Emblem_Bx512.png"
+  ],
+  "0AD85299A217C5D1AFBED139FF33604F40E59D2BD876B999357891937E993ED2": [
+   "Back",
+   "Infantry_Emblem_Cx512",
+   "Infantry_Emblem_Cx512.png"
+  ],
+  "B83248BB4326AF0BF2883E0FA124CDF531BCF9357B2BA77CF7E245BDF58A399F": [
+   "Back",
+   "italy_a",
+   "italy_a.png"
+  ],
+  "A9192684A63447C1221B829D48CB6CC9C296B0F0579F486E697723202A7A04DA": [
+   "Back",
+   "italy_b",
+   "italy_b.png"
+  ],
+  "12147AB177D7534F41856D63E4159660D40CEDE002A85A3845AF137BC734982A": [
+   "Back",
+   "italy_c",
+   "italy_c.png"
+  ],
+  "1DD0B5EFC37506283DDD3D59990C23BE392F9F2CE03DF013856F14949625920F": [
+   "Back",
+   "japan_final_Ax512",
+   "japan_final_Ax512.png"
+  ],
+  "53570A3B664E8BF24F4906C2CB91F581114A28D8D55C3BB73751E164EC67CD5E": [
+   "Back",
+   "japan_final_Bx512",
+   "japan_final_Bx512.png"
+  ],
+  "3241CFD5FB90F71F4091F8B7D1638CEE26D11193E6DA0E863A22867432969700": [
+   "Back",
+   "japan_final_Cx512",
+   "japan_final_Cx512.png"
+  ],
+  "A3CF2673F3357FE9FABAF8547D7C6D796C0D2DF8B0C8970A4FBD8341DAD347CE": [
+   "Back",
+   "JAPAN_skirmish",
+   "JAPAN_skirmish.png"
+  ],
+  "BBA516FDD52B3D5BDB68980E080083D841D1947E2B07607D409751A9F9747273": [
+   "Back",
+   "JAPAN_skirmish2",
+   "JAPAN_skirmish2.png"
+  ],
+  "FEA97F8B19458C1E9404B112B17972A012F0851DDD36CE71060969D9FFA18881": [
+   "Back",
+   "JAPAN_skirmish3",
+   "JAPAN_skirmish3.png"
+  ],
+  "F4BD5D79B5650CC48FD5E68A11B8CDD6FAD5A587BB50A951EFD438AE8F1DDD7F": [
+   "Back",
+   "japan_tank_company_a",
+   "japan_tank_company_a.png"
+  ],
+  "0140837F7F996045066195DB8D02567664190D71BB4F0BE7F44588C1E4ED5472": [
+   "Back",
+   "japan_tank_company_b",
+   "japan_tank_company_b.png"
+  ],
+  "E2736DCA3CD80C7F26361F2808FB83ABCB4C01B0E84427D3AB5A635FD32F3399": [
+   "Back",
+   "japan_tank_company_c",
+   "japan_tank_company_c.png"
+  ],
+  "4B108BCDBB3A006E887AB1CCCC0684D610F4E272793DFED8AE7A622D69A48407": [
+   "Back",
+   "JapanBasicA",
+   "JapanBasicA.png"
+  ],
+  "9F12053ABBA73C943B4FD8620F938172954268F2E50249A7FE5D78C2043FC321": [
+   "Back",
+   "JapanBasicB",
+   "JapanBasicB.png"
+  ],
+  "C6A893463C45DF6A906C6C9B44B8A47266BBA5067230D7AEA621011B25F52CAB": [
+   "Back",
+   "JapanBasicC",
+   "JapanBasicC.png"
+  ],
+  "183108C8D3986479D9286A7B7F2B74B3AFD004DAE6BF6394DC404AFDC8936265": [
+   "Back",
+   "JapBasicExtraA",
+   "JapBasicExtraA.png"
+  ],
+  "24C104FFD93E31CCE299A485DF5B98EBF6D8C1BB044B2C98B0B081437C54F091": [
+   "Back",
+   "JapBasicExtraB",
+   "JapBasicExtraB.png"
+  ],
+  "2808CD0B86D55702B1FE95FC97859AFAA1BA5698431C9A7CC76E70611EB3BF9F": [
+   "Back",
+   "JapBasicExtraC",
+   "JapBasicExtraC.png"
+  ],
+  "877E057779FE614A8F8F759DB91DAECC9D6875D2E7631C5424DE24733D5CDD3A": [
+   "Back",
+   "jg_27_a",
+   "jg_27_a.png"
+  ],
+  "7A4BE89AF480215AB2B8B8A08586A1CAE9867A4D69BAB0C69F02A9963996D3E5": [
+   "Back",
+   "jg_27_b",
+   "jg_27_b.png"
+  ],
+  "CCD7CD27C7F045F9ADDA65B644D3A7E87EB02C01A9DD70597C29B417DF42D198": [
+   "Back",
+   "jg_27_c",
+   "jg_27_c.png"
+  ],
+  "FF56AA649C1FA95D4BF8DE61353578CE2ACC15C37660A383125AA211ED7763ED": [
+   "Back",
+   "Kards-Set-1-GBR-A",
+   "Kards-Set-1-GBR-A.png"
+  ],
+  "9A511F9FC80C2A058595014BBC56077344C265EF63EA2FD593DE17A213B064B1": [
+   "Back",
+   "Kards-Set-1-GBR-B",
+   "Kards-Set-1-GBR-B.png"
+  ],
+  "213EDB79D77CEF9880059FF52EF9E7848CF4462FE3B5668E34E1E55A2E499B3D": [
+   "Back",
+   "Kards-Set-1-GBR-C",
+   "Kards-Set-1-GBR-C.png"
+  ],
+  "0DACA1D66359F14951B7C196B62DD77C7F18374885A12E84D1C7E621703E5085": [
+   "Back",
+   "Kards-Set-1-GBR-D",
+   "Kards-Set-1-GBR-D.png"
+  ],
+  "CBF7D6718C41F234BFA49DD4BF8105AA7E8406EF70E5BC850EBC7AD3BE18EFCE": [
+   "Back",
+   "Kards-Set-1-GBR-E",
+   "Kards-Set-1-GBR-E.png"
+  ],
+  "64986D726167F4731A146A5CCC033D7838DEB58AD777F3963C2E5A4E51428556": [
+   "Back",
+   "Kards-Set-1-GERMANY-A",
+   "Kards-Set-1-GERMANY-A.png"
+  ],
+  "47F8AFDDABE5EE6896242719EF31712BC95863EB7E3D1F96D48B8888D7DD8334": [
+   "Back",
+   "Kards-Set-1-GERMANY-B",
+   "Kards-Set-1-GERMANY-B.png"
+  ],
+  "E8A45D3473D0460969633095D88B8B4EC1644D4156F6CB1C78DE4B6AFA8DFFE7": [
+   "Back",
+   "Kards-Set-1-GERMANY-C",
+   "Kards-Set-1-GERMANY-C.png"
+  ],
+  "CDA03DA42E357D848B40F20AED68E5CE6F2B607AE0A92D0CCFFA47798209DA76": [
+   "Back",
+   "Kards-Set-1-GERMANY-D",
+   "Kards-Set-1-GERMANY-D.png"
+  ],
+  "431AD5C45997F2AD44A1BD78C533C293B2018DD90509E3BB54D3116794D48C04": [
+   "Back",
+   "Kards-Set-1-GERMANY-E",
+   "Kards-Set-1-GERMANY-E.png"
+  ],
+  "D6719FD983AAC453B929F4A46CF22AAC726B24F2C1B48591EC941BFB15677815": [
+   "Back",
+   "Kards-Set-1-USA-A",
+   "Kards-Set-1-USA-A.png"
+  ],
+  "EFD69536A58FD3CED2E7BC70C4C71A0A907561723096F21053047F6B500DB47F": [
+   "Back",
+   "Kards-Set-1-USA-B",
+   "Kards-Set-1-USA-B.png"
+  ],
+  "E690F413B17607C679F244609AADFA3324D1D36595C4F963401B17769BF84200": [
+   "Back",
+   "Kards-Set-1-USA-C",
+   "Kards-Set-1-USA-C.png"
+  ],
+  "7BF532A3061252FAA7406EEB99AFB60B25B711CE4ABEBDE04ECD12720B330ED1": [
+   "Back",
+   "Kards-Set-1-USA-D",
+   "Kards-Set-1-USA-D.png"
+  ],
+  "A1094DE9B76A96B75FA623FF3470648A2E8E9C4F9C0CD752238FA467911F9B08": [
+   "Back",
+   "Kards-Set-1-USA-E",
+   "Kards-Set-1-USA-E.png"
+  ],
+  "26A7951DCDC49A99738B12EC91D2CB9F7063BB1DDA281C827E846470097989D8": [
+   "Back",
+   "Kards-Set-1-USSR-A",
+   "Kards-Set-1-USSR-A.png"
+  ],
+  "6329DE2965D9AEE9197D51DBEDC421045B44B203042940A363C81A4A4C6432B5": [
+   "Back",
+   "Kards-Set-1-USSR-B",
+   "Kards-Set-1-USSR-B.png"
+  ],
+  "9D69A545381D2C72B3B42DBB69CF3B86246D6F5DD495CFD409EB7298996D5D34": [
+   "Back",
+   "Kards-Set-1-USSR-C",
+   "Kards-Set-1-USSR-C.png"
+  ],
+  "05C065C56FB704115ACF635439E23E85E2B9A05BF6260E1640C0F81FF6980C0D": [
+   "Back",
+   "Kards-Set-1-USSR-D",
+   "Kards-Set-1-USSR-D.png"
+  ],
+  "1B3BE35F81DEE7BD5633BCE40529404B851710658F5863D05C755CD77FAA280A": [
+   "Back",
+   "Kards-Set-1-USSR-E",
+   "Kards-Set-1-USSR-E.png"
+  ],
+  "337375CBFFAFBCE68EB000224570D8DCC7EA14505FD51000D77DB9F4B31DC11B": [
+   "Back",
+   "Kards-Set-2-GBR-A",
+   "Kards-Set-2-GBR-A.png"
+  ],
+  "2CE669E16E34D25BC97FEF09726A1D9448599E65A2E73724137A1091F29D1BDC": [
+   "Back",
+   "Kards-Set-2-GBR-B",
+   "Kards-Set-2-GBR-B.png"
+  ],
+  "51D042E5F69C85BA8DDF8F07C6A860CEC08719ED5318C511164F067D8BE7503B": [
+   "Back",
+   "Kards-Set-2-GBR-C",
+   "Kards-Set-2-GBR-C.png"
+  ],
+  "06FEBCD3CB2CFDE94EE6DDE4C4D559C4B539664E714377BFC93108C3242449BB": [
+   "Back",
+   "Kards-Set-2-GBR-D",
+   "Kards-Set-2-GBR-D.png"
+  ],
+  "390BFA8AAD8D4444E94886E9F88F9C89ED7AA225F0354BBDEE3464FAC8AAA08A": [
+   "Back",
+   "Kards-Set-2-GBR-E",
+   "Kards-Set-2-GBR-E.png"
+  ],
+  "7C6EB052FDB48DA9DC363B11FBA591EC1291159F28E0B637E170452903898016": [
+   "Back",
+   "Kards-Set-2-GERMANY-A",
+   "Kards-Set-2-GERMANY-A.png"
+  ],
+  "30F1E6466B28EB3F64A24F8C0040C7E9FA0772F4AFFFBD4B21CAF3E4B25C6795": [
+   "Back",
+   "Kards-Set-2-GERMANY-B",
+   "Kards-Set-2-GERMANY-B.png"
+  ],
+  "E77CAADF1DEB5A70C65C8EEBD9A1E6C40E1C7A449B6DBB7F34F0DD81C8EF79AA": [
+   "Back",
+   "Kards-Set-2-GERMANY-C",
+   "Kards-Set-2-GERMANY-C.png"
+  ],
+  "54F1F36ED3F03C7BF7E698B9D18462B3F1E0299C1CA60039D0133DFD3AB7370E": [
+   "Back",
+   "Kards-Set-2-GERMANY-D",
+   "Kards-Set-2-GERMANY-D.png"
+  ],
+  "5CBB3FC87B89D493C8DEB2AE7C856F329ABDDEB27F8C808B71BB783D5829FC05": [
+   "Back",
+   "Kards-Set-2-GERMANY-E",
+   "Kards-Set-2-GERMANY-E.png"
+  ],
+  "9A3A417A8DC3E76B67EC45FD758DBC88AFB8AFD35DEB4D1F332722C976881DC6": [
+   "Back",
+   "Kards-Set-2-USA-A",
+   "Kards-Set-2-USA-A.png"
+  ],
+  "69B7B8EED639C777E6C8F2865F902982B5CC42700429FD837B46E0B15F2D783B": [
+   "Back",
+   "Kards-Set-2-USA-B",
+   "Kards-Set-2-USA-B.png"
+  ],
+  "81984F6CB33EAA4CC31B4CB9FB111DFBDD0945616E951096DA5D4EFC2F5440D3": [
+   "Back",
+   "Kards-Set-2-USA-C",
+   "Kards-Set-2-USA-C.png"
+  ],
+  "C0DD6C9DB8FFAC94C26175E0CF32F2E82BFF7AD69A8D70C618E88C11F0BB87A7": [
+   "Back",
+   "Kards-Set-2-USA-D",
+   "Kards-Set-2-USA-D.png"
+  ],
+  "4AA9633F536FBF4E6744C2203B99992EB8B81761B20F0FA9DE401AEFA9E13462": [
+   "Back",
+   "Kards-Set-2-USA-E",
+   "Kards-Set-2-USA-E.png"
+  ],
+  "2AA5B008128F2CF56A948DD9CD9A10BEA58D3F46D7C052CC8584526F0FE9CCD2": [
+   "Back",
+   "Kards-Set-2-USSR-A",
+   "Kards-Set-2-USSR-A.png"
+  ],
+  "23668ED3EE749A87560886160438AEE4AEEA7099110149C06C5A8E485FE4DF02": [
+   "Back",
+   "Kards-Set-2-USSR-B",
+   "Kards-Set-2-USSR-B.png"
+  ],
+  "3CB3108118491C2CC0A22CEA8BFD563015BE279A5D32E2E86E28CA921ADB4BE1": [
+   "Back",
+   "Kards-Set-2-USSR-C",
+   "Kards-Set-2-USSR-C.png"
+  ],
+  "C6F16FD2AA848EA5484272725B46C2375042B49AE5DAFCB619DACAD8B938425C": [
+   "Back",
+   "Kards-Set-2-USSR-D",
+   "Kards-Set-2-USSR-D.png"
+  ],
+  "4D37E9DF4FDD1E1E3B8365737BB451AC977E2B0EB980B212262058473780968A": [
+   "Back",
+   "Kards-Set-2-USSR-E",
+   "Kards-Set-2-USSR-E.png"
+  ],
+  "518F14578470490117CAEB07F86A7FD077D92C53DF904E4C68C90704E37B24CA": [
+   "Back",
+   "Kards_Championship_2023_Ax512",
+   "Kards_Championship_2023_Ax512.png"
+  ],
+  "E79DB3A2A4902982010845CCA8C0FB2271D3D088287652BE42B4E5CB05E83200": [
+   "Back",
+   "Kards_Championship_2023_Bx512",
+   "Kards_Championship_2023_Bx512.png"
+  ],
+  "35434377C89DD43AC29DCB03C704133F3526B64DCC45172AD00C95FDCE5AD6E9": [
+   "Back",
+   "Kards_Championship_2023_Cx512",
+   "Kards_Championship_2023_Cx512.png"
+  ],
+  "61CC580622A321EA30F1FCE08B0355EEA5983DA0538D9516928AA43BAACCA02E": [
+   "Back",
+   "Kards_GBR_A",
+   "Kards_GBR_A.png"
+  ],
+  "2F15F7FDC3E8C06707BDBE7D10C2F7417BA8E26D0B47D89201C267752CDCB57F": [
+   "Back",
+   "Kards_GBR_B",
+   "Kards_GBR_B.png"
+  ],
+  "58418BAA2B4735B511905073AC448A98057CB3BBB64461ABEF723E84A4C805C3": [
+   "Back",
+   "Kards_GBR_C",
+   "Kards_GBR_C.png"
+  ],
+  "7C6217C7B6B46CECA96CBA6BD4F649263C81D1800137BB82992C4D841CF643EA": [
+   "Back",
+   "Kards_JPN_A",
+   "Kards_JPN_A.png"
+  ],
+  "A8D868D5C9EA2442974FCA9AF9852FA0B83DCE43F38E3818EF5763917EECF29B": [
+   "Back",
+   "Kards_JPN_B",
+   "Kards_JPN_B.png"
+  ],
+  "809736552494428D1ADCC397AC23E1F2547408023AEAE53E14AC92B1C87D287C": [
+   "Back",
+   "Kards_JPN_C",
+   "Kards_JPN_C.png"
+  ],
+  "AE56C82E6E5D5F7AB5B02FA5E7CC29BFF6697A0A2C714A52648141D91EFF48F1": [
+   "Back",
+   "Kards_Set_-_Championship_2019_a2",
+   "Kards_Set_-_Championship_2019_a2.png"
+  ],
+  "215636985929D1154F78C57A4EA363BAAEB3D728F0AE7A65C9A21B534A547E1A": [
+   "Back",
+   "Kards_Set_-_Championship_2019_b2",
+   "Kards_Set_-_Championship_2019_b2.png"
+  ],
+  "30C182C0011DB4CD07E11F603339D33D1DDCC978FC63B786C84B1714096F3FA0": [
+   "Back",
+   "Kards_Set_-_Championship_2019_c2",
+   "Kards_Set_-_Championship_2019_c2.png"
+  ],
+  "06FDA26BA373E62DC9338F7F345D61BAB7A7E1E284F29910EDE130DD94DD5112": [
+   "Back",
+   "Kards_Set_-_Championship_2019_finals_1",
+   "Kards_Set_-_Championship_2019_finals_1.png"
+  ],
+  "44C60066B5B5B84C553D39F4BF627E8E167153EF0AD8D0615F6DC81428A2226B": [
+   "Back",
+   "Kards_Set_-_Championship_2019_finals_2",
+   "Kards_Set_-_Championship_2019_finals_2.png"
+  ],
+  "B18AB79471818557A9DC1883A4AD7E956A5CE21A34263DDEBF9D7A063AC0DD27": [
+   "Back",
+   "Kards_Set_-_Championship_2019_finals_3",
+   "Kards_Set_-_Championship_2019_finals_3.png"
+  ],
+  "1D26146A0502EA34CD3A9D53ECC79989DFB8E6BC3C53211E85FBE843F8E1BE31": [
+   "Back",
+   "Kards_Set_-_Championship_2020_-_Finals_1",
+   "Kards_Set_-_Championship_2020_-_Finals_1.png"
+  ],
+  "6E6AFC2FA3D2DE923A166DDDFB83D173900552E82E75EB7292D9740180F34D56": [
+   "Back",
+   "Kards_Set_-_Championship_2020_-_Finals_2",
+   "Kards_Set_-_Championship_2020_-_Finals_2.png"
+  ],
+  "F44EF0290C2B3F854643537D2A59A21DEEA0A658A56AB772DE4202AB7583EC9A": [
+   "Back",
+   "Kards_Set_-_Championship_2020_-_Finals_3",
+   "Kards_Set_-_Championship_2020_-_Finals_3.png"
+  ],
+  "13D45708ECADAF903E953E1DEC1EECBE54C52682D9C65A576A8651BEFCA9388B": [
+   "Back",
+   "Kards_Set_-_Championship_2020_a",
+   "Kards_Set_-_Championship_2020_a.png"
+  ],
+  "6D179F96BAB9B6E50074D257D6FB68ACCB84E4B53E66B4A6A954326C69570CAC": [
+   "Back",
+   "Kards_Set_-_Championship_2020_b",
+   "Kards_Set_-_Championship_2020_b.png"
+  ],
+  "053E682D1A9C5A0966E1C0D9B7088A477FCE5E4263401B7257B4BA4E5C684D02": [
+   "Back",
+   "Kards_Set_-_Championship_2020_c",
+   "Kards_Set_-_Championship_2020_c.png"
+  ],
+  "77DD48BAF7309B3D87EADAD8428E1859BD7496CA855005E96419526D20C33F83": [
+   "Back",
+   "Kards_Set_-_Championship_2022a_po2",
+   "Kards_Set_-_Championship_2022a_po2.png"
+  ],
+  "05E4A2A2BC249A6A9B6C9C831D62C02DC5399D7AFBE7F455522B1320ECA053F5": [
+   "Back",
+   "Kards_Set_-_Championship_2022b_po2",
+   "Kards_Set_-_Championship_2022b_po2.png"
+  ],
+  "D610F3AB2F2D2D05B549817C1DB89730CE8130544B569788C434E1672535A6E2": [
+   "Back",
+   "Kards_Set_-_Championship_2022c_po2",
+   "Kards_Set_-_Championship_2022c_po2.png"
+  ],
+  "D7871F4CA6CB8A66E753D65847FA40EC205D293B07CA8EFC8AB0667FB45184C1": [
+   "Back",
+   "Kards_Set_-_Championship_2024_a",
+   "Kards_Set_-_Championship_2024_a.png"
+  ],
+  "A9E700844DBDBD11E7F38BA9C73CF4FC797C805D940531318B84397A7D3401AC": [
+   "Back",
+   "Kards_Set_-_Championship_2024_b",
+   "Kards_Set_-_Championship_2024_b.png"
+  ],
+  "3FFE8751AA3DA52132C577A5DD69E3D06FBF2D3B51623BB5397EDE9C50447795": [
+   "Back",
+   "Kards_Set_-_Championship_2024_c",
+   "Kards_Set_-_Championship_2024_c.png"
+  ],
+  "7C94D9F60F9CC7298A98B5FC928921C0EEBD8F987F4E69BE9E772F8F009AE505": [
+   "Back",
+   "Kards_USA_A",
+   "Kards_USA_A.png"
+  ],
+  "BA9C714B4D12E947C790FBEA665194048C6386ECD767AFA281EB880644183F02": [
+   "Back",
+   "Kards_USA_B",
+   "Kards_USA_B.png"
+  ],
+  "61C2305C06F25D100C56D7F89FABDA6F14BF3E055B2540A75876D854176BBE08": [
+   "Back",
+   "Kards_USA_C",
+   "Kards_USA_C.png"
+  ],
+  "EA8C5BDFD42B586825A6DE8F24892AB39238E7110BEA52C40AF0FE5A0FF712BE": [
+   "Back",
+   "kriegsmarine_germany_final_Ax512",
+   "kriegsmarine_germany_final_Ax512.png"
+  ],
+  "9D14DBE8828C0A3D689596B1F2CD95BBEFDB6AB0349670248803ED2E37D51973": [
+   "Back",
+   "kriegsmarine_germany_final_Bx512",
+   "kriegsmarine_germany_final_Bx512.png"
+  ],
+  "FDBE0043E4F8E48BD29C6BFF93CAF55026A3B34AE1586B76E4122E33F4BBD36A": [
+   "Back",
+   "kriegsmarine_germany_final_Cx512",
+   "kriegsmarine_germany_final_Cx512.png"
+  ],
+  "C4F4B6925ED849F518315F78E9B79B83ADEA92F7BD79BBA17EFDFD49E56338A2": [
+   "Back",
+   "kriegsmarine_pass_a_po2",
+   "kriegsmarine_pass_a_po2.png"
+  ],
+  "307FBC4BF96E5D6A15DAB4297974AE7AB5B06DBFEB9A7E4B2A09E14BF8796A28": [
+   "Back",
+   "kriegsmarine_pass_b_po2",
+   "kriegsmarine_pass_b_po2.png"
+  ],
+  "6279897D032F748BE8F1AC9458568C97A15E217FD6BC6FF07A46A229ECD281C0": [
+   "Back",
+   "kriegsmarine_pass_c_po2",
+   "kriegsmarine_pass_c_po2.png"
+  ],
+  "3F8AB20858151F4C98FDD78EAC5640D37894010881BD1E60115DA0790A617755": [
+   "Back",
+   "Legions_a_po2",
+   "Legions_a_po2.png"
+  ],
+  "8A110829513B8DCC2BE0D8B280C9ECB634CA50A06A1F42D04CA1DA6EB882B4BB": [
+   "Back",
+   "Legions_b_po2",
+   "Legions_b_po2.png"
+  ],
+  "4196A007C586CFFA28616AC810C8EC8AD2B80B1864D7A94006B09A89045F2EDC": [
+   "Back",
+   "Legions_c_po2",
+   "Legions_c_po2.png"
+  ],
+  "06B8A585FE51F63749A505B2C106B08FBEE6CB7CBD29D7350BB64508EDD459C6": [
+   "Back",
+   "MedicCardbackVs1",
+   "MedicCardbackVs1.png"
+  ],
+  "A2771F841B0F3B66D14355C0856F509248B7BFB543D9406BDDE1B6FD6036E322": [
+   "Back",
+   "MedicCardbackVs2",
+   "MedicCardbackVs2.png"
+  ],
+  "0523409C7E9557775EB025B9C6A53EE5AAFA9154935C630357C5941E291F77D1": [
+   "Back",
+   "MedicCardbackVs3",
+   "MedicCardbackVs3.png"
+  ],
+  "073C65684D37D5B44485084ADE047E45B512456852DA240A0ACF7D6A6BD16B7C": [
+   "Back",
+   "Oberstabsfeldwebel_Ax512",
+   "Oberstabsfeldwebel_Ax512.png"
+  ],
+  "519A95ED16247411E47BFB9CDE76707DC614780FEF3CD82C6C34071F0C004AB1": [
+   "Back",
+   "Oberstabsfeldwebel_Bx512",
+   "Oberstabsfeldwebel_Bx512.png"
+  ],
+  "9961B07E1AF67CCBAA534321EE59281DAFA6987ABFFFB6ACDB7169118B950E85": [
+   "Back",
+   "Oberstabsfeldwebel_Cx512",
+   "Oberstabsfeldwebel_Cx512.png"
+  ],
+  "A806699DED971A5E9E91C4F254E3F263EDDA6F3689D13C8E6F9B7CD6622B779F": [
+   "Back",
+   "OCC_gold_a",
+   "OCC_gold_a.png"
+  ],
+  "5CE94E1FDBDDE8E129607F6B8A892E12FE293FA82CB8D9933702C61472087CF9": [
+   "Back",
+   "OCC_gold_b",
+   "OCC_gold_b.png"
+  ],
+  "32BC82722926DACBEFEE7861DA1058EF43D19D7C9004B84B49AFFBD5F9405078": [
+   "Back",
+   "OCC_gold_c",
+   "OCC_gold_c.png"
+  ],
+  "68941B6965D0FB3B7E9DD71FC5FA8A9EA3FF7D2C9C2F88004337C04911074DDB": [
+   "Back",
+   "PanzerDivisionA",
+   "PanzerDivisionA.png"
+  ],
+  "3DF46910070AA541588B780C2730472ADA9C9657CC4408D72B3BBE697B7ECD0F": [
+   "Back",
+   "PanzerDivisionB",
+   "PanzerDivisionB.png"
+  ],
+  "EE43FF631DA652C071EE4F7C0BD6A83FB05A9C1122BC2622103A6AA98D043466": [
+   "Back",
+   "PanzerDivisionC",
+   "PanzerDivisionC.png"
+  ],
+  "DD691AAE3D9671B677CD486D541E363CB068E6B8AE90E906FFA68258F107D7D5": [
+   "Back",
+   "poland_a",
+   "poland_a.png"
+  ],
+  "4DE48306B9CACC98B9CE66C54DB980281C30F499ADE758736EAEA51EB80F3198": [
+   "Back",
+   "poland_b",
+   "poland_b.png"
+  ],
+  "EBB5D1193C29060BE2BE4D3A4EB9B3FC64CAC1D623CFA93D30B3E5987E331789": [
+   "Back",
+   "poland_c",
+   "poland_c.png"
+  ],
+  "ECC6DFC27A18FC08D84ABB071DDA3E5054414F49C8C829BE02638838FCFFD725": [
+   "Back",
+   "RAF_a",
+   "RAF_a.png"
+  ],
+  "EE6D0B436842A690A4250942328421DAD1A88A8EFCCB29CB502A8A0100078D77": [
+   "Back",
+   "RAF_b",
+   "RAF_b.png"
+  ],
+  "507B9036AA82E09AFF78BAECC59B09C79C175BC7CEB117B09E06399E6C1A037C": [
+   "Back",
+   "RAF_c",
+   "RAF_c.png"
+  ],
+  "A658CD86266CAC599790C743CBE99B12F3D78A7B02CB82EFFE78A0B77BEDF9F1": [
+   "Back",
+   "redesign_A",
+   "redesign_A.png"
+  ],
+  "B184C67D29F4F628F65E0530B8D17455CE46F36CE9578724A90130FA940D52B5": [
+   "Back",
+   "redesign_B",
+   "redesign_B.png"
+  ],
+  "B31725E5E7034866A7E98435ACBC31CAC32B4CFC95327D852D2DEEFAE7E92303": [
+   "Back",
+   "redesign_C",
+   "redesign_C.png"
+  ],
+  "E3BA40643E653E98C9E7A533E28B25E69BEFAF44B4C7298345E0FFF536DBA74E": [
+   "Back",
+   "redesign_final_B",
+   "redesign_final_B.png"
+  ],
+  "66BC706EB5B3EE44BE0BED7FC23E6D2B47AF8B142948BD47164AED452E78FE1D": [
+   "Back",
+   "redesign_final_C",
+   "redesign_final_C.png"
+  ],
+  "593F86FB59849AF96E4A5ECFB5EBB12AD5395680265C5F430A970F15AE00F3C5": [
+   "Back",
+   "redesign_finalA",
+   "redesign_finalA.png"
+  ],
+  "0F63B82B882C110C0AEBC97AACDB9CA99954E2256DA825774B16FE340C1FDF03": [
+   "Back",
+   "screaming_eagles_a_po2",
+   "screaming_eagles_a_po2.png"
+  ],
+  "3ADA911D087E68CEDEADAB8EB3814276F5C23BC6BE10AAF2BA9C965E3248CD4D": [
+   "Back",
+   "screaming_eagles_c_po2",
+   "screaming_eagles_c_po2.png"
+  ],
+  "5CB54D103942EC33CD92F4D7B5CD35F7DA43DCFE7875AA8EEB1AB8BDCD956401": [
+   "Back",
+   "screaming_eagles_po2",
+   "screaming_eagles_po2.png"
+  ],
+  "3B5D8AF1B9F40C635B32B700BCB085AFE7149818C9A993D577E5F12898D0C417": [
+   "Back",
+   "soviet_final_Ax512",
+   "soviet_final_Ax512.png"
+  ],
+  "6F3A16DAFABA2C0E9902A50DF245E14E56A77EB6A9F7D9AA88B56694B6578243": [
+   "Back",
+   "soviet_final_Bx512",
+   "soviet_final_Bx512.png"
+  ],
+  "31905378665174C730A158B728C6884A193973CA88A3559894A7267628A994FA": [
+   "Back",
+   "soviet_final_Cx512",
+   "soviet_final_Cx512.png"
+  ],
+  "2B5744DD6DC91C4E9E4BE0C5F65CB129AADE8D9A9EBD1556C55036E65E0974B9": [
+   "Back",
+   "soviet_general_a_512",
+   "soviet_general_a_512.png"
+  ],
+  "A7954D6530C6BDBD091DE80B4BECD5CB6E7CC9343C24B4269D85BE20968B5950": [
+   "Back",
+   "soviet_general_b_512",
+   "soviet_general_b_512.png"
+  ],
+  "09D74A56CF0B9062AFC4D33942E3FAE96C00C170CCE2DEB0F3D0B132F736C2D1": [
+   "Back",
+   "soviet_general_c_512",
+   "soviet_general_c_512.png"
+  ],
+  "A6ADBF5BECF1E240B813F46D58D354E65E875D4E2E922F503EF1EB921C829C32": [
+   "Back",
+   "soviet_premium_winter_camouflage_2x512",
+   "soviet_premium_winter_camouflage_2x512.png"
+  ],
+  "D98C9C6A4F4764EC922F809C04282D64CF20AFE8196EC89D0BD626C530FF537B": [
+   "Back",
+   "soviet_premium_winter_camouflage_3x512",
+   "soviet_premium_winter_camouflage_3x512.png"
+  ],
+  "72AA1AF23958ACE7E15BFC42CD7E58D5AD5823D99DB547DCF6BC947BEAAF1BA2": [
+   "Back",
+   "soviet_premium_winter_camouflagex512",
+   "soviet_premium_winter_camouflagex512.png"
+  ],
+  "1DF98CB3B6D8E0DE32148853A099C7217AB08DA7C3E63EAEA843DFC0294ED26D": [
+   "Back",
+   "SovietBasicA",
+   "SovietBasicA.png"
+  ],
+  "D959AF9BBC61C1A9D5229B82C7DC9BBCD712848DF93EE8B171C339E1F31D1549": [
+   "Back",
+   "SovietBasicB",
+   "SovietBasicB.png"
+  ],
+  "1C36983F6BE7BA101AFD5FE8A8F07F3CC3FFC2D1B9F9B893B2D040D306255F35": [
+   "Back",
+   "SovietBasicC",
+   "SovietBasicC.png"
+  ],
+  "6BDC603418B1035D55CC5EE4987699DBD93D6DC771CFAF08522FDB5A16E8CCC3": [
+   "Back",
+   "SovietBasicExtraA",
+   "SovietBasicExtraA.png"
+  ],
+  "66A220029803B950F3E87DCFD6C77A527602B26F0386303F5D63AEED01B337E0": [
+   "Back",
+   "SovietBasicExtraB",
+   "SovietBasicExtraB.png"
+  ],
+  "2228755C316B75A863C055B6D4B7055E8C097898A79566EDEEBCB8E09F0A6865": [
+   "Back",
+   "SovietBasicExtraC",
+   "SovietBasicExtraC.png"
+  ],
+  "F75D1852403B59BD0937D99FCC424FDBCC26D5D6CEB1D10443AA9D6EFE42024E": [
+   "Back",
+   "SteamBackA",
+   "SteamBackA.png"
+  ],
+  "70277D39F912A2448A1454BE467C1C6031F768AB74258930CEE515BBC0BF5687": [
+   "Back",
+   "SteamBackB",
+   "SteamBackB.png"
+  ],
+  "197139485841EB23D04EE8BC3B67B27E643D0B07B2784E2A63568480F09F6ED7": [
+   "Back",
+   "SteamBackC",
+   "SteamBackC.png"
+  ],
+  "9EAC134BE958FA29C52259C9C65ABE6077294D9FFBA32F14689784AACB11AD7B": [
+   "Back",
+   "T_18th-infantry-division_britain_a_512",
+   "T_18th-infantry-division_britain_a_512.png"
+  ],
+  "4726F9FA3206BC42DD597E8ADAC4F735F0F2C4A7B6E5A0FB84104E676927469F": [
+   "Back",
+   "T_18th-infantry-division_britain_b_512",
+   "T_18th-infantry-division_britain_b_512.png"
+  ],
+  "C0D37F9A5A6FA78A5D7E2FAF8B4FFFE13EF6BA54135DD369E9F1B52215DA4CFF": [
+   "Back",
+   "T_18th-infantry-division_britain_c_512",
+   "T_18th-infantry-division_britain_c_512.png"
+  ],
+  "E2B662C484648689F653DEB0E6C8CABEC43D98E3FF5576FD6F2333DCCE1BE55E": [
+   "Back",
+   "T_306_infantry_division_german_a",
+   "T_306_infantry_division_german_a.png"
+  ],
+  "63DB9EDCC7282AF86408E376F8A33959014C05677F3DEDCA190330923C55614E": [
+   "Back",
+   "T_306_infantry_division_german_b",
+   "T_306_infantry_division_german_b.png"
+  ],
+  "005FB4946992F32E606E7E23BEF65D8DDAFC9ABBCD160979694F53B0CEBF64F4": [
+   "Back",
+   "T_306_infantry_division_german_c",
+   "T_306_infantry_division_german_c.png"
+  ],
+  "58641AD988F7C3ED1E83F3F5D39C27583928A2BCCF4B036A2D966BD23545C422": [
+   "Back",
+   "T_95th_infantry_usa_a",
+   "T_95th_infantry_usa_a.png"
+  ],
+  "944E6304189016D12C5AEB0B43FC1EE2410DA32619C69CCAB5478EAE205EDED7": [
+   "Back",
+   "T_95th_infantry_usa_b",
+   "T_95th_infantry_usa_b.png"
+  ],
+  "DA07C19FEB4E4B11EC24EFD27214A0C6F844F5186A384624EE51E78C4B967FDF": [
+   "Back",
+   "T_95th_infantry_usa_c",
+   "T_95th_infantry_usa_c.png"
+  ],
+  "6E3E9B250CB734CAFD54E97DC642728F8BA853E83B7C96FA06CB4E76070B7F38": [
+   "Back",
+   "t_air-supremacy_cardback_A",
+   "t_air-supremacy_cardback_A.png"
+  ],
+  "3DBBFDBFCE3F13FA2687B572B1DC8DFAB202A846DA455449EE885BFAC361429A": [
+   "Back",
+   "t_air-supremacy_cardback_B",
+   "t_air-supremacy_cardback_B.png"
+  ],
+  "89DC74B871CBE329C468DF99B1049912E90D5E8CB40D0E5DC86720C997D4DC09": [
+   "Back",
+   "t_air-supremacy_cardback_C",
+   "t_air-supremacy_cardback_C.png"
+  ],
+  "BC5C28DCEF23463EDEF5AE0C23308E804687684CF0C139D4469A52296625B65E": [
+   "Back",
+   "T_AlphaCardback_color",
+   "T_AlphaCardback_color.png"
+  ],
+  "E465B61595F5E720562FB9B556CBAE7420D9BBD509178559AAFCBA9C2FB5D9E9": [
+   "Back",
+   "T_AlphaCardback_colorUIVersion",
+   "T_AlphaCardback_colorUIVersion.png"
+  ],
+  "2442308F49FEAD2F46665CAD1A4F5E8F3EA66FC7A86F1E04B5805BD3C6D81D25": [
+   "Back",
+   "T_Americal-Division_usa_a_512",
+   "T_Americal-Division_usa_a_512.png"
+  ],
+  "7B6BDA0FFCC2E98CCCBF9C41AA5F09B4D22EF0CBCF1D4F8AA8186E74DB977511": [
+   "Back",
+   "T_Americal-Division_usa_b_512",
+   "T_Americal-Division_usa_b_512.png"
+  ],
+  "467637722FC10FAE613A6DD561BFE8C230108AB218F8EEB61E5619DDB502B9E7": [
+   "Back",
+   "T_Americal-Division_usa_c_512",
+   "T_Americal-Division_usa_c_512.png"
+  ],
+  "76F6FE33CE8CE0E5C1460D6B6CB845C130EA5A741A6341372D237B16BF933883": [
+   "Back",
+   "T_cardback_3rd_tank_corps_a",
+   "T_cardback_3rd_tank_corps_a.png"
+  ],
+  "E4AFA676FEA59FCACDC4EF0F0989B2CB106D3087A5B49B77EC9B869270E2CAFF": [
+   "Back",
+   "T_cardback_3rd_tank_corps_b",
+   "T_cardback_3rd_tank_corps_b.png"
+  ],
+  "F9447BE988B6434429D2EA9B6B64C7F73C133C96761CD249073E92CE6F9A75B8": [
+   "Back",
+   "T_cardback_3rd_tank_corps_c",
+   "T_cardback_3rd_tank_corps_c.png"
+  ],
+  "8A484574C25D8BF799B4179CBFBE5C149C596B86F03FCDAFA236BDC8B0B02405": [
+   "Back",
+   "T_cardback_6th-Wing_A_512",
+   "T_cardback_6th-Wing_A_512.png"
+  ],
+  "3F6B92A8F794F9E8C8B5A8F05328F20A7D52C49DD05DF72F47614C95894471D5": [
+   "Back",
+   "T_cardback_6th-Wing_B_512",
+   "T_cardback_6th-Wing_B_512.png"
+  ],
+  "94BB5C4335099061E9090C81BE3996F174E3A9B0F7296059DFD3394DF5628E4C": [
+   "Back",
+   "T_cardback_6th-Wing_C_512",
+   "T_cardback_6th-Wing_C_512.png"
+  ],
+  "702857451D2F2040D0C1CED6D4395B50BBC644DBF0A8F85F601455F2C44B7EC0": [
+   "Back",
+   "T_cardback_6th_infantry_division_a",
+   "T_cardback_6th_infantry_division_a.png"
+  ],
+  "93308D1DBEE8A0B0C0B70E8CC2C9DB6B502C9437F5BD418E8B3E7E27CEC9566E": [
+   "Back",
+   "T_cardback_6th_infantry_division_b",
+   "T_cardback_6th_infantry_division_b.png"
+  ],
+  "D771181751F4AE0AB4B6D35640F878F7AB276D8DD835446AED0C2D9BF1815353": [
+   "Back",
+   "T_cardback_6th_infantry_division_c",
+   "T_cardback_6th_infantry_division_c.png"
+  ],
+  "A61272C97E5ADA266916FDF454B054F1BA951EF0190D22DC4C5CFC9EBF7C1788": [
+   "Back",
+   "T_cardback__air_service_b",
+   "T_cardback__air_service_b.png"
+  ],
+  "9C92DB564D1E2DD7CA7E88C6767E052C8F5FB7776D1ED1D60459A311CBBFB8D0": [
+   "Back",
+   "T_cardback_air_service_a",
+   "T_cardback_air_service_a.png"
+  ],
+  "478311EFFCF119F2467A1C4287DD5B3BCF849B693EE1CEB0AE83EA894528E2D6": [
+   "Back",
+   "T_cardback_air_service_c",
+   "T_cardback_air_service_c.png"
+  ],
+  "4E85B04206A60C57913DC35F9D3CC58F760118B5A47AE760832366177C26F6DA": [
+   "Back",
+   "t_cardback_early-war_1_A_512x512",
+   "t_cardback_early-war_1_A_512x512.png"
+  ],
+  "87C3B691A29326B66D48247496A3B44D7E132DE1E0384B0C28C3B9A0862B6E52": [
+   "Back",
+   "t_cardback_early-war_1_B_512x512",
+   "t_cardback_early-war_1_B_512x512.png"
+  ],
+  "593CB5205DC73C7F3673361EEA39D5625E6A5636B4FA7EB78BB8912908942162": [
+   "Back",
+   "t_cardback_early-war_1_C_512x512",
+   "t_cardback_early-war_1_C_512x512.png"
+  ],
+  "8F41ADF6AF5E96454F9EB32A1743BFCDE1A4E306D210F00FAB52EDB9D9494DD3": [
+   "Back",
+   "t_cardback_early-war_2_A_512x512",
+   "t_cardback_early-war_2_A_512x512.png"
+  ],
+  "60C79DA090436CA28E09C61C68E4D7930964FB10100448DD6F0DF60CEBD50B7C": [
+   "Back",
+   "t_cardback_early-war_2_B_512x512",
+   "t_cardback_early-war_2_B_512x512.png"
+  ],
+  "B431179AD1BD68536C4FD2C00F2641AFEE729A44987FE3CD3CD0B1D9BDD9621A": [
+   "Back",
+   "t_cardback_early-war_2_C_512x512",
+   "t_cardback_early-war_2_C_512x512.png"
+  ],
+  "881E68D6C836E6C44A4339D44C6FC64B4E8D50572D36DD6E1F657A45E1C946E9": [
+   "Back",
+   "T_cardback_Ger_25th_Infanterie-Division_A",
+   "T_cardback_Ger_25th_Infanterie-Division_A.png"
+  ],
+  "DE511D3B7A472989237128899CD412824107E22A22D86EA76E94C7FDA7CCC779": [
+   "Back",
+   "T_cardback_Ger_25th_Infanterie-Division_B",
+   "T_cardback_Ger_25th_Infanterie-Division_B.png"
+  ],
+  "A9A46E11C9837A5E69D2E730AC1EE524481285C18AF3085FDCF4C7FF65B08278": [
+   "Back",
+   "T_cardback_Ger_25th_Infanterie-Division_C",
+   "T_cardback_Ger_25th_Infanterie-Division_C.png"
+  ],
+  "5A8A25865692075FBCF4A7AEE5D25B28C0156F598FAA89FCBB481DA8AD2E89E4": [
+   "Back",
+   "T_cardback_Ghost-Army_A_512",
+   "T_cardback_Ghost-Army_A_512.png"
+  ],
+  "7871E0DF567B729E0B17E2134F24C50B141870A1DBE62FBF477E71600DACB47A": [
+   "Back",
+   "T_cardback_Ghost-Army_B_512",
+   "T_cardback_Ghost-Army_B_512.png"
+  ],
+  "23709351717A178B0C16C19A1669242C2E969FEAE12544F9D155D28544EC319C": [
+   "Back",
+   "T_cardback_Ghost-Army_C_512",
+   "T_cardback_Ghost-Army_C_512.png"
+  ],
+  "2267FCFF44D67C90407E6BEABCEBC6D78F674C4DDEC677C2E95D523DCD6F2FB1": [
+   "Back",
+   "T_cardback_JAP_25th-DC-Sqdn_A",
+   "T_cardback_JAP_25th-DC-Sqdn_A.png"
+  ],
+  "8EF40C551AB31EF97CA30D06509D64365228D357D7D0BDBB60BC0C51511F8534": [
+   "Back",
+   "T_cardback_JAP_25th-DC-Sqdn_B",
+   "T_cardback_JAP_25th-DC-Sqdn_B.png"
+  ],
+  "F23FA987D1777BABD6BEF13AC61F2E2CCE23156ED9F556A318A6CAAE5088E8A4": [
+   "Back",
+   "T_cardback_JAP_25th-DC-Sqdn_C",
+   "T_cardback_JAP_25th-DC-Sqdn_C.png"
+  ],
+  "B25A1C315A08DD94941AFD3D91605040908100FA1179FEDEA3A0F74CDACFFF62": [
+   "Back",
+   "T_cardback_JG20_A_512",
+   "T_cardback_JG20_A_512.png"
+  ],
+  "9B99F5D4395C6C845A80E37EF962227216B2504795B6CD4A69F1AE5B22DFD463": [
+   "Back",
+   "T_cardback_JG20_B_512",
+   "T_cardback_JG20_B_512.png"
+  ],
+  "A00D4236CF38A59FB62A9F646918C0CDBC2765442751A581406934455A52D585": [
+   "Back",
+   "T_cardback_JG20_C_512",
+   "T_cardback_JG20_C_512.png"
+  ],
+  "D37871931BA3CC93F946AC7120E31B5C7DC71DF6065E73557BC4B9D34E8A9E46": [
+   "Back",
+   "T_cardback_mid-autumn-festival_a",
+   "T_cardback_mid-autumn-festival_a.png"
+  ],
+  "D540360248028F378252D6EE1FE93FFF8931540E1693990BEF006974DD3FD5E0": [
+   "Back",
+   "T_cardback_mid-autumn-festival_b",
+   "T_cardback_mid-autumn-festival_b.png"
+  ],
+  "E31E1520A98F34689A086159396414345A54CFBBD0CFBC5614E7DA2B3A4404DA": [
+   "Back",
+   "T_cardback_mid-autumn-festival_c",
+   "T_cardback_mid-autumn-festival_c.png"
+  ],
+  "A626A1A6B4A6A51B2CA8AEF03ADA40AB62572552BAB7901B2D7696BC31620D12": [
+   "Back",
+   "T_cardback_mobilebeta_a",
+   "T_cardback_mobilebeta_a.png"
+  ],
+  "2746FCACCCCC190E4182BC93C0D57B092E6F639C18D1B0A31332AE025181109E": [
+   "Back",
+   "T_cardback_mobilebeta_b",
+   "T_cardback_mobilebeta_b.png"
+  ],
+  "9FD43DF13171F25AAE9462C2E858BA882EB748C4889CD9432EE7D38A24281701": [
+   "Back",
+   "T_cardback_mobilebeta_c",
+   "T_cardback_mobilebeta_c.png"
+  ],
+  "1580A3D615B2BC54963464B3A10E6849909E703F427945183E03D0933571244B": [
+   "Back",
+   "t_cardback_naval-jack_sov_a_512",
+   "t_cardback_naval-jack_sov_a_512.png"
+  ],
+  "B3901201D89A90D1ED58BD00C377334AC83ACB57E818B456A572B98DFFEF3659": [
+   "Back",
+   "t_cardback_naval-jack_sov_b_512",
+   "t_cardback_naval-jack_sov_b_512.png"
+  ],
+  "DB918B24044F0D0BB736E388C7B0DBB19D45C4076EB05C9DE141F53E09A291E5": [
+   "Back",
+   "t_cardback_naval-jack_sov_c_512",
+   "t_cardback_naval-jack_sov_c_512.png"
+  ],
+  "9A24CBEE9751FDD5F2B13211E2FA3774F881573BA4B2410145403B6AA663036A": [
+   "Back",
+   "T_cardback_Naval-Warfare_1_A_512",
+   "T_cardback_Naval-Warfare_1_A_512.png"
+  ],
+  "3974546F6FAF727A120F1C055C4FD86481AF0FCABDABCDDF5DDB547E1691846D": [
+   "Back",
+   "T_cardback_Naval-Warfare_1_B_512",
+   "T_cardback_Naval-Warfare_1_B_512.png"
+  ],
+  "2BB9CB47E921963BF615C1F0D43F43EE43FB24875D2F9F5C6689206FAA6DCCEE": [
+   "Back",
+   "T_cardback_Naval-Warfare_1_C_512",
+   "T_cardback_Naval-Warfare_1_C_512.png"
+  ],
+  "D9EB0705FC3414B4E748B7B97EFE3AE8605C56A2FE65394661673A2012D6FEA0": [
+   "Back",
+   "T_cardback_Naval-Warfare_2_A_512",
+   "T_cardback_Naval-Warfare_2_A_512.png"
+  ],
+  "F84771CBE94D234B194BDFCBA27211D3C19FAEDE7F48BC531D171CEAE1054547": [
+   "Back",
+   "T_cardback_Naval-Warfare_2_B_512",
+   "T_cardback_Naval-Warfare_2_B_512.png"
+  ],
+  "5F29ED4C09C21FDAD2A03343E294407E5B46E3075F4F562B0069672032B16CD5": [
+   "Back",
+   "T_cardback_Naval-Warfare_2_C_512",
+   "T_cardback_Naval-Warfare_2_C_512.png"
+  ],
+  "56118AC23025D7D35B86B2D9153ED8AE9B8035A804110111EC88BDDB8D31465A": [
+   "Back",
+   "T_cardback_Soviet_Communication_A",
+   "T_cardback_Soviet_Communication_A.png"
+  ],
+  "2C021186D197AA47C6F6390ADA73C03605430232D1090E73D0CE6AF6135F5F9E": [
+   "Back",
+   "T_cardback_Soviet_Communication_B",
+   "T_cardback_Soviet_Communication_B.png"
+  ],
+  "B45CA57989C7FFCD3D65BDC3CB64DB4F6E42278C4B6E83250569EC9766D11AC6": [
+   "Back",
+   "T_cardback_Soviet_Communication_C",
+   "T_cardback_Soviet_Communication_C.png"
+  ],
+  "BE203ABD409AF99E1A4C39B8751DCED14D81512CBBF8517BD04CEBC3F05B0B45": [
+   "Back",
+   "T_cardback_USA_44th-div_A",
+   "T_cardback_USA_44th-div_A.png"
+  ],
+  "8A846D545F755C61576DE0FA7695B0B47E0E8E18FC4EBD178CDE9D31B7172427": [
+   "Back",
+   "T_cardback_USA_44th-div_B",
+   "T_cardback_USA_44th-div_B.png"
+  ],
+  "6E52C5DE41C3395B293950D8B41F090E84B0D1D55A6B4E5D99BA7E73D03F0F18": [
+   "Back",
+   "T_cardback_USA_44th-div_C",
+   "T_cardback_USA_44th-div_C.png"
+  ],
+  "22C5596FEF1A74FCB3EDAE955220E5A09782BD667FD6E375E076BC7F4DAC3675": [
+   "Back",
+   "t_cardback_z-flag_jap_a_512",
+   "t_cardback_z-flag_jap_a_512.png"
+  ],
+  "425F6DC18A5DCBE5CEDC82DF10B3AFFE0BA819838DF294E6D96119A1E2CBA69A": [
+   "Back",
+   "t_cardback_z-flag_jap_b_512",
+   "t_cardback_z-flag_jap_b_512.png"
+  ],
+  "24AF57915041CC208F218E36C4074773288F4A04014C18C159F1C015FBF0C2F1": [
+   "Back",
+   "t_cardback_z-flag_jap_c_512",
+   "t_cardback_z-flag_jap_c_512.png"
+  ],
+  "6000E5D6FB3AED5394F8EF5F90EAA521E4B2F802CA258E31ADB6DAEB4AAE941E": [
+   "Back",
+   "T_commander_major_soviet_a",
+   "T_commander_major_soviet_a.png"
+  ],
+  "75A60A9079262B45A654F62509B3FF953BA877FD4E0E374062722DD77088CAE7": [
+   "Back",
+   "T_commander_major_soviet_b",
+   "T_commander_major_soviet_b.png"
+  ],
+  "2144EE956F025513491DCD7768066097F061ADE2B43DCC1D4E7A4B43BBD9B802": [
+   "Back",
+   "T_commander_major_soviet_c",
+   "T_commander_major_soviet_c.png"
+  ],
+  "BE87EA25FBBC9869EAD5313067E6A1624FE2C93E8E2B3E0DA824595E554BCA53": [
+   "Back",
+   "T_guards_armored_british_a",
+   "T_guards_armored_british_a.png"
+  ],
+  "9D3F03EF416B2754261611EF775A53992F8B36C96083D56144E45C85901E26BC": [
+   "Back",
+   "T_guards_armored_british_b",
+   "T_guards_armored_british_b.png"
+  ],
+  "2388AE8B688DF8F368524144585A6181D86751C9898F850F44BA68D4A4EC97F1": [
+   "Back",
+   "T_guards_armored_british_c",
+   "T_guards_armored_british_c.png"
+  ],
+  "A1F50EB46725655BB40784146FBDB2C2C4F830E227D09D55BA19622B498EE4F1": [
+   "Back",
+   "t_homefront_1st-cavalry-divison_A",
+   "t_homefront_1st-cavalry-divison_A.png"
+  ],
+  "04D1CF81FA69BFB7F927DFA9F18C1EA1C30E3F2D48BF2F8D15DE9D476988787A": [
+   "Back",
+   "t_homefront_1st-cavalry-divison_B",
+   "t_homefront_1st-cavalry-divison_B.png"
+  ],
+  "556E829B136A5748F48B9228E634FB1626AB6D4C9DCAE6C66C9878ADBDCDA7AA": [
+   "Back",
+   "t_homefront_1st-cavalry-divison_C",
+   "t_homefront_1st-cavalry-divison_C.png"
+  ],
+  "B5BB2C622066E20BFC9DEF08264CD8145B3CA255EBF7E9D5382292C5179EFBEF": [
+   "Back",
+   "t_homefront_alt_cardback_A",
+   "t_homefront_alt_cardback_A.png"
+  ],
+  "38EFBFFB3187AFE3E04EB1A5F4B365350E7355765348A24419E7BDE36BD949A1": [
+   "Back",
+   "t_homefront_alt_cardback_B",
+   "t_homefront_alt_cardback_B.png"
+  ],
+  "C412F00B2B2B0C291BB8399DA51D288AB1755E48F607F4D10494180DB75B46B7": [
+   "Back",
+   "t_homefront_alt_cardback_C",
+   "t_homefront_alt_cardback_C.png"
+  ],
+  "AFE8FD7BECFBCAF42BDD68556317F0CDD9E00E0725A6AE72C063428DB37C6FE9": [
+   "Back",
+   "t_homefront_cardback_A",
+   "t_homefront_cardback_A.png"
+  ],
+  "516DFED3264FD6B4B70BFD9D8D132DD15250797A7F0C114A42CD03AC1BAADF91": [
+   "Back",
+   "t_homefront_cardback_B",
+   "t_homefront_cardback_B.png"
+  ],
+  "900B498FC2AC607CB3AF60AA2BCD4D3E981E8B4E2496540CA30B2DA1E6BBAFDA": [
+   "Back",
+   "t_homefront_cardback_C",
+   "t_homefront_cardback_C.png"
+  ],
+  "C9BD1ED1FA74B81117E9473A08F4369AF0161B292D5B40DDC6A764762441F93F": [
+   "Back",
+   "t_homefront_first-team_A",
+   "t_homefront_first-team_A.png"
+  ],
+  "0BFAFDD6DBFCB52C5FDF3D86B1E69CC46C51DADA99AF6CB9D1A0F530F1E59EA5": [
+   "Back",
+   "t_homefront_first-team_B",
+   "t_homefront_first-team_B.png"
+  ],
+  "E1F8CA431FBD2E5932A9181E1EB6025F8416CC7FEE0F824758D44E818FB77A2A": [
+   "Back",
+   "t_homefront_first-team_C",
+   "t_homefront_first-team_C.png"
+  ],
+  "BE98E087F20524A101F5259019F5F3F54BB400FB1C9A1CA1ADA61FD245303842": [
+   "Back",
+   "T_japanese_navy_a_512",
+   "T_japanese_navy_a_512.png"
+  ],
+  "E12DF0CD67DE0DB9259330F699A4E4F7848CD1F4D781DE5EF5BE4A6253ED729E": [
+   "Back",
+   "T_japanese_navy_b_512",
+   "T_japanese_navy_b_512.png"
+  ],
+  "B29E8C177A6256C69DF92DD364D47E87FD16453B466EE99D149AF2E674474541": [
+   "Back",
+   "T_japanese_navy_c_512",
+   "T_japanese_navy_c_512.png"
+  ],
+  "8672926E3D36DBC09B40E37EB3FC360CBB0CFF918A639492EFBBA48428C72131": [
+   "Back",
+   "t_KCP_cardback_A_512x512",
+   "t_KCP_cardback_A_512x512.png"
+  ],
+  "A2DCCBD7F4DF8E21EF5F72978CC9494E0B1C633BAF8B0368C3DBA41608D8A8CC": [
+   "Back",
+   "t_KCP_cardback_B_512x512",
+   "t_KCP_cardback_B_512x512.png"
+  ],
+  "EE59BAC2B32EF04922F19AFF3A6E95A50A334808D178C4EA34877BAEDB1447B5": [
+   "Back",
+   "t_KCP_cardback_C_512x512",
+   "t_KCP_cardback_C_512x512.png"
+  ],
+  "60470269F3CED14E2F903FEDFAAC0497C87AD1BAF660D3769886EF4949900AF9": [
+   "Back",
+   "T_MetalicBack",
+   "T_MetalicBack.png"
+  ],
+  "39A20F7EB94D096430C03BB8BA1A77D11E077CA1C263F05468F127CFB32FF670": [
+   "Back",
+   "T_rank1_bc",
+   "T_rank1_bc.png"
+  ],
+  "81E86B97E77DE249C850C023CCEAFC737FC261F6DC53DEE2D4A381B9E513A0D4": [
+   "Back",
+   "T_rank2_bc",
+   "T_rank2_bc.png"
+  ],
+  "D3A5CCEF9C5BEC85ED60D5E76BB62711D451D5CBC5AFB2943B371A17B4788EDC": [
+   "Back",
+   "T_rank3_bc",
+   "T_rank3_bc.png"
+  ],
+  "678311094809738B09414A82B22D699C6E47C61AADA2C9E5BF1AACAB75BEA5B1": [
+   "Back",
+   "T_Rank4_basecolor",
+   "T_Rank4_basecolor.png"
+  ],
+  "4BAFDD65961928DAABD1F8ECC7EB8926391F85600462FB29C71FF8B2EDB7C0A9": [
+   "Back",
+   "T_Rank5_basecolor",
+   "T_Rank5_basecolor.png"
+  ],
+  "ADF21C5D07C108C325DF4888DBA898D77F5B9348DFCB92FADF8FFE3FEC66EDB0": [
+   "Back",
+   "T_RankedBack_BrushedSteel",
+   "T_RankedBack_BrushedSteel.png"
+  ],
+  "BED80363CE17B726343F02C16D1FFABF9BBB54D6FE37CD842D8B861B7203E315": [
+   "Back",
+   "ToW_set_card_back_-_British_a",
+   "ToW_set_card_back_-_British_a.png"
+  ],
+  "5A3A0C299153D361C5FCAF14A53D9334A25F84449F43543526453DB7E7B777F2": [
+   "Back",
+   "ToW_set_card_back_-_British_b",
+   "ToW_set_card_back_-_British_b.png"
+  ],
+  "E7C8CEE49922AB6453652F3EC3E674874A6CBE714A02E4D62CCC71B610C6027F": [
+   "Back",
+   "ToW_set_card_back_-_British_c",
+   "ToW_set_card_back_-_British_c.png"
+  ],
+  "A0C3DC447AC6A49CBF1AA6719A68E6F3EED35987A01C56E0B311912B388F4E18": [
+   "Back",
+   "ToW_set_card_back_-_German_a",
+   "ToW_set_card_back_-_German_a.png"
+  ],
+  "068C66B7D2878A29DE2D853DC4DE88002C8BF64D6303BF467839FF9A79B5ADB8": [
+   "Back",
+   "ToW_set_card_back_-_German_b",
+   "ToW_set_card_back_-_German_b.png"
+  ],
+  "788E9959AB68889118C0DAF3F76AB4077C7DE2315E98CF9FA0B7EF7E81938900": [
+   "Back",
+   "ToW_set_card_back_-_German_c",
+   "ToW_set_card_back_-_German_c.png"
+  ],
+  "565C60BFE6EB2773A2F1B66DD0E1018F9CA806F63DFFFA6B93768EB9AD805409": [
+   "Back",
+   "ToW_set_card_back_-_Japan_a",
+   "ToW_set_card_back_-_Japan_a.png"
+  ],
+  "76AB7A55CE958BF9FD5D628678DDAF9A2F89F57DA16AFBD5CA35181913C880EF": [
+   "Back",
+   "ToW_set_card_back_-_Japan_b",
+   "ToW_set_card_back_-_Japan_b.png"
+  ],
+  "4C6578D273ABBEF6B25B809E9330F7428BBEB5538B87D74F6CB46333354BDF0C": [
+   "Back",
+   "ToW_set_card_back_-_Japan_c",
+   "ToW_set_card_back_-_Japan_c.png"
+  ],
+  "B4B976001002EA277778E8561532DF746A2B3D03CBA51B2BD659D303A8E6B872": [
+   "Back",
+   "ToW_set_card_back_-_Soviet_a",
+   "ToW_set_card_back_-_Soviet_a.png"
+  ],
+  "1997B679A6CD76F48BC5A4649CB009F7E2318E73E9D32F4DBFDF1174BCA4CC9C": [
+   "Back",
+   "ToW_set_card_back_-_Soviet_b",
+   "ToW_set_card_back_-_Soviet_b.png"
+  ],
+  "5113D99B89A013A3AA6E31B96928E4331421D254E550A68FC8540C87AE21C6EC": [
+   "Back",
+   "ToW_set_card_back_-_Soviet_c",
+   "ToW_set_card_back_-_Soviet_c.png"
+  ],
+  "916BDB99BFFFA675D59EB72607024D5DF644293B186B6AC3D67D4F2D91372C91": [
+   "Back",
+   "ToW_set_card_back_-_USA_a",
+   "ToW_set_card_back_-_USA_a.png"
+  ],
+  "CB098059AD4D2CE1089A06B454E4ABD8C12A31FC7C0380139A34614EFBB76264": [
+   "Back",
+   "ToW_set_card_back_-_USA_b",
+   "ToW_set_card_back_-_USA_b.png"
+  ],
+  "E0EFF533503FFCA0C30564828A62ADFF9D946E9E15FD331272FDDF4612FE3BCE": [
+   "Back",
+   "ToW_set_card_back_-_USA_c",
+   "ToW_set_card_back_-_USA_c.png"
+  ],
+  "38E66775ACD808281A7B513DEB2563228920967812238C31FA3B652DE97255EB": [
+   "Back",
+   "ToW_set_card_back_a",
+   "ToW_set_card_back_a.png"
+  ],
+  "1E25A2A378CCE14CBF6EBCC4623A4194C4DA661D8DFB71F8AE830185ADB8F827": [
+   "Back",
+   "ToW_set_card_back_b",
+   "ToW_set_card_back_b.png"
+  ],
+  "C03D596C4311281F878D4E92931F5D07D33A7F4F6306F9EC97E66ECF1ACD7B8C": [
+   "Back",
+   "ToW_set_card_back_c",
+   "ToW_set_card_back_c.png"
+  ],
+  "2FEBA07F4466E50E636D20C8B78A5D0FADA74F7AB38A94776E0106A5C98B4D1F": [
+   "Back",
+   "uprising_a",
+   "uprising_a.png"
+  ],
+  "B7F3342671F160B37DD4F0ABF983187577E75C87737D283CE645ECA127416B98": [
+   "Back",
+   "Uprising_b",
+   "Uprising_b.png"
+  ],
+  "8D09DB2BF42C02FB1E2498474F4BF7C2D82A5550DB7D8377E7841C66EA888943": [
+   "Back",
+   "Uprising_c",
+   "Uprising_c.png"
+  ],
+  "D917B7DABCB0C166D043B20C1A2BC047405EB7BF23F46BF70F9EB8DF618B7FEA": [
+   "Back",
+   "USA_skirmish",
+   "USA_skirmish.png"
+  ],
+  "B1BCC546DE63B9F10E75FD722F128A290743EE0F95E3A86D7DDE2234B737922F": [
+   "Back",
+   "USA_skirmish2",
+   "USA_skirmish2.png"
+  ],
+  "C638FE43F221886D79D0B3A93A36E39040AEDC138F0BBAEDB97D202D62A2FB4B": [
+   "Back",
+   "USA_skirmish3",
+   "USA_skirmish3.png"
+  ],
+  "5A1999E775AC1AD6C7EF14A5211BFCD5FA6D38FD4D4D90FC15E206366A1580D6": [
+   "Back",
+   "usaaf_a",
+   "usaaf_a.png"
+  ],
+  "088C278FE8ADF3396F46539EE4BEAA7D98FA23C5FA42C3C5C3EA7567203894A0": [
+   "Back",
+   "usaaf_b",
+   "usaaf_b.png"
+  ],
+  "6E76D2EB6E0149793F6E31E88C52C69CCEEC5DA0E5857E5C819CBA0DDBE5E3B0": [
+   "Back",
+   "usaaf_c",
+   "usaaf_c.png"
+  ],
+  "4FE624D72DC12FFCF09E10580ECEA6EFB5057747AEBA6CB601A52EBEA80DE79F": [
+   "Back",
+   "UsaBasicA",
+   "UsaBasicA.png"
+  ],
+  "8533EA1097F2A6F2B7FE6FDD503EC0CF53F7DBDB8C987972AB9A43277718405C": [
+   "Back",
+   "UsaBasicB",
+   "UsaBasicB.png"
+  ],
+  "2E0A70F9F7BFC5E09DB06AF282CC6A43CAA5393504D8C506AB3E1743BA9449DA": [
+   "Back",
+   "UsaBasicC",
+   "UsaBasicC.png"
+  ],
+  "5D9B06B21C095E269E22FB83DCAD2D060CC557CAA5D0548EF377ADCB6B24F511": [
+   "Back",
+   "UsaBasicExtraA",
+   "UsaBasicExtraA.png"
+  ],
+  "879376D911996CDF16B6B1751E149F57E8998136A736A488D3AE9B9E51BA1CB6": [
+   "Back",
+   "UsaBasicExtraB",
+   "UsaBasicExtraB.png"
+  ],
+  "A2BAF051A8636E81D6447D0A7FC1D784FAF3CBA4893E8DDA9849E93B2D163C51": [
+   "Back",
+   "UsaBasicExtraC",
+   "UsaBasicExtraC.png"
+  ],
+  "58DDA3A4F82A37834E5498AB12498A41E4CC05E5A81C75D16C12761A4AA70356": [
+   "Back",
+   "USSR_skirmish",
+   "USSR_skirmish.png"
+  ],
+  "97AA0F963F1588D29B7DF5B68975A0EB20D51EAEED967CAB07DA3A8DAAF9071B": [
+   "Back",
+   "USSR_skirmish2",
+   "USSR_skirmish2.png"
+  ],
+  "B4CC647C94113FE34F7E4E434DF45E99130EF69B0B9441794C14F6A60958CA9A": [
+   "Back",
+   "USSR_skirmish3",
+   "USSR_skirmish3.png"
+  ],
+  "A16C2A4735615E9C33054CDFFDF8453CC7B7259EB1E68A14D863C68F4051AC28": [
+   "Back",
+   "wc22_premium_cardback_B1024",
+   "wc22_premium_cardback_B1024.png"
+  ],
+  "C1F5A25C9FB4FB24D5F37040C8112B1BD3EA796C6223B83BF8AC3D9669BFB7BA": [
+   "Back",
+   "wc22_premium_cardback_C1024",
+   "wc22_premium_cardback_C1024.png"
+  ],
+  "C71373DFB630F3E62A5EE903E9250F7329F1C754B00A7987833A61C3DFD3E879": [
+   "Back",
+   "Wildcard_back_lighter_po2",
+   "Wildcard_back_lighter_po2.png"
+  ],
+  "8A6658A59F344BA177ADA134C93DF3BB984C61E4FCB618198C0A984CF767F74E": [
+   "Back",
+   "Wildcard_elite_final_bri",
+   "Wildcard_elite_final_bri.png"
+  ],
+  "48608E4B098DEDC462AE3CCD0726393F6C63C6C7D43EA9369C87731A4372EAAC": [
+   "Back",
+   "Wildcard_elite_final_ger",
+   "Wildcard_elite_final_ger.png"
+  ],
+  "F35214EB1438E285D18328E1DB49EC6094E36ADB20F64A35CB008CF053E440FD": [
+   "Back",
+   "Wildcard_elite_final_jap",
+   "Wildcard_elite_final_jap.png"
+  ],
+  "1D8F94B3F349A4521C48BF79B6C2CB2A2B65874BB5C58E52ADC399C16BEEEF64": [
+   "Back",
+   "Wildcard_elite_final_sov",
+   "Wildcard_elite_final_sov.png"
+  ],
+  "BC4D07F3EDF4FDE21223C9870337EA1B05124D51B88285477C6400E7C95CF451": [
+   "Back",
+   "Wildcard_elite_final_usa",
+   "Wildcard_elite_final_usa.png"
+  ],
+  "5C879E039FF493659B0040F7791F6F64B25CCCD561782CED46A925219FF2BB25": [
+   "Back",
+   "Wildcard_elite_vs5_po2",
+   "Wildcard_elite_vs5_po2.png"
+  ],
+  "2B093F439A8F82848AEA953D093EC0782BA5878481382E11F892CF5E2BE03370": [
+   "Back",
+   "Wildcard_limited_final_bri",
+   "Wildcard_limited_final_bri.png"
+  ],
+  "8A7B0DE04EC0A1930FB818ABA6B6554D1FA43131F024FD60339A4E8E213FFD81": [
+   "Back",
+   "Wildcard_limited_final_ger",
+   "Wildcard_limited_final_ger.png"
+  ],
+  "51DCDE04F8AF025A288E6D13FB9CA90CC7E0EFB44F7D4D6E6A2FB0B67D1637D5": [
+   "Back",
+   "Wildcard_limited_final_jap",
+   "Wildcard_limited_final_jap.png"
+  ],
+  "1F1D055867480CED6D9622816AC2B0648117CC5A8CEDDC02D8F9A01A0E154FFB": [
+   "Back",
+   "Wildcard_limited_final_sov",
+   "Wildcard_limited_final_sov.png"
+  ],
+  "8A6D6449AA244908612B6292006012D88DEB7E4645CD77D61AA6BC6F733BA830": [
+   "Back",
+   "Wildcard_limited_final_us",
+   "Wildcard_limited_final_us.png"
+  ],
+  "08D6E2A6F8DCE1502B8256F4B1ED58EFF01D873ACAF3994A252CF5F71DE152D0": [
+   "Back",
+   "Wildcard_limited_vs5_po2",
+   "Wildcard_limited_vs5_po2.png"
+  ],
+  "205DBE35B021D702689C3A688545D58E39DF07CDF178854FEEF1E09A1EEA3350": [
+   "Back",
+   "Wildcard_special_final_bri",
+   "Wildcard_special_final_bri.png"
+  ],
+  "624CE3B240810E95CF35B1A58565611A6D406D62EA74C48BD084BF8B28B3BECB": [
+   "Back",
+   "Wildcard_special_final_ger",
+   "Wildcard_special_final_ger.png"
+  ],
+  "CCEAC76FB385BD1C9CA56F3973D15A9EC731D2BE82A82972EAD27DB63F7FF60B": [
+   "Back",
+   "Wildcard_special_final_jap",
+   "Wildcard_special_final_jap.png"
+  ],
+  "F2465C0D7CB8469F46E3522DD5FD697210427F440F92F05D3A211BBE0D6E6149": [
+   "Back",
+   "Wildcard_special_final_sov",
+   "Wildcard_special_final_sov.png"
+  ],
+  "A852F9CE7D0E7F2332787D96229F0884F7EEA0942D4784FF429D85B3481F3B3E": [
+   "Back",
+   "Wildcard_special_final_us",
+   "Wildcard_special_final_us.png"
+  ],
+  "5D672E4726D0BA5ED367F8289701D5045EB88ED578C82E4E8628E1F08C45684E": [
+   "Back",
+   "Wildcard_special_vs5_po2",
+   "Wildcard_special_vs5_po2.png"
+  ],
+  "445312DC8CB3A4539615413CCF3C8FE7250AA81FB4959E29C23507302BBAA509": [
+   "Back",
+   "Wildcard_standard_final_bri",
+   "Wildcard_standard_final_bri.png"
+  ],
+  "797D2164925A21F4FFA099C00141020779DF3E229F2AAACA1531558EDDF583E7": [
+   "Back",
+   "Wildcard_standard_final_ger",
+   "Wildcard_standard_final_ger.png"
+  ],
+  "2DE6E60F987DCF703328BB10C12D2E5770D096D8006ED00E414376AC54A8B662": [
+   "Back",
+   "Wildcard_standard_final_jap",
+   "Wildcard_standard_final_jap.png"
+  ],
+  "63D307C5D569E275EF8BF98BD7ED26F934352910565F980042A1C40B298CCE69": [
+   "Back",
+   "Wildcard_standard_final_sov",
+   "Wildcard_standard_final_sov.png"
+  ],
+  "8C17118D20DB8241D67A20ADF61EDFEFACD20EC7E800A903BD78649C4169AAC7": [
+   "Back",
+   "Wildcard_standard_final_us",
+   "Wildcard_standard_final_us.png"
+  ],
+  "7DC032BC11B2FD0B78B4D252D6303AA010C691B299BE95B049DB7E14F87C079B": [
+   "Back",
+   "Wildcard_standard_vs5_po2",
+   "Wildcard_standard_vs5_po2.png"
+  ],
+  "BB4E80617FCB86CE95A4E955C1F221852F00EBF7EB9120FF47833E49DB4DC502": [
+   "Back",
+   "Winter_War_cardback_A_v2x512",
+   "Winter_War_cardback_A_v2x512.png"
+  ],
+  "0A50A4FDD4B835CADD43FAFD95A2B183BDBD95CD582B64AB5F88D8082855E3BA": [
+   "Back",
+   "Winter_War_cardback_B_v2x512",
+   "Winter_War_cardback_B_v2x512.png"
+  ],
+  "F9E497618D61D9C587B415904443E21F0F1DAEEEB542D50767FA7EAD07FA5F1B": [
+   "Back",
+   "Winter_War_cardback_C_v2x512",
+   "Winter_War_cardback_C_v2x512.png"
+  ],
+  "9CC62314076CE0695DACB377ED1F2F63303F3F0DEB0147C3392EA89970486B4B": [
+   "Back",
+   "xxx_corps_cardback_a",
+   "xxx_corps_cardback_a.png"
+  ],
+  "6F846B7E37999519CFE8552B8255A8E9DCA1B6C6CE0411CC1ADDC03A29AA1EE5": [
+   "Back",
+   "xxx_corps_cardback_b",
+   "xxx_corps_cardback_b.png"
+  ],
+  "C2E90AEB1FE8D9BB0E1E00B930F9C50DC2BF0F9748BDF7EFCDF8B80DFB16BBCA": [
+   "Back",
+   "xxx_corps_cardback_c",
+   "xxx_corps_cardback_c.png"
+  ],
+  "F3E9DBCE16E90EBBAC1857FE3AA0B674E8B4F82E0DDDD70589A976BBF025EA5D": [
+   "Back",
+   "Yokoshiba_Flying_School_Ax512",
+   "Yokoshiba_Flying_School_Ax512.png"
+  ],
+  "DB8165369AB3871D7ECB1C3981576EADAFD06AB9A85DD98C2D5CA14F3015917F": [
+   "Back",
+   "Yokoshiba_Flying_School_Bx512",
+   "Yokoshiba_Flying_School_Bx512.png"
+  ],
+  "5F4A470D4459341FB9A66A3FC9FFE646276DCADDD73936167B171A5AC194354E": [
+   "Back",
+   "Yokoshiba_Flying_School_Cx512",
+   "Yokoshiba_Flying_School_Cx512.png"
+  ],
+  "63B3856F8D8FD0F73A5B335D6A3C4D512F30BE3613478564ACB0EDB475C2D779": [
+   "Hq",
+   "49Kursk",
+   "49Kursk.png"
+  ],
+  "22E63B132EA7E9927145D52E23BF4506CCDD8FA1DC298F52A4AE91BF1951A0A7": [
+   "Hq",
+   "50Alam_el_halfa",
+   "50Alam_el_halfa.png"
+  ],
+  "D7B2207255C8B70CEDCF404EBB48680E7D31B3007CB429A807192A477EC86202": [
+   "Hq",
+   "51arracourt",
+   "51arracourt.png"
+  ],
+  "27F13D1B0F0ADD3C929418213A33D76C69FC4395C880D19297867E238264E94A": [
+   "Hq",
+   "52baguio",
+   "52baguio.png"
+  ],
+  "406A2CCAA1E365AEFCAE1DA803BF84308865541F23DCFD4D197C356821AFC44D": [
+   "Hq",
+   "53villers-bocage",
+   "53villers-bocage.png"
+  ],
+  "DB3E8C22E15B751DD0DF3980D10D64401FC494C0F3598E5BCC6985321E5B4D88": [
+   "Hq",
+   "Alexandria4",
+   "Alexandria4.png"
+  ],
+  "EE0CC1189EB9CB24D1A3E3A2FECFCBE1C4DF0ECFC9117093F8AD786F15A55BE2": [
+   "Hq",
+   "Arnhem-02b",
+   "Arnhem-02b.png"
+  ],
+  "2A45D501C27E0D8C74FBD3E5FB812A3BE7B819A1D95C56032CD9CB3176A5FE13": [
+   "Hq",
+   "Danzig",
+   "Danzig.png"
+  ],
+  "81AC0A81391A48A98FD7AD9A9089F08149686814F75E3876685A2EF8A8101DDB": [
+   "Hq",
+   "StalingradCardGraphic-01",
+   "StalingradCardGraphic-01.png"
+  ],
+  "DD4E6E5D568E9FEAEB8F8F94C798A1426ABF655358DA6D4C3848B81AB3F3B04D": [
+   "Hq",
+   "T_hq_bunker_britain",
+   "T_hq_bunker_britain.png"
+  ],
+  "12B8D71E087BD8CFB54F8ABF24047BD97907EFB7E2AEF43A20C22F6D89562BB1": [
+   "Hq",
+   "T_hq_bunker_generic",
+   "T_hq_bunker_generic.png"
+  ],
+  "16797D5DCEDAAA6E4C834F920E00078599245AC169C2E62056EC71D4F22523C8": [
+   "Hq",
+   "T_hq_bunker_germany",
+   "T_hq_bunker_germany.png"
+  ],
+  "CA9934004A045D8A04C104E496A8F724E3B7C5EF99026A36BABB3523D38A7C8F": [
+   "Hq",
+   "T_hq_bunker_japan",
+   "T_hq_bunker_japan.png"
+  ],
+  "ADAF7CC1368EC3F7D24A77F8E0AC522AF4FB202D1E7594B4BDFC8438268C0FC1": [
+   "Hq",
+   "T_hq_bunker_soviet",
+   "T_hq_bunker_soviet.png"
+  ],
+  "155AC0423329E7797EE2080A066E8C853F0172CED9C68E7BDB74E74030BD4C3F": [
+   "Hq",
+   "T_hq_bunker_usa",
+   "T_hq_bunker_usa.png"
+  ],
+  "4271AE1CE9703CB08548D01762C894F91940683339595F8A52E28FFDDD835671": [
+   "Hq",
+   "T_hq_fortress_darwin_britain",
+   "T_hq_fortress_darwin_britain.png"
+  ],
+  "CA0EBF7BB800303088A79D4DFD27D6B47D2F68EF8A2780D7922A95FC3C20A933": [
+   "Hq",
+   "T_hq_fortress_darwin_generic",
+   "T_hq_fortress_darwin_generic.png"
+  ],
+  "9C756C4B942CC34201AC0029449E7EA5BD920D590A2D26800F5A20565C412223": [
+   "Hq",
+   "T_hq_fortress_darwin_germany",
+   "T_hq_fortress_darwin_germany.png"
+  ],
+  "6E3CE746C57A859CDFFC65FB027EC6A41E90A575C92F212F54586AFBA95FDC06": [
+   "Hq",
+   "T_hq_fortress_darwin_japan",
+   "T_hq_fortress_darwin_japan.png"
+  ],
+  "7A46B0688AF518616BEA4EED5CE4626D9FDF016CF9DB27BE2B5BF29239A2137A": [
+   "Hq",
+   "T_hq_fortress_darwin_soviet",
+   "T_hq_fortress_darwin_soviet.png"
+  ],
+  "2490CA3165C9728F78FCC9767AE110C0E4CEB6C2554980D458AF15BE6FBAF7EB": [
+   "Hq",
+   "T_hq_fortress_darwin_usa",
+   "T_hq_fortress_darwin_usa.png"
+  ],
+  "21511243310EB1409C25B95810B9561413DEB113A1CC6D7E6BCEF3FA81796A99": [
+   "Hq",
+   "T_hq_iwo_jima_britain",
+   "T_hq_iwo_jima_britain.png"
+  ],
+  "734FDEAB7FCC0C0D1714CA136DBE4A6C6570BF238DD108C82491F66AA5363B04": [
+   "Hq",
+   "T_hq_iwo_jima_generic",
+   "T_hq_iwo_jima_generic.png"
+  ],
+  "BE48FA1FCDCCD27B638460530328BA8F41515909B0E73A4EA4EAD65F31693AD4": [
+   "Hq",
+   "T_hq_iwo_jima_germany",
+   "T_hq_iwo_jima_germany.png"
+  ],
+  "40CFCCE362378423FAAD84C03392AE5754E98AD5494E476C6C279BEED59086E6": [
+   "Hq",
+   "T_hq_iwo_jima_japan",
+   "T_hq_iwo_jima_japan.png"
+  ],
+  "C18CA08695A28798828A000759F1D27843B536F1FCA72DE74CEFA270317C22A2": [
+   "Hq",
+   "T_hq_iwo_jima_soviet",
+   "T_hq_iwo_jima_soviet.png"
+  ],
+  "2CB4F7562A42309E69DBDD419D6DD557C5A107E5A46E1D02464C05FF087B9E84": [
+   "Hq",
+   "T_hq_iwo_jima_usa",
+   "T_hq_iwo_jima_usa.png"
+  ],
+  "668FAEAEC6347159317F990E22E5E150362093CB15FBDF452FA9B1044561972E": [
+   "Hq",
+   "T_hq_supply_train",
+   "T_hq_supply_train.png"
+  ],
+  "C5BE1350CBF122F7EBE8793A569382B51D5647F9E1ED71D9BB691729AC475F11": [
+   "Hq",
+   "T_hq_supply_train_Britain",
+   "T_hq_supply_train_Britain.png"
+  ],
+  "67781D5D5409EB2911DA132FCDA8C76603BB5EF99984B457925B3D99FE88EDA4": [
+   "Hq",
+   "T_hq_supply_train_german",
+   "T_hq_supply_train_german.png"
+  ],
+  "67EF0DA63FDA655FB04CCB5295FCBFDE2620FED43BBAFE20B19543F2302DDDA9": [
+   "Hq",
+   "T_hq_supply_train_japan",
+   "T_hq_supply_train_japan.png"
+  ],
+  "B5BFFEF82EB01E02F0137A4752B528EF8653AC5D90C24253F3670DC6FCFC1E06": [
+   "Hq",
+   "T_hq_supply_train_soviet",
+   "T_hq_supply_train_soviet.png"
+  ],
+  "FB71ADD26EC2828A10217EA707F95A13DD9CDEF88080E7F9385F26CFDDA3AD61": [
+   "Hq",
+   "T_hq_supply_train_usa",
+   "T_hq_supply_train_usa.png"
+  ],
+  "ECEAA7F1762C1230F301140F27A1A1407143B34B70F02BECB30DE0918963A9CA": [
+   "Hq",
+   "Truk_HQ-04",
+   "Truk_HQ-04.png"
+  ],
+  "7CCD2CBF93404B669032DE5202DF51B3DEFBDAAF6E9924EEC476DDF997951E28": [
+   "Hq",
+   "WaW_London_HQ_art-24-24",
+   "WaW_London_HQ_art-24-24.png"
+  ],
+  "81D3142D0845378D15146F536A64AAFBFB735BC9581DE78BE64FDCF1232247A2": [
+   "Hq",
+   "WaW_Washington-05-05",
+   "WaW_Washington-05-05.png"
+  ],
+  "271D1EC54E6D181FF7D2A0ADF6AA666C2A1F35F4C9CBB5989292F829A96CC1DA": [
+   "Hq",
+   "bastogne-30",
+   "bastogne-30.png"
+  ],
+  "8EB2BFD19A4A4ECAD97D0060EC7403E44953D865BC7135CAB9AB55FC9F82BBA1": [
+   "Hq",
+   "bryansk_2-24",
+   "bryansk_2-24.png"
+  ],
+  "CCC15AE2048BD196FD218044575C2EA922BABE911DA7DAB50A266917EA3F67C8": [
+   "Hq",
+   "rangoon_hq_waw",
+   "rangoon_hq_waw.png"
+  ],
+  "B48EE89261145907D9BAE062551D54C95EA2E1A6A20322FF12A230246DB44F84": [
+   "Hq",
+   "t_cherbourg",
+   "t_cherbourg.png"
+  ],
+  "7FA1AC87997FB548EC09F715D80F5E5DDED706DCF4F16210E21180D3BA9E6AD0": [
+   "Hq",
+   "t_flotilla",
+   "t_flotilla.png"
+  ],
+  "C131B3D7CBCDCA234DDE2B6E3BB0FAFEE786BE6FF5E0E76CB1678D68DAA09175": [
+   "Hq",
+   "t_flotilla_hq_britain",
+   "t_flotilla_hq_britain.png"
+  ],
+  "D3E94E1B56CA49D47ADBB0F70A2A9E38874669600DD33CDC3DADD8C8D79CD3E3": [
+   "Hq",
+   "t_flotilla_hq_german",
+   "t_flotilla_hq_german.png"
+  ],
+  "9189F3074C7FAACCC4001A88AF74C398E3EF15C4EE4A5BF26A29A18F4011D770": [
+   "Hq",
+   "t_flotilla_hq_japan",
+   "t_flotilla_hq_japan.png"
+  ],
+  "9F9411555B799E5F7820D6E2F84F9889922D9905BD115E83BA88BC93FCB54A1F": [
+   "Hq",
+   "t_flotilla_hq_soviet",
+   "t_flotilla_hq_soviet.png"
+  ],
+  "504A259FE7575E331120C96E2763BFE54ADE18FB2A7361D19C60FA6E94A3559D": [
+   "Hq",
+   "t_flotilla_hq_usa",
+   "t_flotilla_hq_usa.png"
+  ],
+  "BC84F87DF08F95F86825631423B303426E33228607BFE7F74E8212E3C812A03B": [
+   "Desk",
+   "T_Battlefield_Concrete_bunker_square-2048",
+   "T_Battlefield_Concrete_bunker_square-2048.png"
+  ],
+  "92D48503722902F2202CB4F8EBF4A397324D91AB171DF849B85E244F66D4E6AD": [
+   "Desk",
+   "T_Battlefield_Fortress_Darwin_square-2048",
+   "T_Battlefield_Fortress_Darwin_square-2048.png"
+  ],
+  "8CDE9923364E382B0E3D736D1C2A0448CDDF66D6CC462231D617034C114F367D": [
+   "Desk",
+   "T_Battlefield_Iwo_Jima_square-2048",
+   "T_Battlefield_Iwo_Jima_square-2048.png"
+  ],
+  "95EBBB0330A062DBC73C66D3E6AA9337A8DDC16EB56B8A3C7001E121B9B08908": [
+   "Desk",
+   "T_Battlefield_Supply_Train_square-2048",
+   "T_Battlefield_Supply_Train_square-2048.png"
+  ],
+  "D3D50762483B1BDE39748E3BF36A901478B5A643F84B7E3D1C01F178565162CB": [
+   "Desk",
+   "T_Battlefield_submarine_square",
+   "T_Battlefield_submarine_square.png"
+  ],
+  "4BC4359747AB85DFAFD778807F82544AD926CB88E86DD4C6F1977D57D25CBF5F": [
+   "Desk",
+   "T_Battlefield_tank_square_US",
+   "T_Battlefield_tank_square_US.png"
+  ],
+  "977B87439CC6FF7924D15186594BA3D72BFC38D0C73A867E15E1931D4F113785": [
+   "Desk",
+   "T_Battlefield_tank_square_british",
+   "T_Battlefield_tank_square_british.png"
+  ],
+  "BE05D97F8975D4DB03FDEE757CE7D09E4EADDE802435FA2E683241B2CBD55E7D": [
+   "Desk",
+   "T_Battlefield_tank_square_german",
+   "T_Battlefield_tank_square_german.png"
+  ],
+  "4DAA7980994B1B9971746D089AD3ED78BD4CC33428B6678661EC78CA704E3ADF": [
+   "Desk",
+   "T_Battlefield_tank_square_japan",
+   "T_Battlefield_tank_square_japan.png"
+  ],
+  "C9C56A17325BD6DDBF7C0380E5334F08DEF9E95D9A74E614F7A80C7FCA7AE0D7": [
+   "Desk",
+   "T_Battlefield_tank_square_soviet",
+   "T_Battlefield_tank_square_soviet.png"
+  ],
+  "00A1367C4125D59884BA6C45ABC2ADE8B0C0B22B41100821EE875B503C501D71": [
+   "Desk",
+   "T_nui-board-render-ardennes-2048",
+   "T_nui-board-render-ardennes-2048.png"
+  ],
+  "CFBC51BEE7A86DDAD350C285CE59C936E0FF3E7D7969BB52F65197B65FB934EE": [
+   "Desk",
+   "T_nui-board-render-bryansk-2048",
+   "T_nui-board-render-bryansk-2048.png"
+  ],
+  "319B6E2B3A8E9537EC25D655BF32943275B5C4A430C20CF80875655DFBF79D34": [
+   "Desk",
+   "T_nui-board-render-default-2048",
+   "T_nui-board-render-default-2048.png"
+  ],
+  "16C8307AAE9693F7176EE0A426824D8E8A6EB0DB1EED061737ED7C079BC5D3EB": [
+   "Desk",
+   "T_nui-board-render-elalamein-2048",
+   "T_nui-board-render-elalamein-2048.png"
+  ],
+  "BD860D0BE89461008A8F1952ECE9B6BBE40367843BD24BE05B1FF69E60C8AF41": [
+   "Desk",
+   "T_nui-board-render-guadalcanal-2048",
+   "T_nui-board-render-guadalcanal-2048.png"
+  ],
+  "79D997E6713069976D4F4FE2D1551847CEBA1FEC47BCD60E6BC884CDE2A38ABE": [
+   "Desk",
+   "T_nui-board-render-london-2048",
+   "T_nui-board-render-london-2048.png"
+  ],
+  "0495008766F5968A6F2801784D4543EAF0052D91E4913FDFAA15A1534419F016": [
+   "Desk",
+   "T_nui-board-render-manila-2048",
+   "T_nui-board-render-manila-2048.png"
+  ],
+  "19546914BA389E32DDB099A341DB8DB8CDEE76887D787A884B1BAE8447C3B988": [
+   "Desk",
+   "T_nui-board-render-moscow-2048",
+   "T_nui-board-render-moscow-2048.png"
+  ],
+  "8E0C9FF0CF2BE8579340959ED65FBDB19E408FCA7CE23641A0F357A655F12F84": [
+   "Desk",
+   "T_nui-board-render-rangoon-2048",
+   "T_nui-board-render-rangoon-2048.png"
+  ],
+  "54800A3F0067912D9006DAD64F714D1F282016C22265F617210220F1320AA333": [
+   "Desk",
+   "T_nui-board-render-tunis-2048",
+   "T_nui-board-render-tunis-2048.png"
+  ],
+  "55479B14F339FB0EE13B94823B332CAC48A9758AE6DA4EC348C9FE80E4B3E6B3": [
+   "Desk",
+   "T_nui-board-render-washington-2048",
+   "T_nui-board-render-washington-2048.png"
+  ]
+ },
+ "models": {
+  "BritishBroadieHelmetMK1": "BritishBroadieHelmetMK1-SM_BritishBroadieHelmetMK1_01.model.bin",
+  "USA_Kabar_Knife": "USA_Kabar_Knife-SM_USA_kabar.model.bin",
+  "JapaneseBugleHorn": "JapaneseBugleHorn-SM_japaneseBugleHorn_01.model.bin",
+  "German_m39Einhandgranate": "German_m39Einhandgranate-SM_M39_body_01.model.bin",
+  "soviet_NR-40_Knife": "soviet_NR-40_Knife-SM_soviet_NR-40_Knife.model.bin"
+ }
+}

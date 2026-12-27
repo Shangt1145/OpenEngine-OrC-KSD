@@ -5,7 +5,27 @@ using OpenEngine.Render;
 internal sealed partial class DeploymentBoard
 {
     private const double DrawSeconds=.68, DrawDelay=.17;
-    private bool DrawingHand=>drawnCards.Length>0 && Now-cueStart<cueDuration;
+    private double dealStart=double.NegativeInfinity,dealEnd;
+    private int dealt;
+    internal double Deal(IReadOnlyList<UiCardView> hand)
+    {
+        if(BattleAppearance.Active==null) return 0;
+        dealStart=Now;
+        double gap=Math.Min(DrawDelay,.86/Math.Max(1,hand.Count-1));
+        for(int i=0;i<hand.Count;i++) arrivals[hand[i].Uid]=dealStart+.38+gap*i;
+        dealEnd=dealStart+.38+gap*(hand.Count-1)+DrawSeconds;
+        return dealEnd-dealStart;
+    }
+    private void GatherDeck()
+    {
+        if(Now-dealStart>=.38)return;
+        float t=Smooth(Progress(Now-dealStart,.38));
+        for(int i=-1;i<=1;i++){
+            float x=float.Lerp(640+52*i,1215,t),y=float.Lerp(319+8*Math.Abs(i),698,t)-64*MathF.Sin(MathF.PI*t);
+            gpu?.Draw(OwnBack,origin.X+x*scale,origin.Y+y*scale,(90+46*t)*scale,(126+64*t)*scale,float.Lerp(.17f*i,.7f,t));
+        }
+    }
+    private bool DrawingHand=>Now<dealEnd || drawnCards.Length>0 && Now-cueStart<cueDuration;
     private PointF dragVisual;
     private double turnStart=double.NegativeInfinity;
     internal event Action<string>? MotionShown;
