@@ -65,8 +65,8 @@ public sealed partial class StudioMainForm
     TabPage BuildPreview()
     {
         var tab=new TabPage("实时预览"){BackColor=EditorBg};
-        var controls=new Panel{Dock=DockStyle.Bottom,Height=148,Padding=new Padding(8)};
-        foreach(var b in new[]{Tool("▶  一键试打",RunTrial),Tool("打开横屏组牌器",()=>OpenBuilder(false)),Tool("导入 PNG 插画",ImportArt)}){
+        var controls=new Panel{Dock=DockStyle.Bottom,Height=186,Padding=new Padding(8)};
+        foreach(var b in new[]{Tool("▶  一键试打",RunTrial),Tool("打开横屏组牌器",()=>OpenBuilder(false)),Tool("替换原画  ·  PNG",ImportArt),Tool("卡面编辑  /  异画库",EditFace)}){
             b.Dock=DockStyle.Bottom;b.AutoSize=false;b.Height=35;controls.Controls.Add(b);
         }
         controls.Controls.Add(_trials);_trials.DropDown+=(_,_)=>ReloadDecks();
@@ -91,7 +91,7 @@ public sealed partial class StudioMainForm
                 RememberGraph(doc);
         };
         _delay.Tick+=(_,_)=>{_delay.Stop();RefreshPreview();};
-        FormClosed+=(_,_)=>{_delay.Dispose();foreach(var img in layers.Values)img.Dispose();_preview.Image?.Dispose();};
+        FormClosed+=(_,_)=>{_delay.Dispose();_preview.Image?.Dispose();};
         foreach(var c in _formFields.Values.Append(_formBody))
             c.TextChanged+=(_,_)=>{if(!_sync&&!_loading&&_centerTabs.SelectedIndex==1){_formDirty=true;Dirty();}};
         _centerTabs.Deselecting+=(_,e)=>{if(!_loading&&!Flush())e.Cancel=true;};
@@ -206,7 +206,15 @@ public sealed partial class StudioMainForm
         File.Copy(open.FileName,dest,true);lastFace=default;RefreshPreview();
     }
     (string?,string?) lastFace;
-    readonly Dictionary<string,Bitmap> layers=new();
+    FaceData? currentFace;
+    void EditFace()
+    {
+        if(!Flush())return;
+        lastFace=default;currentFace=null;RefreshPreview();
+        if(currentFace==null||string.IsNullOrWhiteSpace(currentFace.Id)){Note("请先设置有效的卡牌 ID");return;}
+        using var editor=new FaceEditor(currentFace){Icon=Icon};
+        if(editor.ShowDialog(this)==DialogResult.OK){lastFace=default;RefreshPreview();Note("已保存本机卡面 · 下次试打生效");}
+    }
     void RefreshPreview()
     {
         try{
@@ -222,43 +230,12 @@ public sealed partial class StudioMainForm
             var stamp=(activeProject?.TexDir,d.Head.ToJsonString());
             if(stamp==lastFace && _preview.Image!=null)return;
             string Get(string k)=>d.GetHeadText(k);
-            var type=Get("type");bool unit=type=="unit";
-            var bmp=new Bitmap(500,701);using var g=Graphics.FromImage(bmp);
-            g.Clear(Color.FromArgb(60,78,74));
-            void Layer(string name){
-                var path=Path.Combine(AppContext.BaseDirectory,"Astral",name+".png");
-                if(File.Exists(path)){if(!layers.TryGetValue(name,out var img)){using var src=Image.FromFile(path);layers[name]=img=new Bitmap(src,500,701);}g.DrawImageUnscaled(img,0,0);}
-            }
-            void Print(string t,int x,int y,int w,int h,float size,Brush? brush=null){
-                using var font=new Font("Microsoft YaHei",size,FontStyle.Bold,GraphicsUnit.Pixel);
-                using var f=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center,Trimming=StringTrimming.EllipsisCharacter};
-                g.DrawString(t,font,brush??Brushes.AntiqueWhite,new Rectangle(x,y,w,h),f);
-            }
             var id=Get("id");
-            string? art=null;
-            if(Regex.IsMatch(id,@"^[a-zA-Z0-9_-]+$"))art=Path.Combine(activeProject?.TexDir??_service.UserTexDir,id+".png");
-            if(File.Exists(art)){using var img=Image.FromFile(art);float scale=Math.Max(476f/img.Width,430f/img.Height);
-                g.SetClip(new Rectangle(12,98,476,430));g.DrawImage(img,250-img.Width*scale/2,313-img.Height*scale/2,img.Width*scale,img.Height*scale);g.ResetClip();}
-            else Print(Get("faction"),10,110,480,370,46);
-            Layer((unit?"unit":type=="counter"?"counter":"order")+"-master");
-            Print(Get("name"),99,13,385,76,Math.Min(37,360f/Math.Max(1,Get("name").Length)));
-            Print(Get("cost"),14,12,unit?50:72,76,53);
-            if(unit){
-                string badge=d.Head["unitTypes"]?[0]?.ToString()??"infantry";
-                Layer("unit-"+(Regex.IsMatch(badge,"^[a-z-]+$")?badge:"infantry"));
-                Print("K",59,12,30,40,27,Brushes.Orange);Print(Get("opCost"),60,49,30,32,22);
-                Print(Get("attack"),99,480,60,68,43);Print(Get("defense"),341,480,60,68,43);
-            }
-            var kw=d.Head["keywords"] is JsonArray a?string.Join(" · ",a.Select(x=>x?.ToString() switch{
-                "guard"=>"守护","heavyArmor1"=>"重甲 1","heavyArmor2"=>"重甲 2","heavyArmor3"=>"重甲 3",
-                "blitz"=>"闪击","fury"=>"狂怒","ambush"=>"伏击","smokescreen"=>"烟幕",var k=>k})):"";
-            var description=(kw+" "+Get("text")).Trim();
-            int textSize=23;
-            for(;textSize>14;textSize--){
-                using var test=new Font("Microsoft YaHei",textSize,FontStyle.Bold,GraphicsUnit.Pixel);
-                if(g.MeasureString(description,test,462).Height<=128)break;
-            }
-            Print(description,18,556,464,128,textSize,Brushes.Black);
+            string? art=Regex.IsMatch(id,@"^[a-zA-Z0-9_-]+$")?Path.Combine(activeProject?.TexDir??_service.UserTexDir,id+".png"):null;
+            string badge=(d.Head["unitTypes"] as JsonArray)?.FirstOrDefault()?.ToString()??"infantry";
+            var kw=d.Head["keywords"] is JsonArray a?FaceData.Traits(a.Select(x=>x?.ToString()??"")):"";
+            currentFace=new FaceData(id,Get("name"),Get("type"),badge,Get("cost"),Get("opCost"),Get("attack"),Get("defense"),kw,Get("text"),art);
+            var bmp=currentFace.Render(FaceAlbum.Find(id));
             _preview.Image?.Dispose();_preview.Image=bmp;lastFace=stamp;
         }catch(Exception ex){Note("预览保留上次有效版本 · "+ex.Message);}
     }

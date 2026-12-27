@@ -378,8 +378,15 @@ internal sealed partial class DeploymentBoard
         w*=Math.Max(.018f,Math.Abs(flip));
         bool raised=held?.Uid==card.Uid || zoom>1 || inspected==card.Uid && full;
         float lift=elevation ?? (raised ? Math.Min(18,10*zoom) : 2.5f);
-        PaperShadow(cx,cy,w,h,angle,lift,opacity);
-        if(active)
+        bool irregular=flip>=0 && faces.Irregular(card);
+        if(irregular)
+        {
+            var silhouette=faces.Get(card,full);
+            gpu?.Draw(silhouette,cx+2*scale,cy+lift*scale,w,h,angle,new Rgba(0,0,0,(byte)(115*opacity)));
+            if(active)gpu?.Draw(silhouette,cx,cy,w+5*scale,h+5*scale,angle,new Rgba(255,215,125,(byte)(225*opacity)));
+        }
+        else PaperShadow(cx,cy,w,h,angle,lift,opacity);
+        if(active&&!irregular)
         {
             var tone=Gold;
             gpu?.Draw(shadow,cx,cy,w+24*scale,h+24*scale,angle,new Rgba(tone.R,tone.G,tone.B,(byte)(65*opacity)));

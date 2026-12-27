@@ -97,6 +97,7 @@ internal sealed partial class CollectionWebPrototype
         finally {if(runtime!=null)service.CleanupRuntimePack(runtime);}
     }
 
+    private readonly Dictionary<string,FaceData> faceData=new(StringComparer.Ordinal);
     private string BuildCardsJson()
     {
         var metadata=CardMetadata();
@@ -104,6 +105,10 @@ internal sealed partial class CollectionWebPrototype
         foreach (var c in pool)
         {
             var row=metadata.GetValueOrDefault(c.CardId);
+            var traits=row?["keywords"] is JsonArray keys?FaceData.Traits(keys.Select(k=>k?.ToString()??"")):"";
+            faceData[c.CardId]=new FaceData(c.CardId,c.Name,c.Type,row?["type"]?.ToString()??"infantry",
+                $"{c.Cost}",row?["operationCost"]?.ToString()??"–",$"{c.Attack}",$"{c.Defense}",traits,c.Text??"",
+                resolvedArt.GetValueOrDefault(c.CardId),officialArtIds.Contains(c.CardId));
             arr.Add(new JsonObject
             {
                 ["id"] = c.CardId,
@@ -202,6 +207,28 @@ internal sealed partial class CollectionWebPrototype
         try
         {
             var path = uri.AbsolutePath;
+            if(path=="/api/face-choices")
+            {
+                var choices=new Dictionary<string,string>();
+                if(Directory.Exists(FaceAlbum.Root))
+                {
+                    var folders=Directory.EnumerateDirectories(FaceAlbum.Root).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    foreach(var id in faceData.Keys)
+                        if(folders.Contains(FaceAlbum.Folder(id)) && FaceAlbum.Find(id) is {} item)choices[id]=item.Key;
+                }
+                return new ResourcePayload(200,"application/json",JsonSerializer.SerializeToUtf8Bytes(choices),NoStore:true);
+            }
+            if(path.StartsWith("/api/face/",StringComparison.Ordinal))
+            {
+                string id=Uri.UnescapeDataString(path[10..]);
+                if(faceData.TryGetValue(id,out var data))
+                {
+                    using var face=data.Render(FaceAlbum.Find(id));
+                    using var bytes=new MemoryStream();
+                    face.Save(bytes,System.Drawing.Imaging.ImageFormat.Png);
+                    return new ResourcePayload(200,"image/png",bytes.ToArray(),NoStore:true);
+                }
+            }
             if (path == "/api/cards")
             {
                 return new ResourcePayload( 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(cardsJson), NoStore: true);
@@ -429,6 +456,27 @@ internal sealed partial class CollectionWebPrototype
                     nav.TrySetResult(e.IsSuccess);
                 }
                 core.NavigationCompleted += OnNav;
+                core.WebMessageReceived+=async (_,e)=>{
+                    if(e.Source!="https://orc.local/index.html")return;
+                    var message=e.TryGetWebMessageAsString();
+                    if(!message.StartsWith("edit-face:",StringComparison.Ordinal))return;
+                    try
+                    {
+                        var app=await appTask.Value;
+                        if(!app.faceData.TryGetValue(message[10..],out var data)||form.IsDisposed)return;
+                        // Leave the WebView callback before entering a modal WinForms loop.
+                        form.BeginInvoke(async ()=>{
+                            try
+                            {
+                                using var editor=new FaceEditor(data){Icon=form.Icon};
+                                if(editor.ShowDialog(form)==DialogResult.OK&&!form.IsDisposed)
+                                    await core.ExecuteScriptAsync("window.refreshFaces?.()");
+                            }
+                            catch(Exception ex){if(!form.IsDisposed)MessageBox.Show(form,ex.Message,"卡面编辑");}
+                        });
+                    }
+                    catch(Exception ex){System.Diagnostics.Trace.TraceError(ex.Message);}
+                };
                 if(menu!=null)
                 {
                     core.SetVirtualHostNameToFolderMapping("table.orc.local", BattleFiles.PathOf(""), CoreWebView2HostResourceAccessKind.Allow);
@@ -797,6 +845,21 @@ internal sealed partial class CollectionWebPrototype
         if (total != app.pool.Count) { throw new InvalidOperationException($"卡池数量不一致：页面 {total} / 后端 {app.pool.Count}"); }
         if (rendered0 <= 0) { throw new InvalidOperationException("初始没有渲染任何卡牌。"); }
         if (rendered0 >= total) { throw new InvalidOperationException($"未启用虚拟化：DOM 卡牌数 {rendered0} / 总卡池 {total}"); }
+
+        if(!offline && Environment.GetCommandLineArgs().Contains("--verify-face-choice"))
+        {
+            var key=app.faceData.Keys.First(id=>FaceAlbum.Find(id)?.Shape=="whole");
+            string Search(string value)=>"(()=>{const q=document.getElementById('search');q.value="+
+                JsonSerializer.Serialize(value)+";q.dispatchEvent(new Event('input',{bubbles:true}));})()";
+            await EvalAsync(webView,Search(key));
+            if(!await WaitUntilAsync(webView,"document.querySelector('.alternate .customFace')?.naturalWidth===500",6000))
+                throw new Exception("Equipped whole card did not render");
+            await CaptureAsync(webView,Path.Combine(AppContext.BaseDirectory,"collection-whole.png"));
+            await EvalAsync(webView,Search(""));
+            if(!await WaitUntilAsync(webView,"document.querySelectorAll('.card').length>1",3000))
+                throw new Exception("Card search reset failed");
+            Console.WriteLine("WHOLE_CARD_OK "+key);
+        }
 
         // 2) 中文 IME 组合输入：组合期间不筛选，compositionend 后才筛选
         await EvalAsync(webView, """

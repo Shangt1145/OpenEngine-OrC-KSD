@@ -127,7 +127,7 @@
   const labels={infantry:'步兵',tank:'坦克',artillery:'炮兵',fighter:'战斗机',bomber:'轰炸机',
     Standard:'普通',Limited:'限定',Special:'特殊',Elite:'精英',ambush:'伏击',blitz:'闪击',
     fury:'狂怒',smokescreen:'烟幕',guard:'守护',heavyArmor1:'重甲 1',heavyArmor2:'重甲 2',
-    heavyArmor3:'重甲 3',mobilize:'动员',alpine:'山地',pincer:'钳击',covert:'隐蔽',intel:'情报'};
+    heavyArmor3:'重甲 3',mobilize:'动员',alpine:'山地',pincer:'钳击',covert:'隐蔽',intel:'情报',intel1:'情报 1',intel2:'情报 2',intel3:'情报 3',salvage:'回收',shock:'冲击'};
   const label=k=>Object.hasOwn(labels,k)?labels[k]:k;
   const rules=c=>[...(c.traits||[]).map(label),c.text].filter(Boolean).join(' · ');
   const costs=new Set();
@@ -228,23 +228,49 @@
     if (cardPool.length < 160) { cardPool.push(el); }
   }
 
+  let faces={}, revision=0;
+  const customFace=id=>'/api/face/'+encodeURIComponent(id)+'?v='+revision;
+  window.refreshFaces=async()=>{
+    if(mobile || !window.chrome?.webview)return;
+    const r=await fetch('/api/face-choices',{cache:'no-store'});
+    if(!r.ok)return;
+    const old=faces;faces=await r.json();revision++;
+    for(const [id,el] of renderedEls)if(old[id]||faces[id])fillCardEl(el,cardMap.get(id));
+    magnifier.hidden=true;
+    renderDeck();
+  };
+  window.addEventListener('focus',()=>{if(window.__orcReady)window.refreshFaces().catch(console.error);});
   function fillCardEl(el, c) {
     const unit=c.type==='unit';
     const body=rules(c);
+    const traits=(c.traits||[]).map(label).join(' · ');
     el.dataset.id = c.id;
     el.dataset.type = c.type;
     el.draggable=!mobile;
     const artMarkup = c.art ? '<div class="illustration"></div>' : `<div class="illustration">${esc(label(c.unit)||typeLabel[c.type])}</div>`;
     el.innerHTML=`<div class="face ${unit?'unit':c.type==='counter'?'counter':'order'}">
       ${artMarkup}
-      <i class="frame"></i><b class="price">${c.cost}</b>
-      <strong style="font-size:${Math.min(7,73/Math.max(1,c.name.length))}cqw">${esc(c.name)}</strong>
+      <i class="frame"></i><b class="price ${String(c.cost).length>1?'multiple':''}">${c.cost}</b>
+      <strong style="font-size:${Math.min(unit?6.6:8.8,(unit?73:88)/Math.max(1,c.name.length))}cqw">${esc(c.name)}</strong>
       ${unit?`<i class="emblem" data-unit="${esc(c.unit)}"></i><b class="k">K</b><b class="op">${c.op??'–'}</b>
-      <b class="atk">${c.attack??'–'}</b><b class="hp">${c.defense??'–'}</b>`:''}
-      <div class="rules" style="font-size:${body.length>58?3.45:body.length>32?4.15:5.4}cqw">${esc(body)}</div></div>`;
-    if (c.art) {
+      <b class="atk ${c.attack>=10?'multipleStat':''}">${c.attack??'–'}</b><b class="hp ${c.defense>=10?'multipleStat':''}">${c.defense??'–'}</b>`:''}
+      ${traits?`<span class="keywords" style="font-size:${Math.min(5.8,88/traits.length)}cqw">${esc(traits)}</span>`:''}
+      <div class="rules" style="font-size:${body.length>100?3.1:body.length>72?3.6:body.length>54?4.1:4.8}cqw">${esc(c.text||'')}</div></div>`;
+    el.classList.toggle('alternate',!!faces[c.id]);
+    if(faces[c.id]){
+      const image=new Image();image.alt=c.name;image.src=customFace(c.id);
+      image.className='face customFace';image.draggable=false;el.replaceChildren(image);
+    }else if (c.art) {
       const holder = el.querySelector('.illustration');
       if (holder) { holder.replaceChildren(artImage(c.id)); }
+    }
+    if(!mobile&&window.chrome?.webview){
+      const edit=document.createElement('button');
+      edit.className='faceEdit';edit.textContent=faces[c.id]?'异画':'卡面';
+      edit.title='编辑卡面与异画';edit.type='button';edit.draggable=false;
+      edit.onpointerdown=e=>e.stopPropagation();
+      edit.onclick=e=>{e.preventDefault();e.stopPropagation();magnifier.hidden=true;window.chrome.webview.postMessage('edit-face:'+c.id);};
+      el.append(edit);
     }
     function preview(){
       const r=el.getBoundingClientRect();
@@ -460,7 +486,7 @@
         row.className='deck-row';row.dataset.id=id;
         row.innerHTML=`
           <b>${c?.cost??"?"}</b><span class="d-name">${esc(c ? c.name : id)}</span>
-          ${c?.art?`<img src="${esc(collectionStore.art(id))}" alt="">`:''}<span class="d-count">×${n}</span>
+          ${(c?.art||faces[id])?`<img src="${esc(faces[id]?customFace(id):collectionStore.art(id))}" alt="">`:''}<span class="d-count">×${n}</span>
           <button type="button" title="移除一张" aria-label="移除一张">−</button>
         `;
       }else{
@@ -800,6 +826,7 @@
       renderDeck();
       applyFilter();
       window.__orcReady = true;
+      window.refreshFaces().catch(console.error);
     } catch (e) {
       countsEl.textContent = '加载失败：' + (e.message || e);
       emptyEl.hidden = false;

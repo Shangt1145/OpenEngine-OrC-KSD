@@ -40,6 +40,7 @@ internal static class Program
         }
 
         ApplicationConfiguration.Initialize();
+        if(args is ["--verify-faces",var example])return FaceEditor.Verify(example);
         if(args.Contains("--verify-workshop"))return StudioMainForm.VerifyWorkshop();
         if (args.Contains("--verify-ui-init"))
         {

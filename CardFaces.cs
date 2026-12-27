@@ -21,21 +21,7 @@ internal sealed class CardFaces
         Image.FromFile(Path.Combine(AppContext.BaseDirectory,"Astral",name+".png"));
 
     private static void DrawText(Graphics g,string text,RectangleF box,float size,Brush brush,bool wrap=false)
-    {
-        using var format = new StringFormat
-        {
-            Alignment=StringAlignment.Center, LineAlignment=StringAlignment.Center,
-            FormatFlags=wrap ? 0 : StringFormatFlags.NoWrap
-        };
-        for (;size>=12;size-=1)
-        {
-            using var font=new Font(wrap?BattleFiles.Body:BattleFiles.Bold,size,FontStyle.Regular,GraphicsUnit.Pixel);
-            var measured=g.MeasureString(text,font,wrap ? (int)box.Width : 4096,format);
-            if (size>12 && (measured.Height>box.Height || measured.Width>box.Width)) continue;
-            g.DrawString(text,font,brush,box,format);
-            return;
-        }
-    }
+        =>FaceData.Label(g,text,box,size,brush,wrap);
 
     private static void Picture(Graphics g,UiCardDefinition def,Rectangle box)
         => Picture(g,def.CardId,def.ArtPath,def.NameEn,def.CardType,box);
@@ -86,23 +72,17 @@ internal sealed class CardFaces
         g.DrawImage(image,box,(image.Width-crop)/2,image.Height*.388f-height/2,crop,height,GraphicsUnit.Pixel);
     }
 
-    // Fit the actual ink bounds, independent of font bearings and digit count.
-    private static void Number(Graphics g,string value,RectangleF box,Brush brush)
+    private static void Number(Graphics g,string value,RectangleF box,Brush brush)=>FaceData.Number(g,value,box,brush);
+    private readonly Dictionary<string,FaceLook?> looks=new();
+    private FaceLook? Look(UiCardView card)
     {
-        if (string.IsNullOrEmpty(value)) return;
-        using var path=new GraphicsPath();
-        var family=BattleFiles.Numbers;
-        path.AddString(value,family,(int)FontStyle.Regular,100,PointF.Empty,StringFormat.GenericTypographic);
-        var b=path.GetBounds();
-        float k=Math.Min(box.Width/b.Width,box.Height/b.Height);
-        using var transform=new Matrix(k,0,0,k,box.X+(box.Width-b.Width*k)/2-b.X*k,
-            box.Y+(box.Height-b.Height*k)/2-b.Y*k);
-        path.Transform(transform);
-        g.SmoothingMode=SmoothingMode.AntiAlias;
-        g.FillPath(brush,path);
+        if(card.IsHq)return null;
+        if(!looks.TryGetValue(card.CardId,out var look))looks[card.CardId]=look=FaceAlbum.Find(card.CardId);
+        return look;
     }
+    internal bool Irregular(UiCardView card)=>Look(card)?.Cut==true;
 
-    private static void Paint(Graphics g,UiCardView card,bool full,bool preview,bool ready)
+    private void Paint(Graphics g,UiCardView card,bool full,bool preview,bool ready)
     {
         var def=card.Definition;
         using var paper=new SolidBrush(Color.FromArgb(239,235,211));
@@ -113,7 +93,6 @@ internal sealed class CardFaces
         var hp=$"{card.Health ?? card.EffectiveDefense}";
         var op=$"{card.EffectiveOpCost ?? def.BaseOpCost}";
         using var available=new SolidBrush(Color.FromArgb(244,201,117));
-        var unit=def.CardType=="unit";
         string badge=def.UnitType switch
         {
             "tank" or "artillery" or "fighter" or "bomber" => def.UnitType,
@@ -127,35 +106,15 @@ internal sealed class CardFaces
             return;
         }
 
-        if (full)
+        var look=Look(card);
+        if(full||look?.Shape=="whole")
         {
-            var kind=unit ? "unit" : def.CardType=="counter" ? "counter" : "order";
-            using var frame=Layer(kind+"-master");
-            g.FillRectangle(band,9,10,480,580);
-            Picture(g,def,new Rectangle(12,98,476,430));
-            g.DrawImageUnscaled(frame,0,0);
-            DrawText(g,def.Name,new(99,13,385,76),38,paper);
-            var cost = $"{card.EffectiveCost ?? def.Cost}";
-            Number(g,cost,unit ? new(16,24,45,54) : new(20,24,62,54),ready?available:paper);
-            if (unit)
-            {
-                using var icon=Layer("unit-"+badge);
-                g.DrawImageUnscaled(icon,0,0);
-                Number(g,attack,new(100,493,59,40),paper);
-                Number(g,hp,new(342,492,56,40),paper);
-                using var kredit = new SolidBrush(Color.FromArgb(236,150,42));
-                DrawText(g,"K",new(59,16,30,37),27,kredit);
-                Number(g,op,new(64,57,20,21),paper);
-            }
-            var rules=def.Text;
-            var traits=string.Join(" · ",def.Keywords.Select(key=>key switch {
-                "ambush"=>"伏击","guard"=>"守护","smokescreen"=>"烟幕","blitz"=>"闪击","fury"=>"狂怒",
-                "heavyArmor1"=>"重甲 1","heavyArmor2"=>"重甲 2","heavyArmor3"=>"重甲 3",_=>key }));
-            if(traits.Length>0) rules=string.IsNullOrWhiteSpace(rules)?traits:traits+"\n"+rules;
-            DrawText(g,rules,new(21,562,458,119),30,ink,rules.Length>19 || rules.Contains('\n'));
+            var data=new FaceData(def.CardId,def.Name,def.CardType,badge,$"{card.EffectiveCost??def.Cost}",
+                op,attack,hp,FaceData.Traits(def.Keywords),def.Text??"");
+            data.Paint(g,look,ready:ready,enemy:card.OwnerSide!="self",original:(ctx,box)=>Picture(ctx,def,box));
             return;
         }
-
+        FaceData.ShapeClip(g,look);
         // The supplied field frame is flattened. Preserve the bezel and replace its sample values.
         using var field=Image.FromFile(Path.Combine(AppContext.BaseDirectory,"FieldFrame.png"));
         g.DrawImage(field,new Rectangle(0,0,500,701),6,10,500,701,GraphicsUnit.Pixel);
@@ -164,7 +123,11 @@ internal sealed class CardFaces
         g.FillRectangle(band,105,15,383,84);
         DrawText(g,def.Name,new(110,15,373,84),43,paper);
         Number(g,op,new(24,27,61,59),ready?available:paper);
-        Picture(g,def,new Rectangle(12,108,476,496));
+        if(look==null)Picture(g,def,new Rectangle(12,108,476,496));
+        else {
+            using var image=Image.FromFile(FaceAlbum.FileOf(card.CardId,look));
+            look.Picture(g,image,new(12,108,476,496));
+        }
         // Restore unprinted paper under the three transparent Astral emblems.
         g.DrawImage(field,new Rectangle(17,604,466,73),174,616,16,70,GraphicsUnit.Pixel);
         using var symbol=Layer("unit-"+badge);

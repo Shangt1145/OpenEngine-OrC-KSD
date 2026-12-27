@@ -1097,3 +1097,29 @@ body[data-layout="compact"] .saved-decks { max-height: 70px; }
 #appearanceDialog .lookFan{margin-top:14%}
 #appearanceDialog .hqSample{width:24%;height:auto;aspect-ratio:1}
 #command #appearanceDialog .props button{white-space:nowrap}
+
+/* Astral 500 × 701 master coordinates */
+@font-face{font-family:OrcDigits;src:url('/api/font/Roboto-Black.ttf') format('truetype');font-weight:900;font-display:swap}
+.face{font-family:OrcSans,'Microsoft YaHei',sans-serif;color:#dcddc9;background:#434644}
+.face b{font:900 11cqw/1 OrcDigits,OrcSans,sans-serif}
+.face .price{top:3.4%;height:8%;font-size:15.2cqw}
+.face .price.multiple{font-size:10cqw}
+.unit .price{left:3.8%;width:8.8%}
+.unit .price.multiple{left:3%;width:10.4%}
+.face .k{left:12%;top:4%;height:3%;font-size:5.8cqw}
+.face .op{left:12%;top:8%;height:3.3%;font-size:5.5cqw}
+.unit:has(.multiple) :is(.op,.k){left:13.5%;width:4%;font-size:4cqw}
+.face .atk,.face .hp{top:70.2%;height:6%;font-size:11.3cqw}
+.face:not(.unit) .illustration{inset:1.7% 2.4% 30.5%}
+.face:not(.unit) strong{left:4.8%;top:71.6%;height:7.85%;width:90.4%;color:#35342d}
+.face:not(.unit) .rules,.face .rules{inset:79.3% 4.8% 2.6%;line-height:1.2;white-space:pre-line}
+#app .card.alternate,.face.customFace{background:none;border-radius:0;box-shadow:none;filter:drop-shadow(1px 4px 3px #0006)}
+#app .card .faceEdit{display:none;position:absolute;bottom:2%;right:2%;z-index:5;border:1px solid #bda06d;background:#1c2529;color:#f8dfad;cursor:pointer;font:600 clamp(11px,1vw,17px) OrcSans,sans-serif;padding:.2em .65em;border-radius:2px}
+#app .card:is(:hover,:focus-within) .faceEdit{display:block}
+
+.face .keywords{inset:78.6% 4% auto;height:5.7%;color:#35342d;white-space:nowrap}
+.face .keywords+.rules{top:84.2%}
+.face .multipleStat{font-size:8cqw}
+
+#app .card.alternate:is(.selected,:hover){outline:none;box-shadow:none}
+#app .card.alternate:is(.selected,:hover) .customFace{filter:drop-shadow(0 0 2px #fbd287) drop-shadow(0 0 4px #dfa748)}

@@ -11,6 +11,8 @@
     <RootNamespace>OrC.Studio</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../FaceDesign.cs;../FaceEditor.cs" />
+    <Content Include="../../OrC-KSD.Godot/proto/assets/cardface/fonts/SourceHanSansCN-*.otf;../../OrC-KSD.Godot/proto/assets/cardface/fonts/Roboto-Black.ttf" Link="Battle/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="OpenEngine.ico" LogicalName="OpenEngine.ico" />
     <Content Include="../../OrC-KSD.Godot/proto/assets/cardface/astral/*.png" Link="Astral/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\bridge\Kards.Ui.OrcxBridge\Kards.Ui.OrcxBridge.csproj" />
