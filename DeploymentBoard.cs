@@ -18,7 +18,10 @@ internal sealed partial class DeploymentBoard
     private readonly CardFaces faces = new();
     private readonly Dictionary<string,PointF> positions = new();
     private readonly Dictionary<string,int> health = new();
-    private readonly List<(Point Position,int Damage,double Start)> hits = new();
+    private readonly List<(string Id,Point Position,int Damage,double Start)> hits = new();
+    private readonly Dictionary<string,double> hitRings = new();
+    private int orderStage;
+    private const double OrderCueSeconds = 1.36;
     private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
     private UiBattleActions actions = new();
     private double previousTime;
@@ -66,6 +69,7 @@ internal sealed partial class DeploymentBoard
             spentCards.Add(next.Target);
         Presented?.Invoke(next);
         cueStart=Now;
+        orderStage = 0;
         moving=null;
         cueResult=after;
         drawnCards=next.Kind=="draw"
@@ -75,6 +79,8 @@ internal sealed partial class DeploymentBoard
         cueDuration=next.Kind switch
         {
             "attack"=>.19, "deploy" or "move"=>.46, "damage"=>.45, "death"=>.52,
+            "order.played" or "order.countered"=>OrderCueSeconds,
+            "removed"=>.46,
             "effect"=>.32, "intent.attack" or "intent.move" or "intent.deploy"=>.86, "draw"=>drawnCards.Length==0?0:DrawSeconds+DrawDelay*(drawnCards.Length-1), _=>.54
         };
         if (next.Kind is "attack" or "retaliation" or "ambush" && target.Card!=null)
@@ -94,11 +100,19 @@ internal sealed partial class DeploymentBoard
             StrikeRendered?.Invoke("hit "+id);
             int before=stagedHealth.GetValueOrDefault(id,target.Card.Health ?? 0);
             int remaining=next.Remaining ?? Math.Max(0,before-next.Amount);
-            if (before>remaining) hits.Add((new(target.Bounds.X+56,target.Bounds.Y+46),before-remaining,Now));
+            // Badge shows the cue's actual damage amount (e.g. the random share from Maginot) and sits above the unit,
+            // instead of being capped by remaining health and buried in the card title.
+            hits.Add((id,new(target.Bounds.X+56,target.Bounds.Y-6),Math.Max(1,next.Amount),Now));
+            hitRings[id]=Now;
             stagedHealth[id]=health[id]=remaining;
         }
         if (next.Kind=="death" && target.Card!=null && stagedDeath.Add(target.Card.Uid))
             fallen.Add((target.Card,target.Bounds.Location,Now));
+        if (next.Kind=="removed" && target.Card!=null && stagedDeath.Add(target.Card.Uid))
+        {
+            // 被“移除”的单位（如马奇诺惊梦对指向单位的移除）：立即给出退场动画，而不是等到整段演出结束才消失
+            fallen.Add((target.Card,target.Bounds.Location,Now));
+        }
         if (next.Kind=="move" && target.Card!=null)
         {
             var destination=after.EnemyLine.Concat(after.SelfLine).FirstOrDefault(c=>c.Uid==next.Target);
@@ -146,11 +160,14 @@ internal sealed partial class DeploymentBoard
         }
         if (cue.Kind=="retaliation")
             Text("反击",attackOrigin.X,attackOrigin.Y-64,19,Gold);
-        if (cue.Kind is "order.played" or "order.countered" or "countermeasure.triggered" or "armed" or "disarmed" && cue.Card!=null)
+        if (cue.Kind is "order.played" or "order.countered" && cue.Card!=null)
+        {
+            DrawOrderCard(cue);
+        }
+        else if (cue.Kind is "countermeasure.triggered" or "armed" or "disarmed" && cue.Card!=null)
         {
             Card(cue.Card,(int)float.Lerp(594,561,t),270,true,0,true,1.1f);
-            Text(cue.Kind switch { "countermeasure.triggered"=>"反制触发", "order.countered"=>"指令被反制",
-                "armed"=>"反制已武装", "disarmed"=>"解除反制", _=>"指令" },640,249,20,Gold);
+            Text(cue.Kind switch { "countermeasure.triggered"=>"反制触发", "armed"=>"反制已武装", "disarmed"=>"解除反制", _=>"指令" },640,249,20,Gold);
         }
         if (cue.Kind=="summon" && !bounds.IsEmpty) Text("召集",bounds.X+56,bounds.Y+52,18,Gold);
         if (cue.Kind=="effect" && !bounds.IsEmpty)
@@ -164,6 +181,88 @@ internal sealed partial class DeploymentBoard
             int index=hand.TakeWhile(c=>c.Uid!=drawnCards[i].Uid).Count();
             FlyIn(drawnCards[i],Fan(index,hand.Count),age);
         }
+    }
+
+    // 指令卡中央演出（1.36s）：起手飞入（0–0.34s）→ 中央停驻供阅读（0.34–1.06s）→ 收牌消散（1.06–1.36s）。
+    private void DrawOrderCard(OrcxCue c)
+    {
+        double age=Now-cueStart;
+        const double enterEnd=.34, holdEnd=1.06;
+        bool counter=c.Kind=="order.countered";
+        var accent=counter?new Rgba(219,157,119):Gold;
+        string label=counter?"指令被反制":"指令";
+        float zoom, cy, angle=0f, opacity=1f;
+        if(age<enterEnd)
+        {
+            float u=1-MathF.Pow(1-(float)(age/enterEnd),3);
+            zoom=float.Lerp(.62f,1.30f,u);
+            cy=float.Lerp(566f,344f,u);
+            angle=float.Lerp(-.2f,0f,u);
+            opacity=Math.Clamp(.4f+1.2f*u,0f,1f);
+            if(orderStage<1){orderStage=1;Sound?.Play("draw",640);MotionShown?.Invoke("order-card");}
+        }
+        else if(age<holdEnd)
+        {
+            float u=(float)((age-enterEnd)/(holdEnd-enterEnd));
+            zoom=1.30f+.05f*(float)Math.Sin(u*Math.PI);
+            cy=344f-6f*u;
+            if(orderStage<2){orderStage=2;Sound?.Play("place",640,.85);MotionShown?.Invoke("order-hold");}
+        }
+        else
+        {
+            double span=Math.Max(.05,cueDuration-holdEnd);
+            float u=Progress(age-holdEnd,span);
+            float e2=u*u;
+            zoom=float.Lerp(1.32f,1.5f,e2);
+            cy=float.Lerp(338f,290f,e2);
+            angle=float.Lerp(0f,.05f,u);
+            opacity=1-Progress(age-holdEnd,span*.85);
+        }
+        float clamped=Math.Clamp(opacity,0,1);
+        int scrim=(int)(170*clamped);
+        if(scrim>4) Fill(new(290,162,700,366),new Rgba(12,10,8,(byte)scrim));
+        float w=144*zoom,h=202*zoom,x=640-w/2,y=cy-h/2;
+        int glowAlpha=(int)(88*clamped);
+        if(glowAlpha>4) Fill(new Rectangle((int)(x-22),(int)(y-22),(int)(w+44),(int)(h+44)),new Rgba(accent.R,accent.G,accent.B,(byte)glowAlpha));
+        Card(c.Card!,(int)x,(int)y,true,angle,true,zoom,1,opacity,18);
+        Corners(new Rectangle((int)x,(int)y,(int)w,(int)h),new Rgba(accent.R,accent.G,accent.B,(byte)(255*clamped)),26,5);
+        if(opacity>.3)
+        {
+            int by=(int)(y-40);
+            Fill(new(410,by,460,32),new Rgba(18,22,22,242));
+            Text($"{label}  ·  {c.Card!.Definition.Name}",640,by+16,20,accent);
+        }
+    }
+
+    // 伤害徽记与落点提示环：画在所有卡牌与指令动画之后，带暗底高对比数字，随机分配伤害不再被卡面吞掉。
+    private void DrawHits()
+    {
+        foreach (var pair in hitRings.ToArray())
+        {
+            double age=Now-pair.Value;
+            if(age>.62){hitRings.Remove(pair.Key);continue;}
+            var s=slots.FirstOrDefault(s=>s.Card.Uid==pair.Key);
+            if(s.Card==null)continue;
+            float u=(float)(age/.62);
+            int pad=(int)(3+u*15);
+            Corners(new Rectangle(s.Bounds.X-pad,s.Bounds.Y-pad,s.Bounds.Width+pad*2,s.Bounds.Height+pad*2),
+                new Rgba(255,132,74,(byte)(255*(1-u))),26,5);
+        }
+        foreach (var hit in hits)
+        {
+            double age=clock.Elapsed.TotalSeconds-hit.Start;
+            var s=slots.FirstOrDefault(s=>s.Card.Uid==hit.Id);
+            float cx=s.Card!=null?s.Bounds.X+56:hit.Position.X;
+            float top=s.Card!=null?s.Bounds.Y-12:hit.Position.Y-12;
+            float rise=(float)Math.Min(age*38,44);
+            int x=(int)MathF.Round(cx),y=(int)MathF.Round(top-rise);
+            float fade=(float)Math.Clamp(1-(age-.62)/.34,0,1);
+            if(fade<=0)continue;
+            Fill(new(x-34,y-16,68,32),new Rgba(14,10,7,(byte)(240*fade)));
+            Corners(new Rectangle(x-34,y-16,68,32),new Rgba(235,196,120,(byte)(210*fade)),12,2);
+            Text($"−{hit.Damage}",x,y,26,new Rgba(255,214,150,(byte)(255*fade)));
+        }
+        hits.RemoveAll(hit=>clock.Elapsed.TotalSeconds-hit.Start>1.0);
     }
 
     private void DrawChoice()
@@ -542,7 +641,7 @@ internal sealed partial class DeploymentBoard
             if (card.Health is int hp)
             {
                 if (health.TryGetValue(card.Uid,out int before) && before>hp)
-                    hits.Add((new(x+48,top+35),before-hp,clock.Elapsed.TotalSeconds));
+                    hits.Add((card.Uid,new(x+48,top+35),before-hp,clock.Elapsed.TotalSeconds));
                 health[card.Uid]=hp;
             }
             // Keep the resting hand hit area stable as adjacent cards move aside.
@@ -574,12 +673,6 @@ internal sealed partial class DeploymentBoard
             Card(dead.Card,dead.Point.X,dead.Point.Y+(int)(35*t*t),false,.16f*t,false,1,1,1-t);
         }
         fallen.RemoveAll(d=>Now-d.Time>.34);
-        foreach (var hit in hits)
-        {
-            var age=clock.Elapsed.TotalSeconds-hit.Start;
-            Text($"−{hit.Damage}",hit.Position.X,hit.Position.Y-(int)(age*90),32,Danger);
-        }
-        hits.RemoveAll(hit=>clock.Elapsed.TotalSeconds-hit.Start>.85);
         if (panel!=0 || cue!=null && Now-cueStart<cueDuration) return;
         if (Firing) return;
         if (held == null)
@@ -728,6 +821,7 @@ internal sealed partial class DeploymentBoard
         if(!actions.Fogged)DrawRecent();
         if(!actions.Fogged || held!=null && !fromHand)Feedback();
         DrawCue();
+        if(!actions.Fogged) DrawHits();
         Intent();
         if(actions.Fogged && !finished){
             DrawFog();

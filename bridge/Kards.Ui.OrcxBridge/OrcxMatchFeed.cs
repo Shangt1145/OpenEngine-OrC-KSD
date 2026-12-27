@@ -1583,6 +1583,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             "damaged" => new("damage",source,target,int.TryParse(Read("amount"),out int amount) ? amount : 0,null,
                 int.TryParse(Read("remaining"),out int remaining) ? remaining : null),
             "unit.destroyed" or "hq.destroyed" => new("death",null,cardId ?? target ?? Read("hq"),0,null),
+            "card.removed" => new("removed",null,cardId ?? target,0,null),
             "healed" or "attribute.changed" or "keyword.granted" => new("effect",null,target ?? Read("entity"),0,null),
             "unit.deployed" => new("deploy",null,cardId,0,Reveal()),
             "unit.summoned" or "unit.mustered"=>new("summon",null,cardId,0,Reveal()),
