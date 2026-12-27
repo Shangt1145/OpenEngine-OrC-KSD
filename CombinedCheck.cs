@@ -48,6 +48,11 @@ internal static class CombinedCheck
             }
         };
         var saved=new HashSet<string>();
+        board.MotionShown+=name=>{
+            if(saved.Add(name)) window.BeginInvoke(()=>{
+                if(!window.IsDisposed) window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,name+".png"));
+            });
+        };
         int forecasts=0,denials=0,intents=0;
         board.Presented+=cue=>{
             if(cue.Kind!="deploy" || cue.Card==null) return;
@@ -86,6 +91,9 @@ internal static class CombinedCheck
                         if(types.Count!=5||!expected.IsEmpty||paid*free*counters==0||board.SpriteDraws==0) throw new Exception("Incomplete coverage");
                         Console.WriteLine($"forecasts={forecasts} blocked={denials} intents={intents}");
                         if(!saved.Contains("exchange") || forecasts==0 || denials==0 || !saved.Contains("intent.attack")) throw new Exception("Missing tactical feedback");
+                        Console.WriteLine("motion="+string.Join(",",saved.Where(n=>n.StartsWith("turn-")||n.StartsWith("impact-")||n=="draw-flight")));
+                        foreach(var motion in types.Keys.Select(type=>"impact-"+type).Concat(["turn-self","turn-enemy","draw-flight"]))
+                            if(!saved.Contains(motion)) throw new Exception("Missing animation "+motion);
                         Console.WriteLine("PASS combined window"); Environment.ExitCode=0; break;
                     }
                     if(!ready()) continue;

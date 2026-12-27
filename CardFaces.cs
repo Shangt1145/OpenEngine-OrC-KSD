@@ -107,12 +107,12 @@ internal sealed class CardFaces
         var def=card.Definition;
         using var paper=new SolidBrush(Color.FromArgb(239,235,211));
         using var ink=new SolidBrush(Color.FromArgb(42,43,37));
-        using var band=new SolidBrush(card.OwnerSide=="self" ? Color.FromArgb(57,80,77) : Color.FromArgb(126,60,46));
+        using var band=new SolidBrush(card.OwnerSide=="self" ? Color.FromArgb(67,70,68) : Color.FromArgb(103,79,59));
         var attack=$"{card.EffectiveAttack ?? def.BaseAttack}";
-        using var estimate=new SolidBrush(Color.FromArgb(255,149,110));
+        using var estimate=new SolidBrush(Color.FromArgb(248,193,132));
         var hp=$"{card.Health ?? card.EffectiveDefense}";
         var op=$"{card.EffectiveOpCost ?? def.BaseOpCost}";
-        using var available=new SolidBrush(Color.FromArgb(255,199,67));
+        using var available=new SolidBrush(Color.FromArgb(244,201,117));
         var unit=def.CardType=="unit";
         string badge=def.UnitType switch
         {

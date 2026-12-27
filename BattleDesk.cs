@@ -32,7 +32,7 @@ internal sealed partial class DeploymentBoard
             var entry=recent[i];
             var r=RecentSlot(i);
             Card(entry.Card,r.X,r.Y,false,0,true,r.Width/144f);
-            var color=entry.Card.OwnerSide=="self"?Mint:Danger;
+            var color=entry.Card.OwnerSide=="self"?Sand:Danger;
             Fill(new(r.X-3,r.Y,3,r.Height),color);
             if(i==hover)Outline(Rectangle.Inflate(r,2,2),Gold);
         }
@@ -79,7 +79,7 @@ internal sealed partial class DeploymentBoard
     private void Credits(int current,int maximum,int y,string side,int reserved)
     {
         int remaining=current-reserved;
-        var tint=reserved<0?Mint:new Rgba(239,164,55);
+        var tint=reserved<0?Sand:new Rgba(239,164,55);
         ref var counter=ref counters[y==0?0:1];
         if(counter.Value!=remaining)counter=(remaining,counter.Value??remaining,Now);
         float t=counter.Old==remaining?1:Smooth(Progress(Now-counter.At,.16));
@@ -103,16 +103,17 @@ internal sealed partial class DeploymentBoard
 
     private void TurnButton(bool self,bool finished)
     {
-        bool ready=self && !finished && actions.CanEndTurn;
+        bool drawing=DrawingHand;
+        bool ready=self && !drawing && !finished && actions.CanEndTurn;
         bool hover=ready && End.Contains(Pointer) && held==null && panel==0;
         bool down=hover && endPressed;
         buttonHover=float.Lerp(buttonHover,hover&&!down?1:0,ease);
         int dy=down?3:-(int)MathF.Round(buttonHover*3);
         var box=End;
         box.Offset(0,dy);
-        Fill(box,!ready?new(96,97,92):down?new(177,105,33):hover?new(237,155,66):new Rgba(217,134,50));
+        Fill(box,!ready?new(96,97,92):down?new(177,105,33):hover?new(197,143,74):new Rgba(175,117,56));
         Outline(box,ready?new(248,202,138):new(150,151,142));
-        Text(finished?"对局结束":!self?"对手回合":ready?"结束回合":"等待操作",box.X+box.Width/2,box.Y+box.Height/2,17,Paper);
+        Text(finished?"对局结束":drawing?"抽牌中":!self?"对手回合":ready?"结束回合":"等待操作",box.X+box.Width/2,box.Y+box.Height/2,17,Paper);
     }
 
     public void ScrollJournal(int delta)
@@ -147,9 +148,9 @@ internal sealed partial class DeploymentBoard
         for(int i=0;i<count;i++)
         {
             float d=i-(count-1)*.5f;
-            PaperShadow(origin.X+(640+d*55)*scale,origin.Y-(19-Math.Abs(d)*4)*scale,110*scale,154*scale,-d*.045f,3);
+            PaperShadow(origin.X+(640+d*55)*scale,origin.Y-(15-d*d*1.05f)*scale,110*scale,154*scale,-d*.056f,3);
             gpu?.Draw(BattleArt.Back,origin.X+(640+d*55)*scale,
-                origin.Y-(19-Math.Abs(d)*4)*scale,110*scale,154*scale,-d*.045f);
+                origin.Y-(15-d*d*1.05f)*scale,110*scale,154*scale,-d*.056f);
         }
         if(v.SelfDeckCount>0)
         {

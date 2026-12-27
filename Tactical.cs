@@ -4,7 +4,7 @@ using Orc.UI.Contracts;
 
 internal sealed partial class DeploymentBoard
 {
-    private static readonly Rgba Danger=new(251,108,78), Mint=new(121,232,192);
+    private static readonly Rgba Danger=new(219,157,119), Sand=new(239,218,166);
     internal UiAttackPreview? Displayed { get; private set; }
     internal int? Reserved { get; private set; }
     internal string? Blocked { get; private set; }
@@ -30,7 +30,7 @@ internal sealed partial class DeploymentBoard
             bool spent=key=="blitz" && card.Keywords.Contains("blitzSpent") ||
                 key=="ambush" && card.Keywords.Contains("ambushSpent") ||
                 key=="fury" && card.Keywords.Contains("furySpent");
-            var tint=spent?new Rgba(167,170,158):key is "guard" or "smokescreen"?Mint:Gold;
+            var tint=spent?new Rgba(167,170,158):key is "guard" or "smokescreen"?Sand:Gold;
             if(key=="smokescreen") Fill(new(x+3,y+24,106,87),new(185,203,207,74));
             int top=y+28+row++*19;
             int w=label.Length==2?35:46;
@@ -66,16 +66,16 @@ internal sealed partial class DeploymentBoard
         if(Reserved is int cost)
         {
             Fill(new(112,647,110,36),new(13,19,17,198));
-            Text(cost<0?$"退还  {-cost} K":cost==0 ? "免费行动" : $"消耗  {cost} K",167,665,17,cost>0?Gold:Mint);
+            Text(cost<0?$"退还  {-cost} K":cost==0 ? "免费行动" : $"消耗  {cost} K",167,665,17,cost>0?Gold:Sand);
         }
     }
-    private void Corners(Rectangle r,Rgba color)
+    private void Corners(Rectangle r,Rgba color,int len=18,int weight=4)
     {
         foreach(int x in new[]{r.Left-3,r.Right+3})
         foreach(int y in new[]{r.Top-3,r.Bottom+3})
         {
-            Fill(new(x-(x>r.Left?18:0),y-2,18,4),color);
-            Fill(new(x-2,y-(y>r.Top?18:0),4,18),color);
+            Fill(new(x-(x>r.Left?len:0),y-weight/2,len,weight),color);
+            Fill(new(x-weight/2,y-(y>r.Top?len:0),weight,len),color);
         }
     }
     private void Vector(Point start,Point end,Rgba color,float reveal=1,bool lockOn=false)
@@ -131,15 +131,15 @@ internal sealed partial class DeploymentBoard
             Project(target.Card!,target.Bounds,forecast.DefenderRemaining);
         }
         Corners(r,Gold);
-        var color=Blocked!=null?Danger:Displayed!=null?Mint:Gold;
+        var color=Blocked!=null?Danger:Displayed!=null?Sand:Gold;
         if(target.Card!=null) Corners(target.Bounds,color);
         Vector(new(r.X+56,r.Y+75),target.Card==null?Pointer:new(target.Bounds.X+56,target.Bounds.Y+75),color,lockOn:target.Card!=null);
         if(Displayed is {} p)
         {
             Plate(DeskPrint.Forecast,new(1080,579,180,117));
-            Fill(new(1092,582,156,3),Mint);
+            Fill(new(1092,582,156,3),Sand);
             Text("交战预估",1170,601,17,Paper);
-            Text($"打击  {p.DamageToDefender}  {(p.DefenderDies ? target.Card!.IsHq?"摧毁":"击毁":"")}",1170,634,19,Mint);
+            Text($"打击  {p.DamageToDefender}  {(p.DefenderDies ? target.Card!.IsHq?"摧毁":"击毁":"")}",1170,634,19,Sand);
             Text(p.DamageToAttacker>0?$"反击  {p.DamageToAttacker}  {(p.AttackerDies?"阵亡":"")}":"无反击伤害",1170,670,18,p.DamageToAttacker>0?Danger:Paper);
         }
         else if(Blocked!=null)
