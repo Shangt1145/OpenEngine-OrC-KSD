@@ -54,7 +54,7 @@ public sealed partial class StudioMainForm
             MenuButton("工程",("新建工程",NewProjectDialog),("打开目录",OpenProjectDirDialog),("新建 Mod",NewModInCurrent),("整包校验",CheckWholeProject)),
             MenuButton("卡包",("导出卡包",PackCurrentDialog),("安装卡包",InstallOrcpackDialog),("解包为工程",UnpackToProjectDialog)),
             MenuButton("视图",("资源树    F6",()=>ToggleSide(0)),("卡面与检查器    F7",()=>ToggleSide(2))),
-            MenuButton("编辑",("查找与替换    Ctrl+F",ShowFindReplace),("转换为 Orc",ConvertCurrentJsonToOrc),("高级试打",LaunchTrialDialog)),
+            MenuButton("编辑",("查找与替换    Ctrl+F",ShowFindReplace),("转换为 Orc",ConvertCurrentJsonToOrc),("删除当前卡牌",DeleteSelectedSourceFile),("高级试打",LaunchTrialDialog)),
             Tool("＋ 新建卡",NewCardInCurrent),Tool("校验",ValidateCurrent),Tool("保存",SaveCurrent)});
         var trial=Tool("▶   试打",RunTrial);trial.Dock=DockStyle.Right;trial.AutoSize=false;trial.Width=128;
         brand.Disposed+=(_,_)=>brand.Image?.Dispose();

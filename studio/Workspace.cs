@@ -54,12 +54,19 @@ public sealed partial class StudioMainForm
         KeyDown+=(_,e)=>{
             if(e.KeyCode is Keys.F6 or Keys.F7){ToggleSide(e.KeyCode==Keys.F6?0:2);e.SuppressKeyPress=true;}
         };
+        var treeMenu=new ContextMenuStrip();
+        treeMenu.Items.Add("删除卡牌/文件",null,(_,_)=>SafeRun(DeleteSelectedSourceFile));
+        tree.ContextMenuStrip=treeMenu;
         tree.NodeMouseClick+=(_,e)=>{
+            if(e.Button==MouseButtons.Right){if(e.Node is {} rn)tree.SelectedNode=rn;return;}
             if(e.Button!=MouseButtons.Left)return;
             if(e.Node.Tag is string path)SafeRun(()=>OpenFile(path));
             else if(e.Clicks==1)e.Node.Toggle();
         };
-        tree.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter && tree.SelectedNode?.Tag is string p)SafeRun(()=>OpenFile(p));};
+        tree.KeyDown+=(_,e)=>{
+            if(e.KeyCode==Keys.Delete && tree.SelectedNode?.Tag is string){e.SuppressKeyPress=true;SafeRun(DeleteSelectedSourceFile);}
+            else if(e.KeyCode==Keys.Enter && tree.SelectedNode?.Tag is string p)SafeRun(()=>OpenFile(p));
+        };
         _canvas.Inspect=Inspect;
         _centerTabs.SelectedIndexChanged+=(_,_)=>Inspect();
         _errorList.Visible=false;
@@ -67,6 +74,28 @@ public sealed partial class StudioMainForm
         tree.AfterCollapse+=(_,e)=>{if(e.Node is {} n)n.Text="▸  "+n.Name;};
         tree.AfterExpand+=(_,e)=>{if(e.Node is {} n)n.Text="▾  "+n.Name;};
         RenderTabs();
+    }
+    void DeleteSelectedSourceFile(){
+        var path=(tree.SelectedNode?.Tag as string)??_currentFilePath;
+        if(string.IsNullOrWhiteSpace(path)||!File.Exists(path)){Note("请先在资源树选择要删除的卡牌或文件");return;}
+        if(_service.IsReadOnlySourcePath(path)){WarnText("只读来源（官方卡/已安装卡包）不能删除。");return;}
+        var name=Path.GetFileName(path);
+        if(MessageBox.Show(this,$"确认删除 {name}？\n删除后不可恢复，牌组中引用它的卡牌会失效。","删除卡牌/文件",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+        try{
+            _service.DeleteSourceFile(path);
+            drafts.Remove(path);projects.Remove(path);
+            if(string.Equals(_currentFilePath,path,StringComparison.OrdinalIgnoreCase)){
+                _loading=true;
+                try{
+                    _currentFilePath=null;_dirty=false;_formDirty=_graphDirty=false;_graphs.Clear();
+                    _editor.Text="";_errorList.Items.Clear();_errorList.Visible=false;
+                    _centerTabs.SelectedIndex=0;UpdateTitle();
+                }finally{_loading=false;}
+            }
+            RefreshFileList();
+            _statusLabel.Text="已删除："+name;
+            Note("已删除："+name);
+        }catch(Exception ex){Warn("删除失败",ex);}
     }
     void RebuildTree(){
         tree.BeginUpdate();

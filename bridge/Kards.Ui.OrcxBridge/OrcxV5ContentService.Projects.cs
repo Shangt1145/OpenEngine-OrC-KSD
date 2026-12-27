@@ -587,6 +587,7 @@ public sealed partial class OrcxV5ContentService
             var full = Path.GetFullPath(filePath);
             if (IsReadOnlySourcePath(full)) { throw new UnauthorizedAccessException("只读来源（官方卡/已安装卡包）不可直接删除文件。"); }
             var userRoot = Path.GetFullPath(UserCardsDir) + Path.DirectorySeparatorChar;
+            string? projectRoot = null;
             var allowed = full.StartsWith(userRoot, StringComparison.OrdinalIgnoreCase);
             if (!allowed)
             {
@@ -594,6 +595,7 @@ public sealed partial class OrcxV5ContentService
                 {
                     if (File.Exists(Path.Combine(dir.FullName, ProjectMetaFileName)))
                     {
+                        projectRoot = dir.FullName;
                         var orcRoot = Path.Combine(dir.FullName, "orc") + Path.DirectorySeparatorChar;
                         allowed = full.StartsWith(orcRoot, StringComparison.OrdinalIgnoreCase);
                         break;
@@ -602,6 +604,14 @@ public sealed partial class OrcxV5ContentService
             }
             if (!allowed) { throw new UnauthorizedAccessException("只能删除我的散卡或本地工程 orc/ 目录内的源文件。"); }
             if (File.Exists(full)) { File.Delete(full); }
+            if (full.EndsWith(".orcard", StringComparison.OrdinalIgnoreCase))
+            {
+                var ownerRoot = full.StartsWith(userRoot, StringComparison.OrdinalIgnoreCase) ? UserCardsDir : projectRoot;
+                if (!string.IsNullOrEmpty(ownerRoot))
+                {
+                    ClearCardArtFile(ownerRoot!, Path.GetFileNameWithoutExtension(full));
+                }
+            }
         }
     }
 
