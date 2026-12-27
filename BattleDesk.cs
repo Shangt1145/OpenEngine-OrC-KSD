@@ -46,8 +46,8 @@ internal sealed partial class DeploymentBoard
     {
         int remaining=current-reserved;
         var tint=reserved<0?Mint:remaining>0?Gold:Paper;
-        Fill(new(0,y+11,173,84),new(13,19,17,132));
-        Fill(new(0,y+11,4,84),y==0?Danger:Mint);
+        Plate(DeskPrint.Meter,new(-6,y+11,173,84));
+        Fill(new(0,y+22,4,60),y==0?Danger:Mint);
         ref var counter=ref counters[y==0?0:1];
         if(counter.Value!=remaining)counter=(remaining,counter.Value??remaining,Now);
         float t=counter.Old==remaining?1:Smooth(Progress(Now-counter.At,.16));
@@ -67,18 +67,29 @@ internal sealed partial class DeploymentBoard
         }
     }
 
+    private bool endPressed;
+    private float buttonHover;
+    private void Plate(Texture texture,Rectangle rect,int offset=0,float lift=2)
+    {
+        var p=ScreenPoint(rect.X+rect.Width/2,rect.Y+rect.Height/2+offset);
+        PaperShadow(p.X,p.Y,rect.Width*scale,rect.Height*scale,0,lift);
+        gpu?.Draw(texture,p.X,p.Y,rect.Width*scale,rect.Height*scale);
+    }
+
     private void TurnButton(bool self,bool finished)
     {
         bool ready=self && !finished && actions.CanEndTurn;
-        bool hover=ready && End.Contains(Pointer) && panel==0;
-        var face=ready?(hover?new Rgba(255,218,129):new Rgba(227,179,91)):new Rgba(43,47,43,221);
-        Fill(new(End.X+3,End.Y+5,End.Width,End.Height),new(9,9,8,130));
-        Fill(End,face);
-        var ink=ready?Ink:Paper;
-        Outline(Rectangle.Inflate(End,-4,-4),new(ink.R,ink.G,ink.B,130));
-        Text(finished?"对局结束":!self?"敌方行动":ready?"结束回合":"等待操作",ready?1172:1181,463,18,ink);
+        bool hover=ready && End.Contains(Pointer) && held==null && panel==0;
+        bool down=hover && endPressed;
+        buttonHover=float.Lerp(buttonHover,hover&&!down?1:0,ease);
+        int dy=down?3:-(int)MathF.Round(buttonHover*3);
+        var baseColor=ready?new Rgba(104,55,18):new Rgba(36,34,28);
+        Fill(new(End.X+3,End.Y+8,End.Width-6,End.Height-4),baseColor);
+        Plate(!ready?DeskPrint.Grey:down?DeskPrint.Down:DeskPrint.Amber,End,dy,down?1:3+buttonHover*3);
+        var ink=ready?new Rgba(54,34,18):Paper;
+        Text(finished?"对局结束":!self?"敌方行动":ready?"结束回合":"等待操作",ready?1172:1181,463+dy,19,ink);
         if(ready)
-            for(int j=-6;j<=6;j++) Fill(new(1223-Math.Abs(j)+(hover?3:0),463+j,4,1),ink);
+            for(int j=-6;j<=6;j++) Fill(new(1223-Math.Abs(j)+(int)(buttonHover*4),463+j+dy,4,1),ink);
     }
 
     public void ScrollJournal(int delta)
@@ -92,9 +103,12 @@ internal sealed partial class DeploymentBoard
         for(int i=0;i<count;i++)
         {
             float d=i-(count-1)*.5f;
+            PaperShadow(origin.X+(640+d*51)*scale,origin.Y-(13-Math.Abs(d)*4)*scale,110*scale,154*scale,-d*.045f,3);
             gpu?.Draw(BattleArt.Back,origin.X+(640+d*51)*scale,
                 origin.Y-(13-Math.Abs(d)*4)*scale,110*scale,154*scale,-d*.045f);
         }
+        if(v.SelfDeckCount>0)
+            PaperShadow(origin.X+1205*scale,origin.Y+701*scale,110*scale,154*scale,.70f,10);
         if(v.SelfDeckCount>0)
             for(int i=0;i<4;i++)
                 gpu?.Draw(BattleArt.Back,origin.X+(1205+i*2)*scale,origin.Y+(701-i*2)*scale,110*scale,154*scale,.70f);
@@ -130,7 +144,8 @@ internal sealed partial class DeploymentBoard
         }
         Text($"回合  {v.Turn}",1143,33,17,Paper);
         var book=Diary.Contains(Pointer)||panel==1?Gold:Paper;
-        Fill(Diary,new(21,26,22,180));
+        Plate(DeskPrint.Book,Diary);
+        Plate(DeskPrint.Menu,new(1212,14,40,36));
         for(int i=-1;i<=1;i++)
         {
             Fill(new(39,132+i*5,13,2),book);

@@ -121,14 +121,9 @@ internal sealed class CardFaces
         };
         if (card.IsHq)
         {
-            g.Clear(paper.Color);
-            g.FillRectangle(band,10,10,480,110);
-            DrawText(g,"指挥部",new(0,10,500,110),68,paper);
-            using var map=Image.FromFile(BattleArt.Map);
-            g.DrawImage(map,10,120,480,570);
-            g.FillEllipse(paper,125,380,250,250);
-            g.DrawEllipse(Pens.Black,136,391,228,228);
-            DrawText(g,hp,new(0,370,500,300),182,preview ? band : ink);
+            DeskPrint.Headquarters(g,card.OwnerSide=="self",card.Health??card.EffectiveDefense);
+            DrawText(g,"指 挥 部",new(100,14,365,88),60,paper);
+            Number(g,hp,new(155,448,190,125),preview ? estimate : paper);
             return;
         }
 

@@ -223,6 +223,7 @@ internal sealed partial class DeploymentBoard
     }
     public void Cancel()
     {
+        endPressed=false;
         panel=0;
         if (held != null && fromHand && Pointer.X>=0 && Pointer.Y>=0)
             positions[held.Uid] = new(DragCenter.X-72,DragCenter.Y-101);
@@ -254,7 +255,11 @@ internal sealed partial class DeploymentBoard
         Move(p);
         if (attacking != null && Now-attackTime < flight+.18) return null;
         if (PanelPress(out var command)) return command;
-        if (End.Contains(Pointer)) return actions.CanEndTurn?new EndTurn():null;
+        if(End.Contains(Pointer))
+        {
+            endPressed=actions.CanEndTurn && held==null;
+            return null;
+        }
         var slot = Hit();
         if(slot.Card==null)
         {
@@ -268,7 +273,10 @@ internal sealed partial class DeploymentBoard
             pickedUp = Now;
             pickupZoom = inspected == card.Uid ? previewZoom : 1;
             pickupOrigin = inspected == card.Uid ? previewCenter : new(slot.Bounds.X+72,slot.Bounds.Y+101);
-            grab=new(Pointer.X-pickupOrigin.X,Pointer.Y-pickupOrigin.Y);
+            // Pull a grabbed card towards its centre so its fan overlap cannot
+            // turn into a large cursor offset on a fast drag.
+            grab=new(Math.Clamp((Pointer.X-pickupOrigin.X)/3,-20,20),
+                Math.Clamp((Pointer.Y-pickupOrigin.Y)/3,-24,24));
             lastDrag=Now;
             tilt = desiredTilt = 0;
         }
@@ -278,6 +286,11 @@ internal sealed partial class DeploymentBoard
     public UiCommand? Release(Point p)
     {
         Move(p);
+        if(endPressed)
+        {
+            endPressed=false;
+            return End.Contains(Pointer) && panel==0 && actions.CanEndTurn?new EndTurn():null;
+        }
         var card = held;
         if (card == null) return null;
         Cancel();
@@ -324,21 +337,30 @@ internal sealed partial class DeploymentBoard
         gpu?.Draw(texture,p.X,p.Y,texture.Width,texture.Height*squash);
     }
 
+    private void PaperShadow(float cx,float cy,float w,float h,float angle,float height,float alpha=1)
+    {
+        float lift=height*scale;
+        float blur=lift*1.32f+6*scale;
+        gpu?.Draw(shadow,cx+lift*.72f,cy+lift*1.12f,w*1.11f+blur,h*1.11f+blur,angle,
+            new Rgba(15,9,4,(byte)(156*alpha)));
+        if(height<5)
+            gpu?.Draw(null,cx+1.5f*scale,cy+2.4f*scale,w,h,angle,new Rgba(10,6,3,(byte)(175*alpha)));
+    }
+
     private void Card(UiCardView card,int x,int y,bool active,float angle=0,bool full=false,float zoom=1,float flip=1,float opacity=1)
     {
         float w=(full ? 144 : 112)*zoom*scale;
         float h=(full ? 202 : 150)*zoom*scale;
         float cx=origin.X+x*scale+w/2, cy=origin.Y+y*scale+h/2;
         w*=Math.Max(.018f,Math.Abs(flip));
-        float lift=held?.Uid==card.Uid || zoom>1 ? 13 : 3;
-        float spread=lift*scale*1.45f;
-        gpu?.Draw(shadow,cx+lift*scale*.45f,cy+lift*scale,w*1.10f+spread,h*1.10f+spread,
-            angle,new Rgba(6,9,10,(byte)(148*opacity)));
+        bool raised=held?.Uid==card.Uid || zoom>1 || inspected==card.Uid && full;
+        float lift=raised ? Math.Min(18,9*zoom) : 2.5f;
+        PaperShadow(cx,cy,w,h,angle,lift,opacity);
         if(active)
         {
             var tone=full ? Gold : Mint;
-            gpu?.Draw(null,cx,cy,w+10*scale,h+10*scale,angle,new Rgba(tone.R,tone.G,tone.B,50));
-            gpu?.Draw(null,cx,cy,w+4*scale,h+4*scale,angle,tone);
+            gpu?.Draw(shadow,cx,cy,w+24*scale,h+24*scale,angle,new Rgba(tone.R,tone.G,tone.B,(byte)(96*opacity)));
+            gpu?.Draw(null,cx,cy,w+4*scale,h+4*scale,angle,new Rgba(tone.R,tone.G,tone.B,(byte)(255*opacity)));
         }
         if (flip<0)
         {
@@ -490,7 +512,7 @@ internal sealed partial class DeploymentBoard
             }
             if (hover.Card != null && next != null)
             {
-                var progress=(float)Math.Clamp((clock.Elapsed.TotalSeconds-hoverStart)/.18,0,1);
+                float progress=Progress(Now-hoverStart,.155);
                 float t=1-MathF.Pow(1-progress,3);
                 if(hover.Hand)
                 {
@@ -499,20 +521,22 @@ internal sealed partial class DeploymentBoard
                     Card(hover.Card,hover.Bounds.X,raisedY,hover.Card.CanPlayCard,angle*(1-t),true);
                     previewCenter=new(hover.Bounds.X+72,raisedY+101);
                     previewZoom=1;
-                    if(progress<1) return;
+                    float reveal=Smooth(Progress(Now-hoverStart-.095,.115));
+                    if(reveal<=0) return;
+                    int px=hover.Bounds.X<568?Math.Max(710,hover.Bounds.Right+18):Math.Min(210,hover.Bounds.Left-378);
+                    float size=2.5f-.18f*(1-reveal);
+                    Card(hover.Card,Math.Clamp(px,14,906)+(int)(72*(2.5f-size)),105+(int)(24*(1-reveal)),
+                        hover.Card.CanPlayCard,0,true,size,1,reveal);
+                    return;
                 }
-                float zoom=hover.Hand?2.5f:.78f*(1-t)+2.5f*t;
-                int tx=hover.Hand ? (hover.Bounds.X<568?Math.Max(710,hover.Bounds.Right+18):Math.Min(210,hover.Bounds.Left-378)) :
-                    hover.Bounds.X<640 ? hover.Bounds.Right+20 : hover.Bounds.Left-380;
-                int ty=hover.Hand ? 105 : hover.Bounds.Y-176;
+                float zoom=float.Lerp(.78f,2.5f,t);
+                int tx=hover.Bounds.X<640 ? hover.Bounds.Right+20 : hover.Bounds.Left-380;
+                int ty=hover.Bounds.Y-176;
                 int x=(int)float.Lerp(hover.Bounds.X,Math.Clamp(tx,14,906),t);
                 int y=(int)float.Lerp(hover.Bounds.Y,Math.Clamp(ty,12,202),t);
-                if(!hover.Hand)
-                {
-                    previewZoom=zoom;
-                    previewCenter=new(x+(int)(72*zoom),y+(int)(101*zoom));
-                }
-                Card(hover.Card,x,y,hover.Hand && hover.Card.CanPlayCard,0,true,zoom);
+                previewZoom=zoom;
+                previewCenter=new(x+(int)(72*zoom),y+(int)(101*zoom));
+                Card(hover.Card,x,y,false,0,true,zoom);
             }
             return;
         }
@@ -533,7 +557,7 @@ internal sealed partial class DeploymentBoard
                 return;
             }
             if(held.Definition.CardType=="counter") Text(held.IsCounterArmed?"解除反制":"武装反制",640,250,18,Gold);
-            float t=Smooth(Progress(Now-pickedUp,.115));
+            float t=1-MathF.Pow(1-Progress(Now-pickedUp,.105),3);
             tilt=float.Lerp(tilt,desiredTilt,ease);
             desiredTilt*=MathF.Sqrt(1-ease);
             float zoom=float.Lerp(pickupZoom,1.05f,t);

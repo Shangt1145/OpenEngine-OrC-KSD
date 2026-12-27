@@ -33,7 +33,23 @@ internal static class BattleFiles
             g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
             g.DrawString(text,font,brush,2,2);
         }
-        return TextureOf(bmp);
+        // Centre the actual ink, excluding the font's asymmetric line padding.
+        // Even dimensions keep texel centres aligned at integer HUD positions.
+        var label=TextureOf(bmp);
+        int left=bmp.Width,right=-1,top=bmp.Height,bottom=-1;
+        for(int y=0;y<bmp.Height;y++)
+        for(int x=0;x<bmp.Width;x++)
+        {
+            if(label.Pixels[4*(y*bmp.Width+x)+3]==0)continue;
+            left=Math.Min(left,x); right=Math.Max(right,x);
+            top=Math.Min(top,y); bottom=Math.Max(bottom,y);
+        }
+        if(right<0)return label;
+        int width=(right-left+6)&~1,height=(bottom-top+6)&~1;
+        var pixels=new byte[4*width*height];
+        for(int y=top;y<=bottom;y++)
+            Buffer.BlockCopy(label.Pixels,4*(y*bmp.Width+left),pixels,4*((y-top+2)*width+2),4*(right-left+1));
+        return new Texture(width,height,pixels);
     }
 
     internal static Texture TextureOf(Bitmap bitmap)

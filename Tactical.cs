@@ -116,8 +116,8 @@ internal sealed partial class DeploymentBoard
         var target=slots.LastOrDefault(s=>s.Bounds.Contains(Pointer) && s.Card.OwnerSide=="enemy");
         foreach(var s in slots.Where(s=>s.Card.OwnerSide=="enemy"))
         {
-            if(Forecast(held!.Uid,s.Card.Uid)!=null) Corners(s.Bounds,Mint);
-            else Fill(s.Bounds,new(23,29,29,100));
+            // The card pass already outlines legal targets. Keep brackets for the lock.
+            if(Forecast(held!.Uid,s.Card.Uid)==null) Fill(s.Bounds,new(23,29,29,100));
         }
         if(Displayed is {} forecast)
         {
@@ -136,16 +136,16 @@ internal sealed partial class DeploymentBoard
         Vector(new(r.X+56,r.Y+75),target.Card==null?Pointer:new(target.Bounds.X+56,target.Bounds.Y+75),color,lockOn:target.Card!=null);
         if(Displayed is {} p)
         {
-            Fill(new(1080,579,180,117),Ink);
-            Fill(new(1080,579,180,3),Mint);
+            Plate(DeskPrint.Forecast,new(1080,579,180,117));
+            Fill(new(1092,582,156,3),Mint);
             Text("交战预估",1170,601,17,Paper);
             Text($"打击  {p.DamageToDefender}  {(p.DefenderDies ? target.Card!.IsHq?"摧毁":"击毁":"")}",1170,634,19,Mint);
             Text(p.DamageToAttacker>0?$"反击  {p.DamageToAttacker}  {(p.AttackerDies?"阵亡":"")}":"无反击伤害",1170,670,18,p.DamageToAttacker>0?Danger:Paper);
         }
         else if(Blocked!=null)
         {
-            Fill(new(1080,579,180,117),Ink);
-            Fill(new(1080,579,180,3),Danger);
+            Plate(DeskPrint.Forecast,new(1080,579,180,117));
+            Fill(new(1092,582,156,3),Danger);
             Text("无法攻击",1170,600,17,Danger);
             for(int i=0;i<Blocked.Length;i+=12)
                 Text(Blocked.Substring(i,Math.Min(12,Blocked.Length-i)),1170,625+20*(i/12),14,Paper);

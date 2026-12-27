@@ -11,7 +11,7 @@
     <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="../OrC-KSD.Godot/proto/assets/battle/card-back-v2.png;../OrC-KSD.Godot/proto/assets/battle/hq-map-v2.png" Link="Battle/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../OrC-KSD.Godot/proto/assets/battle/tabletop-v2.png;../OrC-KSD.Godot/proto/assets/battle/card-back-v2.png;../OrC-KSD.Godot/proto/assets/battle/hq-map-v2.png" Link="Battle/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../OrC-KSD.Godot/proto/art/original-cosmetics/native/T_nui-board-render-default-2048.png;../OrC-KSD.Godot/proto/art/original-cosmetics/models/BritishBroadieHelmetMK1-*.model.bin;../OrC-KSD.Godot/proto/art/original-cosmetics/models/USA_Kabar_Knife-*.model.bin;../OrC-KSD.Godot/proto/assets/cardface/fonts/SourceHanSansCN-*.otf;../OrC-KSD.Godot/proto/assets/cardface/fonts/Roboto-Black.ttf" Link="Battle/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="FieldFrame.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../OrC-KSD.Godot/proto/assets/cardface/astral/*.png" Link="Astral/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

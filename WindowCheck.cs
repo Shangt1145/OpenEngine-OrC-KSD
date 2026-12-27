@@ -95,6 +95,14 @@ internal static class WindowCheck
                 Click(1010,190);
                 if(board.ConfirmingConcede) throw new InvalidOperationException("Dismiss failed");
                 Console.WriteLine("PASS journal and concede cancellation");
+                var turnBefore=feed.CurrentView!.Turn;
+                Mouse(0x201,1187,463);
+                Mouse(0x200,1030,400);
+                Mouse(0x202,1030,400);
+                await Task.Delay(160,timeout.Token);
+                if(feed.IsSubmitting || feed.CurrentView?.Turn!=turnBefore || timeline.Busy)
+                    throw new InvalidOperationException("Turn ended despite release outside button");
+                Console.WriteLine("PASS end turn drag-out cancellation");
                 // Reapply the scripted position on frames without moving the user's OS cursor.
                 var frame=window.OnFrame;
                 var point=board.ScreenPoint(475,667);
