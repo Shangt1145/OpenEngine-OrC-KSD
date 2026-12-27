@@ -315,10 +315,8 @@ internal sealed partial class DeploymentBoard
             if (card.Definition.CardType=="unit")
             {
                 if (!Support.Contains(Pointer)) return null;
-                int index=slots.Count(s=>!s.Hand && !s.Card.IsHq && s.Card.OwnerSide=="self" &&
-                    s.Card.Zone=="support" && s.Bounds.X+s.Bounds.Width/2<Pointer.X);
                 releasePose=(card.Uid,Point.Round(dragVisual),tilt);
-                return new PlayCard(card.Uid,index);
+                return new PlayCard(card.Uid,SupportSlotAt(Pointer));
             }
             var candidates=actions.OrderTargets.FirstOrDefault(o=>o.Uid==card.Uid);
             if (target!=null && candidates?.TargetUids.Contains(target.Uid)==true)
@@ -398,16 +396,55 @@ internal sealed partial class DeploymentBoard
         return source.OrderBy(c=>{int i=order.IndexOf(c.Uid);return i<0?int.MaxValue:i;});
     }
 
-    private void Row(IEnumerable<UiCardView> source,int y,bool hand=false)
+    // 支援阵线固定 5 槽：0/1 在总部左侧，总部居中，3/4 在总部右侧。
+    private static float SupportSlotRelative(int slot) => slot switch { 0 => -2f, 1 => -1f, 3 => 1f, 4 => 2f, _ => 0f };
+
+    private int SupportSlotAt(Point p)
+    {
+        var occupied = new HashSet<int>(slots.Where(s => !s.Hand && s.Card.OwnerSide == "self" &&
+            s.Card.Zone == "support" && !s.Card.IsHq).Select(s => s.Card.SlotIndex));
+        int best = -1;
+        float bestDistance = float.MaxValue;
+        foreach (var slot in new[] { 0, 1, 3, 4 })
+        {
+            if (occupied.Contains(slot)) continue;
+            float distance = MathF.Abs(p.X - (640f + SupportSlotRelative(slot) * 119f));
+            if (distance < bestDistance) { bestDistance = distance; best = slot; }
+        }
+        if (best >= 0) return best;
+        foreach (var slot in new[] { 0, 1, 3, 4 })
+        {
+            float distance = MathF.Abs(p.X - (640f + SupportSlotRelative(slot) * 119f));
+            if (distance < bestDistance) { bestDistance = distance; best = slot; }
+        }
+        return best < 0 ? 0 : best;
+    }
+
+    private void Row(IEnumerable<UiCardView> source,int y,bool hand=false,bool support=false)
     {
         var cards=source.ToArray();
-        float gap=Math.Min(119f,790f/Math.Max(1,cards.Length-1));
+        float gap=support ? 119f : Math.Min(119f,790f/Math.Max(1,cards.Length-1));
         for (int i=0;i<cards.Length;i++)
         {
             var card=cards[i];
             if (!hand && stagedDeath.Contains(card.Uid)) continue;
             if (stagedHealth.TryGetValue(card.Uid,out int shown)) card=card with { Health=shown };
-            float relative=i-(cards.Length-1)*.5f;
+            float relative;
+            if (support)
+            {
+                relative = card.IsHq ? 0f : card.SlotIndex switch
+                {
+                    0 => -2f,
+                    1 => -1f,
+                    3 => 1f,
+                    4 => 2f,
+                    _ => i - (cards.Length - 1) * .5f,
+                };
+            }
+            else
+            {
+                relative = i - (cards.Length - 1) * .5f;
+            }
             var rest=hand ? Fan(i,cards.Length) : new PointF(584+relative*gap,y);
             // Make room before the new card reaches the fan.
             if(hand && DrawingHand && cueResult!=null)
@@ -648,10 +685,10 @@ internal sealed partial class DeploymentBoard
         var front=units.Where(c=>c.Zone=="frontline").ToArray();
         Desk(view,front.FirstOrDefault()?.OwnerSide);
         Row(Formation(units.Where(c=>c.OwnerSide=="enemy" && c.Zone!="frontline"),false)
-            .Concat(new[]{view.EnemyHq}.OfType<UiCardView>()),82);
+            .Concat(new[]{view.EnemyHq}.OfType<UiCardView>()),82,false,true);
         Row(front,273);
         Row(Formation(units.Where(c=>c.OwnerSide=="self" && c.Zone!="frontline"),true)
-            .Concat(new[]{view.SelfHq}.OfType<UiCardView>()),443);
+            .Concat(new[]{view.SelfHq}.OfType<UiCardView>()),443,false,true);
         Row(view.SelfHand.Where(c=>!spentCards.Contains(c.Uid) && !stagedDeployments.ContainsKey(c.Uid)),628,true);
         handIds.Clear();
         foreach (var c in view.SelfHand) handIds.Add(c.Uid);
