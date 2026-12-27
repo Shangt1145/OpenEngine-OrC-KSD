@@ -42,6 +42,14 @@ internal static class EntryCheck
             if(result==0) Console.WriteLine("ENTRY OK DIY deploy lethal, settlement, rematch twice");
             return result;
         }
-        finally {if(Directory.Exists(root)) Directory.Delete(root,true);}
+        finally
+        {
+            // WebView2 can keep its profile databases open briefly after the last form closes.
+            for(int attempt=0;Directory.Exists(root);attempt++)
+            {
+                try { Directory.Delete(root,true); break; }
+                catch(IOException) when(attempt<40) { Thread.Sleep(125); }
+            }
+        }
     }
 }

@@ -554,7 +554,7 @@ internal sealed partial class CollectionWebPrototype
                         await EvalAsync(webView, """
                             (() => {
                               const card=document.querySelector('.card');
-                              for(let i=0;i<12;i++)card.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
+                              for(let i=0;i<12;i++)card.click();
                               card.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}));
                               document.getElementById('deckName').value='试打演习';
                             })()
@@ -794,16 +794,49 @@ internal sealed partial class CollectionWebPrototype
             """);
         await Task.Delay(150);
 
-        // 6) 选牌 / 双击加入 / 保存牌组 / 删除牌组（走真实 bridge 持久化）
-        await EvalAsync(webView, """
-            (() => {
-              const cards = document.querySelectorAll('.card');
-              cards[0].click();
-              document.getElementById('addToDeck').click();
-              cards[1].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-            })();
-            """);
-        await Task.Delay(200);
+        // Exercise WebView hit testing and generated compatibility clicks.
+        async Task Gesture(int index, bool drop, bool cancel=false)
+        {
+            var pos=JsonNode.Parse(await EvalAsync(webView,$$"""
+                (()=>{const el=document.querySelectorAll('.card')[{{index}}];
+                  el.scrollIntoView({block:'nearest'});
+                  const r=el.getBoundingClientRect(),d=document.querySelector('.deck-list').getBoundingClientRect();
+                  return [r.x+r.width/2,r.y+r.height/2,d.x+d.width/2,d.y+d.height/2]})()
+                """))!.AsArray();
+            double x=pos[0]!.GetValue<double>(),y=pos[1]!.GetValue<double>();
+            async Task Input(string kind,object args) =>
+                await webView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input."+kind,JsonSerializer.Serialize(args));
+            if(!offline){
+                foreach(string type in new[]{"mousePressed","mouseReleased"})
+                    await Input("dispatchMouseEvent",new{type,x,y,button="left",clickCount=1});
+                return;
+            }
+            async Task Touch(string type,double tx,double ty) =>
+                await Input("dispatchTouchEvent",new{type,touchPoints=type=="touchEnd"?Array.Empty<object>():new object[]{new{x=tx,y=ty}}});
+            await Touch("touchStart",x,y);
+            if(drop){
+                await Touch("touchMove",x+32,y);
+                await Touch("touchMove",cancel?x+48:pos[2]!.GetValue<double>(),pos[3]!.GetValue<double>());
+            }
+            await Touch("touchEnd",0,0);
+            await Task.Delay(55);
+        }
+        if(offline){
+            await Gesture(0,false);
+            await Gesture(0,true,true);
+            if(await EvalAsync(webView,"window.__orcDebug().deck.length")!="0")
+                throw new Exception("Mobile tap or cancelled drag added a card");
+        }
+        await Gesture(0,true);
+        if(await EvalAsync(webView,"window.__orcDebug().deck.length")!="1")
+            throw new Exception("First click or drop did not add exactly one card");
+        await Gesture(0,true);
+        await EvalAsync(webView,"document.querySelector('.card').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
+        if(await EvalAsync(webView,"window.__orcDebug().deck.length")!="2")
+            throw new Exception("Repeat click count mismatch");
+        await EvalAsync(webView,"document.querySelector('.deck-row').click()");
+        await Gesture(1,true);
+        Console.WriteLine(offline?"PASS tap=0 cancelled=0 drop=1 repeat=2 remove=1":"PASS single=1 repeat=2 dblclickExtra=0 remove=1");
         var deckDebug = await DebugAsync(webView);
         var deckCount = (deckDebug["deck"] as JsonArray)?.Count ?? 0;
         if (deckCount != 2) { throw new InvalidOperationException($"加入牌组失败：deck={deckCount}"); }
@@ -873,12 +906,9 @@ internal sealed partial class CollectionWebPrototype
         if (layout != "wide" || cols!=4) { throw new InvalidOperationException($"横屏未切到四列布局：{layout}"); }
         await EvalAsync(webView, "document.getElementById('toast').hidden = true");
         await Task.Delay(120);
-        await EvalAsync(webView,"""
-            (()=>{const name=document.getElementById('deckName');name.value='联合演习';name.dispatchEvent(new Event('input'));
-            for(const card of Array.from(document.querySelectorAll('.card')).slice(0,12))
-                card.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
-            document.getElementById('toast').hidden=true;})()
-            """);
+        await EvalAsync(webView,"document.getElementById('deckName').value='联合演习';document.getElementById('toast').hidden=true;");
+        for(int i=0;i<8;i++)await Gesture(i,true);
+        await EvalAsync(webView,"document.getElementById('gridWrap').scrollTop=0;document.getElementById('magnifier').hidden=true;");
         await Task.Delay(250);
         if(await EvalAsync(webView,"document.querySelectorAll('.deck-row').length>=8 && document.querySelector('.side').getBoundingClientRect().left > innerWidth*0.7")!="true")
             throw new Exception("横屏牌表未正确显示");

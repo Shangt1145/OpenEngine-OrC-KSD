@@ -58,8 +58,10 @@
     toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2200);
   }
 
+  const mobile=Boolean(window.orcSnapshot || window.OrcHost);
   const landscape=matchMedia('(orientation:landscape)');
   const panel=$('app');
+  panel.classList.toggle('androidHost',Boolean(window.OrcHost));
   function toggle(mode){
     panel.dataset.panel=panel.dataset.panel===mode?'':mode;
   }
@@ -74,6 +76,19 @@
   $('sortie').textContent='出战';
   const deckTitle=document.createElement('button');deckTitle.id='deckTitle';deckTitle.onclick=()=>toggle('manage');
   deckPanel.prepend(deckTitle);
+  const curve=document.createElement('div');
+  curve.className='costCurve';
+  deckTitle.after(curve);
+  for(let i=0;i<10;i++){
+    const bar=document.createElement('button');
+    bar.type='button';bar.textContent=i===9?'9+':i;
+    bar.onclick=()=>$('fee'+i).click();
+    curve.append(bar);
+  }
+  const hint=mobile?'拖至右侧加入 · 轻点预览':'单击或拖入加牌 · 右键减牌';
+  panel.querySelector('.hint').textContent=hint;
+  const guide=document.createElement('div');guide.className='deckGuide';guide.textContent=hint;
+  deckPanel.insertBefore(guide,footer);
   const refreshTitle=()=>deckTitle.textContent=deckNameInput.value||'新建牌组';
   deckNameInput.addEventListener('input',refreshTitle);
   function computeLayout() {
@@ -81,9 +96,16 @@
       document.body.dataset.layout='wide';
       cols=4;
       const width=gridWrap.clientWidth||innerWidth*.78;
-      padX=Math.round(width*.079);padY=Math.round(innerHeight*.05);gap=Math.round(width*.048);
-      cardW=Math.floor((width-2*padX-3*gap)/4);cardH=Math.round(cardW*1.402);
-      rowH=cardH+Math.round(width*.066);return;
+      // Reserve space under both rows for the copy counters on wide phones.
+      padY=Math.round(innerHeight*.032);
+      const space=Math.max(20,Math.round(innerHeight*.068));
+      const usableHeight=gridWrap.clientHeight || innerHeight*.91;
+      const heightLimit=Math.floor((usableHeight-padY*2-space*2)/2/1.402);
+      cardW=Math.min(Math.floor(width*.18),Math.max(86,heightLimit));
+      cardH=Math.round(cardW*1.402);
+      gap=Math.round((width-4*cardW)/5);
+      padX=gap;
+      rowH=cardH+space;return;
     }
     const compact = window.innerWidth <= 760;
     document.body.dataset.layout = compact ? 'compact' : 'wide';
@@ -180,6 +202,7 @@
     img = document.createElement('img');
     img.draggable = false;
     img.alt = '';
+    img.draggable=false;
     img.decoding = 'async';
     img.loading = 'lazy';
     img.src = collectionStore.art(id);
@@ -199,7 +222,7 @@
   }
 
   function releaseCardEl(el) {
-    el.onpointerenter = el.onpointerleave = el.onpointerup = el.ondblclick = null;
+    el.onpointerenter = el.onpointerleave = null;
     el.oncontextmenu = el.ondragstart = el.ondragend = null;
     el.remove();
     if (cardPool.length < 160) { cardPool.push(el); }
@@ -210,7 +233,7 @@
     const body=rules(c);
     el.dataset.id = c.id;
     el.dataset.type = c.type;
-    el.draggable=true;
+    el.draggable=!mobile;
     const artMarkup = c.art ? '<div class="illustration"></div>' : `<div class="illustration">${esc(label(c.unit)||typeLabel[c.type])}</div>`;
     el.innerHTML=`<div class="face ${unit?'unit':c.type==='counter'?'counter':'order'}">
       ${artMarkup}
@@ -223,9 +246,7 @@
       const holder = el.querySelector('.illustration');
       if (holder) { holder.replaceChildren(artImage(c.id)); }
     }
-    let touchTime=0;
-    el.onpointerenter=e=>{
-      if(e.pointerType==='touch'||e.buttons||document.body.classList.contains('dragging'))return;
+    function preview(){
       const r=el.getBoundingClientRect();
       magnifier.replaceChildren(el.firstElementChild.cloneNode(true));
       const caption=document.createElement('p');caption.textContent=body;
@@ -235,13 +256,19 @@
       magnifier.style.left=Math.max(4,r.right+w+16<innerWidth?r.right+10:r.left-w-10)+'px';
       magnifier.style.top=Math.max(4,Math.min(innerHeight-magnifier.offsetHeight-6,r.top-60))+'px';
     };
-    el.onpointerup=e=>{
-      if(e.pointerType==='touch'){touchTime=Date.now();selectCard(c.id);addToDeck(c.id);}
+    el.onpointerenter=e=>{
+      if(!mobile && e.pointerType==='mouse' && !e.buttons && !document.body.classList.contains('dragging')) preview();
     };
-    el.ondblclick=e=>{if(Date.now()-touchTime<500)e.stopPropagation();};
+    el.onclick=e=>{
+      if(suppressTap || e.button!==0 || gesture || e.defaultPrevented)return;
+      selectCard(c.id);
+      if(mobile || e.pointerType==='touch' || e.sourceCapabilities?.firesTouchEvents)preview();
+      else addToDeck(c.id);
+    };
     el.onpointerleave=()=>magnifier.hidden=true;
-    el.oncontextmenu=e=>{e.preventDefault();removeFromDeck(c.id);};
+    el.oncontextmenu=e=>{e.preventDefault();if(!mobile && !gesture && !e.sourceCapabilities?.firesTouchEvents)removeFromDeck(c.id);};
     el.ondragstart=e=>{
+      if(gesture){e.preventDefault();return;}
       magnifier.hidden=true;
       e.dataTransfer.setData('application/x-orc-card',c.id);
       e.dataTransfer.effectAllowed='copy';document.body.classList.add('dragging');
@@ -304,6 +331,7 @@
   }
 
   function selectCard(id) {
+    if(selectedId===id)return;
     selectedId = id;
     for (const [cid, el] of renderedEls) {
       el.classList.toggle('selected', cid === id);
@@ -336,7 +364,8 @@
         <button id="addToDeck" class="btn-primary" type="button">加入牌组 +</button>
         <button id="removeFromDeck" class="btn-ghost" type="button">移除一张</button>
       </div>`;
-    $('addToDeck').addEventListener('click', () => addToDeck(c.id));
+    if(mobile)$('addToDeck').remove();
+    else $('addToDeck').addEventListener('click', () => addToDeck(c.id));
     $('removeFromDeck').addEventListener('click', () => removeFromDeck(c.id));
   }
 
@@ -389,7 +418,9 @@
     if (!c) { return; }
     deck.push(id);
     renderDeck();
-    toast(`已加入：${c.name}（共 ${deck.length} 张）`);
+    const row=deckListEl.querySelector('.deck-row[data-id="'+CSS.escape(id)+'"]');
+    row?.scrollIntoView({block:'nearest'});
+    row?.animate([{filter:'brightness(1.8)'},{filter:'brightness(1)'}],{duration:240});
   }
 
   function removeFromDeck(id) {
@@ -406,25 +437,45 @@
     for (const id of deck) { ownedCounts.set(id, (ownedCounts.get(id) || 0) + 1); }
     for(const [id,el] of renderedEls)el.dataset.owned=String(ownedCounts.get(id) || 0);
     deckCountEl.textContent = `${deck.length} 张`;
+    const bins=Array(10).fill(0);
+    for(const id of deck)bins[Math.max(0,Math.min(9,cardMap.get(id)?.cost??0))]++;
+    const peak=Math.max(1,...bins);
+    bins.forEach((n,i)=>{
+      const b=curve.children[i];
+      b.style.setProperty('--amount',(n/peak*92)+'%');
+      b.title=b.textContent+' K · '+n+' 张';
+    });
     if (!deck.length) {
-      deckListEl.innerHTML = '<div class="deck-empty">点按、双击或拖入卡牌</div>';
+      deckListEl.innerHTML = '<div class="deck-empty">从左侧挑选卡牌</div>';
       return;
     }
-    const rows = [];
+    const existing=new Map([...deckListEl.querySelectorAll('.deck-row')].map(row=>[row.dataset.id,row]));
+    deckListEl.querySelector('.deck-empty')?.remove();
+    let index=0;
     for (const [id, n] of [...ownedCounts].sort(([a],[b])=>(cardMap.get(a)?.cost??0)-(cardMap.get(b)?.cost??0))) {
       const c = cardMap.get(id);
-      rows.push(`
-        <div class="deck-row" data-id="${esc(id)}">
+      let row=existing.get(id);
+      if(!row){
+        row=document.createElement('div');
+        row.className='deck-row';row.dataset.id=id;
+        row.innerHTML=`
           <b>${c?.cost??"?"}</b><span class="d-name">${esc(c ? c.name : id)}</span>
           ${c?.art?`<img src="${esc(collectionStore.art(id))}" alt="">`:''}<span class="d-count">×${n}</span>
           <button type="button" title="移除一张" aria-label="移除一张">−</button>
-        </div>`);
+        `;
+      }else{
+        existing.delete(id);
+        row.querySelector('.d-count').textContent='×'+n;
+      }
+      const next=deckListEl.children[index++];
+      if(row!==next)deckListEl.insertBefore(row,next||null);
     }
-    deckListEl.innerHTML = rows.join('');
-    deckListEl.querySelectorAll('.deck-row button').forEach(btn => {
-      btn.addEventListener('click', () => removeFromDeck(btn.closest('.deck-row').dataset.id));
-    });
+    for(const row of existing.values())row.remove();
   }
+  deckListEl.onclick=e=>{
+    const row=e.target.closest('.deck-row');
+    if(row)removeFromDeck(row.dataset.id);
+  };
 
   function renderSavedDecks() {
     if (!savedDecks.length) {
@@ -501,21 +552,51 @@
   }
 
   // ── 事件绑定 ────────────────────────────────────────
-  gridInner.addEventListener('click', e => {
-    const el = e.target.closest('.card');
-    if (!el) { return; }
-    const c = filtered[Number(el.dataset.index)];
-    if (c) { selectCard(c.id); }
+  // Leave vertical scrolling to the browser. Horizontal touch drags use
+  // pointer capture because Android WebView does not guarantee HTML drop events.
+  let gesture=null, suppressTap=false;
+  function insideDeck(e){
+    const r=target.getBoundingClientRect();
+    return e.clientX>=r.left && e.clientX<r.right && e.clientY>=r.top && e.clientY<r.bottom;
+  }
+  gridInner.addEventListener('pointerdown',e=>{
+    magnifier.hidden=true;
+    suppressTap=false;
+    const card=e.target.closest('.card');
+    if(!card || e.pointerType!=='touch' || !e.isPrimary || gesture)return;
+    card.setPointerCapture(e.pointerId);
+    gesture={pointer:e.pointerId,id:card.dataset.id,x:e.clientX,y:e.clientY,card};
   });
-
-  gridInner.addEventListener('dblclick', e => {
-    const el = e.target.closest('.card');
-    if (!el) { return; }
-    const c = filtered[Number(el.dataset.index)];
-    if (c) {
-      selectCard(c.id);
-      addToDeck(c.id);
+  gridInner.addEventListener('pointermove',e=>{
+    const g=gesture;
+    if(!g || g.pointer!==e.pointerId)return;
+    if(!g.ghost){
+      const dx=e.clientX-g.x,dy=e.clientY-g.y;
+      if(Math.abs(dx)<10 || Math.abs(dx)<Math.abs(dy))return;
+      g.ghost=g.card.firstElementChild.cloneNode(true);
+      g.ghost.classList.add('dragCopy');
+      g.ghost.style.width=Math.min(cardW,innerHeight*.36)+'px';
+      document.body.append(g.ghost);
+      document.body.classList.add('dragging');
     }
+    g.ghost.style.transform='translate('+e.clientX+'px,'+e.clientY+'px) translate(-50%,-70%) rotate(4deg)';
+    target.classList.toggle('dropReady',insideDeck(e));
+  });
+  function finishTouch(e){
+    const g=gesture;
+    if(!g || (e.pointerId!=null && e.pointerId!==g.pointer))return;
+    gesture=null;
+    if(!g.ghost)return;
+    suppressTap=true;
+    g.ghost.remove();
+    target.classList.remove('dropReady');
+    document.body.classList.remove('dragging');
+    if(e.type==='pointerup' && insideDeck(e)){selectCard(g.id);addToDeck(g.id);}
+  }
+  for(const type of ['pointerup','pointercancel','lostpointercapture','blur'])
+    window.addEventListener(type,finishTouch,true);
+  document.addEventListener('pointerdown',e=>{
+    if(!e.target.closest('.card'))magnifier.hidden=true;
   });
 
   let scrollScheduled = false;
@@ -543,6 +624,7 @@
   searchInput.addEventListener('input', e => {
     if (composing || e.isComposing) { return; }
     query = searchInput.value;
+    if(!query){clearTimeout(searchTimer);searchTimer=0;applyFilter();return;}
     applySearchSoon();
   });
   clearBtn.addEventListener('click', () => {
@@ -593,7 +675,7 @@
       }
       return;
     }
-    if (typing) { return; }
+    if (typing || tag==='button' && e.key==='Enter') { return; }
     if (e.key === '/') {
       searchInput.focus();
       e.preventDefault();
@@ -607,7 +689,7 @@
     else if (e.key === 'ArrowDown') { next = cur + cols; }
     else if (e.key === 'ArrowUp') { next = cur - cols; }
     else if (e.key === 'Enter') {
-      if (selectedId) { addToDeck(selectedId); }
+      if (!mobile && selectedId && tag!=='button') { addToDeck(selectedId); }
       e.preventDefault();
       return;
     } else {
