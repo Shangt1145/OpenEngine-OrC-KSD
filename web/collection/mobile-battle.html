@@ -9,12 +9,12 @@
 <body>
   <header class="bt-top">
     <a class="bt-back" href="OrC-Mobile.html">‹ 收藏</a>
-    <div class="bt-title">本地对战</div>
+    <div class="bt-title">对战</div>
     <button id="btMenu" class="bt-btn" type="button" hidden>返回牌组</button>
   </header>
 
   <main id="setupView" class="bt-main">
-    <p class="bt-hint">使用手机内置的 v5 规则引擎与本地 DIY 卡牌进行单机对战。DIY 卡牌会从手机工作区自动加载进运行期规则包。</p>
+    <p class="bt-hint">使用手机内置的 v5 规则引擎与本地 DIY 卡牌进行单机或局域网联机对战。DIY 卡牌会从手机工作区自动加载进运行期规则包。</p>
     <section class="bt-panel">
       <div class="bt-panel-title">选择我方牌组</div>
       <div id="deckList" class="bt-deck-list"></div>
@@ -23,6 +23,27 @@
         <button id="refreshDecks" class="bt-btn" type="button">刷新牌组</button>
       </div>
       <div id="setupMsg" class="bt-msg" role="status"></div>
+    </section>
+
+    <section class="bt-panel" id="onlinePanel">
+      <div class="bt-panel-title">局域网联机（同一 Wi-Fi / 热点）</div>
+      <p class="bt-hint">先在牌组列表点选一个牌组：一方「创建房间」当主机，另一方填写主机显示的地址「加入房间」。PC 与手机互通。</p>
+      <div class="bt-row">
+        <input id="joinAddress" class="bt-input" type="text" placeholder="主机地址，如 192.168.1.5:51234" autocomplete="off">
+        <input id="joinName" class="bt-input bt-input-sm" type="text" placeholder="昵称" value="手机玩家" autocomplete="off">
+      </div>
+      <div class="bt-row" style="margin-top:8px">
+        <button id="hostStart" class="bt-primary" type="button">创建房间（主机）</button>
+        <button id="joinStart" class="bt-btn" type="button">加入房间（客端）</button>
+      </div>
+      <div id="onlineBox" class="bt-online" hidden>
+        <div id="onlineTitle" class="bt-panel-title"></div>
+        <div id="onlineInfo" class="bt-online-info"></div>
+        <div class="bt-row">
+          <button id="onlineStop" class="bt-btn" type="button">取消联机</button>
+        </div>
+      </div>
+      <div id="onlineMsg" class="bt-msg" role="status"></div>
     </section>
   </main>
 

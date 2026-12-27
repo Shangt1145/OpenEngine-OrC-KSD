@@ -27,6 +27,12 @@ public sealed record OrcxMatchOptions
 
     /// <summary>单步自动测试/验证夹具：关闭自动推进对手，由外部直接驱动双方命令。</summary>
     public bool ManualOpponent { get; init; }
+
+    /// <summary>
+    /// 联机：由远端真人玩家控制的座位（不跑 AI、不自动应答其选择；其命令经 <c>SubmitForSeatAsync</c> 注入，
+    /// 其投影/演出经 <c>SeatPublished</c> 输出，其选靶经 <c>TargetRequested</c> + <c>PendingTargetSeat</c> 交给网络层转发）。
+    /// </summary>
+    public IReadOnlyCollection<int>? RemoteHumanSeats { get; init; }
 }
 
 /// <summary>
@@ -61,7 +67,10 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
     private ActiveChoice? _activeChoice;
     private string? _preselectedTargetUid;
     private string? _denyReason;
-    private bool _conceded;
+    private int _concededSeat = -1;
+    private int _executingSeat;
+    private string? _lastRefusalReason;
+    private int _pendingTargetSeat = -1;
     private EntityId _matchEntity;
     private OrcxWorldContext _world = null!;
 
@@ -82,6 +91,9 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
     public string? MulliganRequestId => null;
     public string? LastRejectionReason { get; private set; }
 
+    /// <summary>当前挂起的选择请求属于哪个座位（0＝本地视角；1＝远端真人座位）。</summary>
+    public int PendingTargetSeat => _pendingTargetSeat;
+
     public Func<UiActionInteractionState>? InteractionStateReader { get; set; }
 
     /// <summary>宿主内小游戏运行器（客户端窗口实现；未设置时无头模式自动解析）。</summary>
@@ -93,8 +105,13 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
     public event Action<UiMatchView, UiBattleActions>? ProjectionReady;
     public event Action<UiPresentationResolution, UiBattleActions>? PresentationReady;
     public event Action<OrcxSequence>? SequenceReady;
+    /// <summary>
+    /// 联机主机：每个远端真人座位在状态变化后收到自己的投影/行动集/演出序列（按该座位视角脱敏与镜像）。
+    /// 座位 0（主机本地视角）仍走 <c>ProjectionReady</c>/<c>SequenceReady</c>，不在此事件重复发送。
+    /// </summary>
+    public event Action<int, UiMatchView, UiBattleActions, OrcxSequence?>? SeatPublished;
     private int presentationCursor;
-    private readonly Dictionary<string,UiCardView> presentationCards = new();
+    private readonly Dictionary<(int Seat, string Uid), UiCardView> presentationCards = new();
 #pragma warning disable CS0067 // 契约预留事件：当前 v5 规则包不含起手换牌阶段；CombatReady 由 SequenceReady/ProjectionReady 替代，未单独触发。
     public event Action<IReadOnlyList<UiOrderImpact>, UiMatchView, UiBattleActions>? CombatReady;
     public event Action? MulliganRequested;
@@ -108,6 +125,15 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
     private GameKernel Kernel { get; set; } = null!;
     private int ViewerSeat => 0;
     private int AiSeat => 1;
+    private bool IsRemoteHumanSeat(int seatIndex) => _options.RemoteHumanSeats?.Contains(seatIndex) == true;
+    private IEnumerable<int> PresentationSeats()
+    {
+        yield return ViewerSeat;
+        if (_options.RemoteHumanSeats is { } seats)
+        {
+            foreach (var seat in seats) { if (seat != ViewerSeat) { yield return seat; } }
+        }
+    }
 
     /// <summary>装载规则包、初始化世界并按指定牌表洗牌发牌。必须在订阅事件后调用一次。</summary>
     public Task StartAsync(CancellationToken ct = default)
@@ -168,14 +194,19 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
         Runtime = new OrcxRuntime().LoadPack(_options.RuntimePackDir);
         Runtime.MiniGameHost ??= MiniGameHost ?? new OrcxAutoMiniGameHost();
         Kernel = new GameKernel(seed: _options.Seed);
-        if (SequenceReady != null)
+        if (SequenceReady != null || SeatPublished != null)
         {
             foreach (var signalName in new[]{"unit.deployed","unit.summoned","unit.mustered","order.requested","countermeasure.triggered"})
                 Kernel.Subscribe(signalName, signal =>
                 {
                     var uid=signal.Payload?.GetValueOrDefault("card") ?? signal.Payload?.GetValueOrDefault("unit");
-                    if (uid is string id && SnapshotPresentationCard(id) is { } card)
-                        presentationCards[id]=card;
+                    if (uid is string id)
+                    {
+                        foreach (var seat in PresentationSeats())
+                        {
+                            if (SnapshotPresentationCard(id, seat) is { } card) { presentationCards[(seat, id)] = card; }
+                        }
+                    }
                     return Task.CompletedTask;
                 });
         }
@@ -329,23 +360,47 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
         return card;
     }
 
-    public async Task SubmitAsync(UiCommand command, CancellationToken ct = default)
+    public Task SubmitAsync(UiCommand command, CancellationToken ct = default)
+        => SubmitForSeatCoreAsync(ViewerSeat, command, ct);
+
+    /// <summary>
+    /// 联机主机：以指定座位身份提交一条命令（如座位 1 的远端玩家命令）。
+    /// 返回是否被接受与拒绝原因；拒绝不会触发本地 <c>CommandRefused</c>/<c>HintRequested</c>。
+    /// </summary>
+    public async Task<(bool Accepted, string? Reason)> SubmitForSeatAsync(int seatIndex, UiCommand command, CancellationToken ct = default)
+    {
+        if (_disposed || !_started || command is null) { return (false, "对局尚未开始。"); }
+        var result = (Accepted: false, Reason: (string?)null);
+        await EnqueueAsync(async () =>
+        {
+            var before = _view;
+            var handled = await ExecutePlayerCommandAsync(command, seatIndex).ConfigureAwait(false);
+            result = (handled, handled ? null : _lastRefusalReason);
+            if (handled) { PublishProjection(previous: before); }
+            else { PublishProjection(previous: before, forceActionsOnly: false); }
+        }, trackBusy: true, ct).ConfigureAwait(false);
+        return result;
+    }
+
+    private async Task SubmitForSeatCoreAsync(int seatIndex, UiCommand command, CancellationToken ct)
     {
         if (_disposed || !_started || command is null) { return; }
         await EnqueueAsync(async () =>
         {
             var before = _view;
-            var handled = await ExecutePlayerCommandAsync(command).ConfigureAwait(false);
+            var handled = await ExecutePlayerCommandAsync(command, seatIndex).ConfigureAwait(false);
             if (handled) { PublishProjection(previous: before); }
             else { PublishProjection(previous: before, forceActionsOnly: false); }
         }, trackBusy: true, ct).ConfigureAwait(false);
     }
 
-    private async Task<bool> ExecutePlayerCommandAsync(UiCommand command)
+    private async Task<bool> ExecutePlayerCommandAsync(UiCommand command, int seatIndex = 0)
     {
-        LastRejectionReason = null;
+        _executingSeat = seatIndex;
+        _lastRefusalReason = null;
+        if (seatIndex == ViewerSeat) { LastRejectionReason = null; }
         _denyReason = null;
-        if (_conceded || GameOver())
+        if (_concededSeat >= 0 || GameOver())
         {
             Refuse(command, "对局已经结束。");
             return false;
@@ -353,21 +408,21 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
 
         if (command is Concede)
         {
-            _conceded = true;
+            _concededSeat = seatIndex;
             var seatCount = Math.Max(1, (int)Num(Kernel.GetField(_matchEntity, "seatCount")));
-            Kernel.SetField(_matchEntity, "winner", (long)((ViewerSeat + 1) % seatCount));
+            Kernel.SetField(_matchEntity, "winner", (long)((seatIndex + 1) % seatCount));
             Runtime.CancelChoices("concede");
             return true;
         }
 
         var activeSeat = (int)Num(Kernel.GetField(_matchEntity, "activeSeat"));
-        if (activeSeat != ViewerSeat)
+        if (activeSeat != seatIndex)
         {
             Refuse(command, "现在是对手回合，请稍候。");
             return false;
         }
 
-        var seat = SeatEntity(ViewerSeat);
+        var seat = SeatEntity(seatIndex);
         switch (command)
         {
             case EndTurn:
@@ -387,7 +442,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
                 var card = FindInHand(seat, play.Uid);
                 if (card == default) { Refuse(command, "这张牌不在手牌中。"); return false; }
                 var type = Text(Kernel.GetField(card, "type"));
-                if (OrderPool(Text(Kernel.GetField(card,"cardId")),ViewerSeat) is {} pool &&
+                if (OrderPool(Text(Kernel.GetField(card,"cardId")),seatIndex) is {} pool &&
                     (pool.Length==0 || play.TargetUid!=null && !pool.Contains(play.TargetUid)))
                 { Refuse(command,"请选择场上单位。"); return false; }
                 if (IsUnitType(type))
@@ -453,7 +508,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
                 if (!string.IsNullOrWhiteSpace(cmd.TargetUid))
                 {
                     var targetEntity = new EntityId(cmd.TargetUid);
-                    if (Kernel.Exists(targetEntity) && Num(Kernel.GetField(targetEntity, "ownerSeat")) == ViewerSeat)
+                    if (Kernel.Exists(targetEntity) && Num(Kernel.GetField(targetEntity, "ownerSeat")) == seatIndex)
                     {
                         Refuse(command, "不能攻击己方单位。");
                         return false;
@@ -545,6 +600,8 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
     private void Refuse(UiCommand? command, string reason)
     {
         if (command is null) return;
+        _lastRefusalReason = reason;
+        if (_executingSeat != ViewerSeat) { return; }
         LastRejectionReason = reason;
         CommandRefused?.Invoke(command);
         HintRequested?.Invoke(reason);
@@ -1152,8 +1209,9 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
         return def;
     }
 
-    private UiCardView CardView(EntityId entity, string zone, int slotIndex, bool isSelf, int activeSeat, long turn)
+    private UiCardView CardView(EntityId entity, string zone, int slotIndex, bool isSelf, int activeSeat, long turn, int viewerSeat = -1)
     {
+        if (viewerSeat < 0) { viewerSeat = ViewerSeat; }
         var cardId = Text(Kernel.GetField(entity, "cardId"));
         var def = DefinitionFor(cardId);
         var isHq = Kernel.HasTag(entity, "hq");
@@ -1167,11 +1225,11 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
 
         var canPlay = false;
         var canAttack = false;
-        var isMyTurn = activeSeat == ViewerSeat && !GameOver() && turn >= 0;
+        var isMyTurn = activeSeat == viewerSeat && !GameOver() && turn >= 0;
         if (isMyTurn && isSelf && zone == "hand")
         {
-            canPlay = Num(Kernel.GetField(SeatEntity(ViewerSeat), "resources")) >= (cost ?? 0)
-                      && (isOrder || Kernel.Members(LineContainer(SeatEntity(ViewerSeat), 0)).Count < SupportCapacity());
+            canPlay = Num(Kernel.GetField(SeatEntity(viewerSeat), "resources")) >= (cost ?? 0)
+                      && (isOrder || Kernel.Members(LineContainer(SeatEntity(viewerSeat), 0)).Count < SupportCapacity());
         }
         if (isMyTurn && isSelf && isUnit && CanUnitAttackNow(entity)) { canAttack = true; }
 
@@ -1217,17 +1275,63 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
     {
         if (_disposed || !Kernel.Exists(_matchEntity)) { return; }
 
+        var history = Kernel.History();
+        var host = BuildSeatProjection(ViewerSeat);
+        var view = host.View;
+        var actions = host.Actions;
+        var hostCues = BuildCues(ViewerSeat, fromInit, history);
+
+        lock (_stateGate)
+        {
+            _view = view;
+            _actions = actions;
+        }
+
+        if (SequenceReady is { } sequence)
+        {
+            sequence(new OrcxSequence(hostCues, view));
+        }
+        ProjectionReady?.Invoke(view, actions);
+
+        if (previous is not null && previous.Turn != view.Turn && view.Phase != "over")
+        {
+            var side = view.ActivePlayerSide;
+            PresentationReady?.Invoke(
+                new UiPresentationResolution(MatchId, new UiPresentationStep[] { new UiTurnPresentation(side, view.Turn) }, view)
+                {
+                    Before = previous,
+                    Priority = UiPresentationPriority.Indirect,
+                }, actions);
+        }
+
+        if (SeatPublished is { } published && _options.RemoteHumanSeats is { Count: > 0 } remoteSeats)
+        {
+            foreach (var seat in remoteSeats)
+            {
+                if (seat == ViewerSeat) { continue; }
+                var projection = BuildSeatProjection(seat);
+                var cues = BuildCues(seat, fromInit, history);
+                published(seat, projection.View, projection.Actions, new OrcxSequence(cues, projection.View));
+            }
+        }
+
+        presentationCursor = history.Count;
+        presentationCards.Clear();
+    }
+
+    private (UiMatchView View, UiBattleActions Actions) BuildSeatProjection(int viewerSeat)
+    {
         var activeSeat = (int)Num(Kernel.GetField(_matchEntity, "activeSeat"));
         var turn = (int)Num(Kernel.GetField(_matchEntity, "turn"));
         var winner = (int)Num(Kernel.GetField(_matchEntity, "winner"));
         var over = winner >= 0;
-        var seat0 = SeatEntity(0);
-        var seat1 = SeatEntity(1);
+        var selfSeat = SeatEntity(viewerSeat);
+        var enemySeat = SeatEntity(1 - viewerSeat);
 
         UiCardView? HqView(int s)
         {
             var hq = HqEntity(s);
-            return hq == default || !Kernel.Exists(hq) ? null : CardView(hq, "hq", HqPosition(SeatEntity(s)), s == ViewerSeat, activeSeat, turn);
+            return hq == default || !Kernel.Exists(hq) ? null : CardView(hq, "hq", HqPosition(SeatEntity(s)), s == viewerSeat, activeSeat, turn, viewerSeat);
         }
 
         List<UiCardView> LineUnits(int s)
@@ -1236,7 +1340,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             var seat = SeatEntity(s);
             for (var line = 0; line < 3; line++)
             {
-                var hqIndex=line==0 ? HqPosition(seat) : 0;
+                var hqIndex = line == 0 ? HqPosition(seat) : 0;
                 var members = Kernel.Members(LineContainer(seat, line));
                 for (var idx = 0; idx < members.Count; idx++)
                 {
@@ -1249,7 +1353,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
                     int order;
                     if (lineIndex == 0)
                     {
-                        slotIndex = idx < hqIndex ? idx : idx+1;
+                        slotIndex = idx < hqIndex ? idx : idx + 1;
                         order = slotIndex;
                     }
                     else
@@ -1257,124 +1361,124 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
                         slotIndex = line;
                         order = line * 100 + idx;
                     }
-                    list.Add((order, CardView(entity, zone, slotIndex, s == ViewerSeat, activeSeat, turn)));
+                    list.Add((order, CardView(entity, zone, slotIndex, s == viewerSeat, activeSeat, turn, viewerSeat)));
                 }
             }
             return list.OrderBy(x => x.Order).Select(x => x.View).ToList();
         }
 
-        var selfHand = Kernel.Members(HandContainer(seat0)).Select((c, i) => CardView(c, "hand", i, true, activeSeat, turn)).ToList();
+        var selfHand = Kernel.Members(HandContainer(selfSeat)).Select((c, i) => CardView(c, "hand", i, true, activeSeat, turn, viewerSeat)).ToList();
         var armedCounters = new List<UiCardView>();
-        if (CountermeasuresContainer(seat0) is { } cmContainer)
+        if (CountermeasuresContainer(selfSeat) is { } cmContainer)
         {
             foreach (var cmCard in Kernel.Members(cmContainer))
             {
                 if (!Kernel.Exists(cmCard)) { continue; }
-                var cmView = CardView(cmCard, "hand", selfHand.Count + armedCounters.Count, true, activeSeat, turn) with
+                var cmView = CardView(cmCard, "hand", selfHand.Count + armedCounters.Count, true, activeSeat, turn, viewerSeat) with
                 {
                     IsCounterArmed = true,
                     // 取消反制退还预留费用，不额外要求当前指挥点足够
-                    CanPlayCard = activeSeat == ViewerSeat && !over && !_conceded,
+                    CanPlayCard = activeSeat == viewerSeat && !over && _concededSeat < 0,
                 };
                 armedCounters.Add(cmView);
             }
             selfHand.AddRange(armedCounters);
         }
-        var selfLine = LineUnits(0);
-        var enemyLine = LineUnits(1);
-        selfHand=selfHand.Select(c=>OrderPool(c.CardId,ViewerSeat) is { Length:0 } ? c with { CanPlayCard=false } : c).ToList();
+        var selfLine = LineUnits(viewerSeat);
+        var enemyLine = LineUnits(1 - viewerSeat);
+        selfHand = selfHand.Select(c => OrderPool(c.CardId, viewerSeat) is { Length: 0 } ? c with { CanPlayCard = false } : c).ToList();
         var playable = selfHand.Where(c => c.CanPlayCard).Select(c => c.Uid).ToList();
         var playableSet = playable.ToHashSet(StringComparer.Ordinal);
         selfHand = selfHand.Select(c => c with { CanPlayCard = playableSet.Contains(c.Uid) }).ToList();
 
-        var myTurn = !over && activeSeat == ViewerSeat;
+        var myTurn = !over && activeSeat == viewerSeat;
         var moves = new List<UiMoveOption>();
         var attackPreviews = new List<UiAttackPreview>();
-        var blocks = new Dictionary<string,IReadOnlyDictionary<string,string>>();
+        var blocks = new Dictionary<string, IReadOnlyDictionary<string, string>>();
         var orderTargets = new List<UiOrderTargeting>();
 
         if (myTurn)
         {
-            foreach (var unit in BoardUnitsOf(ViewerSeat))
+            foreach (var unit in BoardUnitsOf(viewerSeat))
             {
                 var lineIndex = (int)Num(Kernel.GetField(unit, "lineIndex"));
-                if (lineIndex == 0 && CanUnitMoveNow(unit) && !EnemyControlsFrontline(seat0)
-                    && Kernel.Members(LineContainer(seat0, 1)).Count < LineCapacity())
+                if (lineIndex == 0 && CanUnitMoveNow(unit) && !EnemyControlsFrontline(selfSeat)
+                    && Kernel.Members(LineContainer(selfSeat, 1)).Count < LineCapacity())
                 {
                     moves.Add(new UiMoveOption(unit.Value, "frontline", 0));
                 }
-                var reasons=new Dictionary<string,string>();
-                blocks[unit.Value]=reasons;
-                var ready=CanUnitAttackNow(unit);
-                foreach (var target in BoardUnitsOf(1-ViewerSeat).Append(HqEntity(1-ViewerSeat)).Distinct())
+                var reasons = new Dictionary<string, string>();
+                blocks[unit.Value] = reasons;
+                var ready = CanUnitAttackNow(unit);
+                foreach (var target in BoardUnitsOf(1 - viewerSeat).Append(HqEntity(1 - viewerSeat)).Distinct())
                 {
-                    if (target==default) continue;
-                    if (!ready) { reasons[target.Value]=CanPayOperation(unit) ? "本回合无法攻击" : "指挥点不足"; continue; }
-                    if (!IsLegalAttackTarget(unit,target,out var why)) { reasons[target.Value]=why; continue; }
+                    if (target == default) continue;
+                    if (!ready) { reasons[target.Value] = CanPayOperation(unit) ? "本回合无法攻击" : "指挥点不足"; continue; }
+                    if (!IsLegalAttackTarget(unit, target, out var why)) { reasons[target.Value] = why; continue; }
                     var totalOpCost = (int)(OperationCost(unit) + TargetTaxOf(target));
-                    if (Kernel.HasTag(target,"hq"))
+                    if (Kernel.HasTag(target, "hq"))
                     {
-                        int damage=(int)EffectiveAttackOf(unit,target);
-                        attackPreviews.Add(new UiAttackPreview(unit.Value,target.Value,damage,0,
-                            Num(Kernel.GetField(target,"health"))<=damage,false)
-                        { DefenderRemaining=Math.Max(0,(int)Num(Kernel.GetField(target,"health"))-damage), TotalOpCost=totalOpCost });
+                        int damage = (int)EffectiveAttackOf(unit, target);
+                        attackPreviews.Add(new UiAttackPreview(unit.Value, target.Value, damage, 0,
+                            Num(Kernel.GetField(target, "health")) <= damage, false)
+                        { DefenderRemaining = Math.Max(0, (int)Num(Kernel.GetField(target, "health")) - damage), TotalOpCost = totalOpCost });
                         continue;
                     }
-                    var atk = Math.Max(0,(int)EffectiveAttackOf(unit,target)-HeavyArmor(target));
-                    var hp = (int)Num(Kernel.GetField(target,"defense"));
-                    var counterDealt = CanRetaliate(unit,target)
-                        ? Math.Max(0,(int)EffectiveAttackOf(target,unit)-HeavyArmor(unit)) : 0;
-                    var myHp = (int)Num(Kernel.GetField(unit,"defense"));
-                    var turnNow=Num(Kernel.GetField(_matchEntity,"turn"));
-                    if (HasKeyword(target,"ambush") && Num(Kernel.GetField(target,"ambushTurn") ?? -1L)!=turnNow &&
-                        counterDealt>=myHp) atk=0;
+                    var atk = Math.Max(0, (int)EffectiveAttackOf(unit, target) - HeavyArmor(target));
+                    var hp = (int)Num(Kernel.GetField(target, "defense"));
+                    var counterDealt = CanRetaliate(unit, target)
+                        ? Math.Max(0, (int)EffectiveAttackOf(target, unit) - HeavyArmor(unit)) : 0;
+                    var myHp = (int)Num(Kernel.GetField(unit, "defense"));
+                    var turnNow = Num(Kernel.GetField(_matchEntity, "turn"));
+                    if (HasKeyword(target, "ambush") && Num(Kernel.GetField(target, "ambushTurn") ?? -1L) != turnNow &&
+                        counterDealt >= myHp) atk = 0;
                     attackPreviews.Add(new UiAttackPreview(unit.Value, target.Value, atk, counterDealt, hp <= atk, myHp <= counterDealt)
-                    { DefenderRemaining=Math.Max(0,hp-atk), AttackerRemaining=Math.Max(0,myHp-counterDealt), TotalOpCost=totalOpCost });
+                    { DefenderRemaining = Math.Max(0, hp - atk), AttackerRemaining = Math.Max(0, myHp - counterDealt), TotalOpCost = totalOpCost });
                 }
             }
 
             foreach (var card in selfHand)
             {
-                if (playableSet.Contains(card.Uid) && OrderPool(card.CardId,ViewerSeat) is {} candidates)
+                if (playableSet.Contains(card.Uid) && OrderPool(card.CardId, viewerSeat) is { } candidates)
                 {
                     orderTargets.Add(new UiOrderTargeting(card.Uid, candidates));
                 }
             }
         }
 
-        var selfKredits = (int)Num(Kernel.GetField(seat0, "resources"));
-        var selfMax = (int)(Kernel.GetField(seat0, "pointSlots") is { } ps0 ? Num(ps0) : selfKredits);
-        var enemyKredits = (int)Num(Kernel.GetField(seat1, "resources"));
-        var enemyMax = (int)(Kernel.GetField(seat1, "pointSlots") is { } ps1 ? Num(ps1) : enemyKredits);
+        var selfKredits = (int)Num(Kernel.GetField(selfSeat, "resources"));
+        var selfMax = (int)(Kernel.GetField(selfSeat, "pointSlots") is { } ps0 ? Num(ps0) : selfKredits);
+        var enemyKredits = (int)Num(Kernel.GetField(enemySeat, "resources"));
+        var enemyMax = (int)(Kernel.GetField(enemySeat, "pointSlots") is { } ps1 ? Num(ps1) : enemyKredits);
 
         var view = new UiMatchView
         {
             MatchId = MatchId,
             Turn = turn,
-            SelfPlayerName = _options.PlayerName,
-            EnemyPlayerName = _options.OpponentName,
+            SelfPlayerName = viewerSeat == ViewerSeat ? _options.PlayerName : _options.OpponentName,
+            EnemyPlayerName = viewerSeat == ViewerSeat ? _options.OpponentName : _options.PlayerName,
             Phase = over ? "over" : "play",
-            ActivePlayerSide = activeSeat == ViewerSeat ? "self" : "enemy",
+            ActivePlayerSide = activeSeat == viewerSeat ? "self" : "enemy",
             SelfKredits = selfKredits,
             SelfMaxKredits = Math.Max(selfMax, selfKredits),
             EnemyKredits = enemyKredits,
             EnemyMaxKredits = Math.Max(enemyMax, enemyKredits),
             SelfHandCount = selfHand.Count,
             SelfCounterCount = armedCounters.Count,
-            SelfDeckCount = Kernel.Members(DeckContainer(seat0)).Count,
-            EnemyHandCount = Kernel.Members(HandContainer(seat1)).Count,
-            EnemyDeckCount = Kernel.Members(DeckContainer(seat1)).Count,
+            SelfDeckCount = Kernel.Members(DeckContainer(selfSeat)).Count,
+            EnemyHandCount = Kernel.Members(HandContainer(enemySeat)).Count,
+            EnemyDeckCount = Kernel.Members(DeckContainer(enemySeat)).Count,
             SelfHand = selfHand,
             SelfLine = selfLine,
             EnemyLine = enemyLine,
-            SelfHq = HqView(0),
-            EnemyHq = HqView(1),
+            SelfHq = HqView(viewerSeat),
+            EnemyHq = HqView(1 - viewerSeat),
             FrontLineSlotCount = LineCapacity(),
             SupportLineSlotCount = LineCapacity(),
-            ResultTitle = over ? (winner == ViewerSeat ? "胜利" : "失败") : null,
-            ResultReason = over ? (_conceded ? "concede" : "hq-zero") : null,
-            Outcome = over ? (winner == ViewerSeat ? UiMatchOutcome.Win : UiMatchOutcome.Lose) : UiMatchOutcome.None,
-            ConcedingSide = over && _conceded ? (winner == ViewerSeat ? UiConcedingSide.Enemy : UiConcedingSide.Self) : UiConcedingSide.None,
+            ResultTitle = over ? (winner == viewerSeat ? "胜利" : "失败") : null,
+            ResultReason = over ? (_concededSeat >= 0 ? "concede" : "hq-zero") : null,
+            Outcome = over ? (winner == viewerSeat ? UiMatchOutcome.Win : UiMatchOutcome.Lose) : UiMatchOutcome.None,
+            ConcedingSide = over && _concededSeat >= 0 ? (winner == viewerSeat ? UiConcedingSide.Enemy : UiConcedingSide.Self) : UiConcedingSide.None,
             FinalTurn = over ? turn : null,
         };
 
@@ -1391,58 +1495,41 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             MulliganOpen = false,
         };
 
-        lock (_stateGate)
-        {
-            _view = view;
-            _actions = actions;
-        }
-
-        if (SequenceReady is { } sequence)
-        {
-            var history = Kernel.History();
-            var signals = history.Skip(Math.Min(history.Count,presentationCursor)).ToArray();
-            var completedOrders = signals.Where(s=>s.Name is "order.played" or "order.countered")
-                .Select(s=>s.Payload?.GetValueOrDefault("card")).ToHashSet();
-            var cues = fromInit ? Array.Empty<OrcxCue>() : signals
-                .Where(s=>s.Name!="order.requested" || completedOrders.Contains(s.Payload?.GetValueOrDefault("card")))
-                .SelectMany(PresentationSteps).ToArray();
-            var started=cues.Where(c=>c.Kind=="counter.start").Select(c=>c.Source).ToHashSet();
-            cues=cues.Where(c=>c.Kind!="countermeasure.triggered" || !started.Contains(c.Target))
-                .SelectMany(c=>c.Kind switch {
-                    "counter.start"=>new[]{c with { Kind="countermeasure.triggered" }},
-                    "attack" or "ambush" or "retaliation" when c.Amount>0=>new[]{c,c with {Kind="armor"}},
-                    _=>new[]{c}
-                }).ToArray();
-            presentationCursor = history.Count;
-            presentationCards.Clear();
-            sequence(new OrcxSequence(cues, view));
-        }
-        ProjectionReady?.Invoke(view, actions);
-        _ = fromInit;
-
-        if (previous is not null && previous.Turn != view.Turn && over is false)
-        {
-            var side = view.ActivePlayerSide;
-            PresentationReady?.Invoke(
-                new UiPresentationResolution(MatchId, new UiPresentationStep[] { new UiTurnPresentation(side, view.Turn) }, view)
-                {
-                    Before = previous,
-                    Priority = UiPresentationPriority.Indirect,
-                }, actions);
-        }
+        return (view, actions);
     }
 
-    private UiCardView? SnapshotPresentationCard(string id)
+    private OrcxCue[] BuildCues(int viewerSeat, bool fromInit, IReadOnlyList<KernelSignal> history)
     {
+        if (fromInit) { return Array.Empty<OrcxCue>(); }
+        var signals = history.Skip(Math.Min(history.Count, presentationCursor)).ToArray();
+        var completedOrders = signals.Where(s => s.Name is "order.played" or "order.countered")
+            .Select(s => s.Payload?.GetValueOrDefault("card")).ToHashSet();
+        var cues = signals
+            .Where(s => s.Name != "order.requested" || completedOrders.Contains(s.Payload?.GetValueOrDefault("card")))
+            .SelectMany(s => PresentationSteps(s, viewerSeat)).ToArray();
+        var started = cues.Where(c => c.Kind == "counter.start").Select(c => c.Source).ToHashSet();
+        cues = cues.Where(c => c.Kind != "countermeasure.triggered" || !started.Contains(c.Target))
+            .SelectMany(c => c.Kind switch
+            {
+                "counter.start" => new[] { c with { Kind = "countermeasure.triggered" } },
+                "attack" or "ambush" or "retaliation" when c.Amount > 0 => new[] { c, c with { Kind = "armor" } },
+                _ => new[] { c }
+            }).ToArray();
+        return cues;
+    }
+
+    private UiCardView? SnapshotPresentationCard(string id, int viewerSeat = -1)
+    {
+        if (viewerSeat < 0) { viewerSeat = ViewerSeat; }
         var entity=new EntityId(id);
         if (!Kernel.Exists(entity)) return null;
-        bool own=Num(Kernel.GetField(entity,"ownerSeat"))==ViewerSeat;
-        return CardView(entity,"hand",0,own,ViewerSeat,-1);
+        bool own=Num(Kernel.GetField(entity,"ownerSeat"))==viewerSeat;
+        return CardView(entity,"hand",0,own,viewerSeat,-1,viewerSeat);
     }
 
-    private IEnumerable<OrcxCue> PresentationSteps(KernelSignal signal)
+    private IEnumerable<OrcxCue> PresentationSteps(KernelSignal signal, int viewerSeat = -1)
     {
-        if(ToCue(signal) is not {} step) yield break;
+        if(ToCue(signal, viewerSeat) is not {} step) yield break;
         if(step.Kind=="move")
         {
             if(signal.Payload?.GetValueOrDefault("blitz") is true) yield return new("blitz.action",null,step.Target,0,null);
@@ -1453,15 +1540,17 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
         yield return step;
     }
 
-    private OrcxCue? ToCue(KernelSignal signal)
+    private OrcxCue? ToCue(KernelSignal signal, int viewerSeat = -1)
     {
+        if (viewerSeat < 0) { viewerSeat = ViewerSeat; }
         string? Read(string key) => signal.Payload != null && signal.Payload.TryGetValue(key,out var value)
             ? Convert.ToString(value) : null;
         var cardId = Read("card") ?? Read("unit");
         var target = Read("target") ?? Read("second");
         var source = Read("attacker") ?? Read("first") ?? Read("source");
-        UiCardView? Reveal() => string.IsNullOrEmpty(cardId) ? null :
-            presentationCards.GetValueOrDefault(cardId) ?? SnapshotPresentationCard(cardId);
+        UiCardView? RevealCard(string? id) => string.IsNullOrEmpty(id) ? null :
+            presentationCards.TryGetValue((viewerSeat, id), out var cached) ? cached : SnapshotPresentationCard(id, viewerSeat);
+        UiCardView? Reveal() => RevealCard(cardId);
         return signal.Name switch
         {
             "smoke.cleared"=>new("clear",null,target,0,null),
@@ -1471,7 +1560,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             "countermeasure.disarmed" => new("disarmed",null,cardId,0,Reveal()),
             "effect.started" => new(Read("trigger") switch {
                 "destruction"=>"destruction", var t when t?.StartsWith("cm_")==true=>"counter.start", _=>"chain"
-            },source,source,0,source==null ? null : presentationCards.GetValueOrDefault(source) ?? SnapshotPresentationCard(source)) ,
+            },source,source,0,source==null ? null : RevealCard(source)) ,
             "damaged" => new("damage",source,target,int.TryParse(Read("amount"),out int amount) ? amount : 0,null,
                 int.TryParse(Read("remaining"),out int remaining) ? remaining : null),
             "unit.destroyed" or "hq.destroyed" => new("death",null,cardId ?? target ?? Read("hq"),0,null),
@@ -1480,10 +1569,10 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             "unit.summoned" or "unit.mustered"=>new("summon",null,cardId,0,Reveal()),
             "entity.moved" when IsPresentationLine(Read("from")) && IsPresentationLine(Read("to"))
                 => new("move",null,Read("entity"),0,null),
-            "drawn" when Read("seat")==SeatEntity(ViewerSeat).Value && Read("cards") is { Length: >0 } cards
+            "drawn" when Read("seat")==SeatEntity(viewerSeat).Value && Read("cards") is { Length: >0 } cards
                 => new("draw",null,cards,0,null),
             "order.requested" => new("order.played",null,cardId,0,Reveal()),
-            "countermeasure.armed" when Read("seat")==SeatEntity(ViewerSeat).Value
+            "countermeasure.armed" when Read("seat")==SeatEntity(viewerSeat).Value
                 => new("armed",null,cardId,0,Reveal()),
             "order.countered" or "countermeasure.triggered"
                 => new(signal.Name,null,cardId,0,Reveal()),
@@ -1508,6 +1597,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
                 if (!int.TryParse(ids[0], out var optionIndex) || optionIndex < 0) { return false; }
                 owner._targetPending = false;
                 owner._activeChoice = null;
+                owner._pendingTargetSeat = -1;
                 var ok = owner.Runtime.TryAnswerOption(choice.RequestId, optionIndex);
                 if (ok) { owner.TargetClosed?.Invoke(); }
                 return ok;
@@ -1518,6 +1608,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
 
             owner._targetPending = false;
             owner._activeChoice = null;
+            owner._pendingTargetSeat = -1;
             var answered = owner.Runtime.TryAnswerChoice(choice.RequestId, ids.ToArray());
             if (answered) { owner.TargetClosed?.Invoke(); }
             return answered;
@@ -1528,6 +1619,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             if (!string.Equals(requestId, choice.RequestId, StringComparison.Ordinal) || !owner._targetPending) { return false; }
             owner._targetPending = false;
             owner._activeChoice = null;
+            owner._pendingTargetSeat = -1;
             var cancelled = owner.Runtime.Choices?.Cancel(choice.RequestId, "player-cancelled") ?? false;
             owner.TargetClosed?.Invoke();
             return cancelled;
@@ -1561,8 +1653,8 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             var candidatesRaw = Convert.ToString(p.TryGetValue("candidates", out var candRaw) ? candRaw : "") ?? "";
             var candidates = candidatesRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-            // 对手（AI）或世界初始化的选择：立即自动应答，绝不挂起工作线程
-            if (seat != ViewerSeat || GameOver())
+            // 对手（AI）或世界初始化的选择：立即自动应答，绝不挂起工作线程；远端真人座位改为挂起并转发。
+            if (GameOver() || (seat != ViewerSeat && !IsRemoteHumanSeat(seat)))
             {
                 if (mode == "option") { Runtime.TryAnswerOption(requestId, 0); }
                 else if (candidates.Length > 0) { Runtime.TryAnswerChoice(requestId, candidates.Take(Math.Max(1, count)).ToArray()); }
@@ -1583,7 +1675,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             if (sourceId.Length > 0)
             {
                 var sourceEntity = EntityByUid(sourceId);
-                if (sourceEntity != default) { sourceView = CardView(sourceEntity, "hand", 0, true, (int)Num(Kernel.GetField(_matchEntity, "activeSeat")), (int)Num(Kernel.GetField(_matchEntity, "turn"))); }
+                if (sourceEntity != default) { sourceView = CardView(sourceEntity, "hand", 0, Num(Kernel.GetField(sourceEntity, "ownerSeat")) == seat, (int)Num(Kernel.GetField(_matchEntity, "activeSeat")), (int)Num(Kernel.GetField(_matchEntity, "turn")), seat); }
             }
 
             if (mode == "option")
@@ -1612,7 +1704,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
                         var owner = (int)Num(Kernel.GetField(entity, "ownerSeat") ?? 0L);
                         onBoard = Kernel.HasTag(entity, "hq") || Num(Kernel.GetField(entity, "lineIndex") ?? -1L) >= 0;
                         var zone = Kernel.HasTag(entity, "hq") ? "hq" : onBoard ? ((int)Num(Kernel.GetField(entity, "lineIndex")) == 1 ? "frontline" : "support") : "hand";
-                        cv = CardView(entity, zone, 0, owner == ViewerSeat, (int)Num(Kernel.GetField(_matchEntity, "activeSeat")), (int)Num(Kernel.GetField(_matchEntity, "turn")));
+                        cv = CardView(entity, zone, 0, owner == seat, (int)Num(Kernel.GetField(_matchEntity, "activeSeat")), (int)Num(Kernel.GetField(_matchEntity, "turn")), seat);
                     }
                     if (!onBoard) { allOnBoard = false; }
                     var label = cv?.Definition.Name ?? idStr;
@@ -1628,6 +1720,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             }
 
             _activeChoice = choice;
+            _pendingTargetSeat = seat;
             _targetPending = true;
             TargetRequested?.Invoke(request, new TargetResponder(this, choice));
             return Task.CompletedTask;

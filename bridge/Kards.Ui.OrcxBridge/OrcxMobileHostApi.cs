@@ -28,6 +28,19 @@ public sealed class OrcxMobileHostApi
     private string? _matchError;
     private string? _matchRuntimePack;
 
+    // 局域网联机（主机复用 _match 作为座位 0；客端用 _remote 推送投影）
+    private OrcxNetMatchHost? _netHost;
+    private OrcxRemoteMatchFeed? _remote;
+    private string? _netRuntimePack;
+    private string? _netError;
+    private string? _netStatus = "idle";
+    private Tuple<UiTargetRequest, IUiTargetResponder>? _remoteTarget;
+    private Task? _remoteSubmit;
+    private string? _remoteRejection;
+    private UiMatchView? _remoteView;
+    private UiBattleActions? _remoteActions;
+    private bool _remoteTargetPending;
+
     public OrcxMobileHostApi(OrcxV5ContentService service)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
@@ -308,19 +321,7 @@ public sealed class OrcxMobileHostApi
             lock (_matchGate) { feed = _match; }
             if (feed is null) { return SnapshotJson(); }
             using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(cmdJson) ? "{}" : cmdJson);
-            var root = doc.RootElement;
-            var type = Str(root, "type");
-            UiCommand? command = type switch
-            {
-                "play" => new PlayCard(Str(root, "uid"), OptInt(root, "supportIndex"), OptStr(root, "targetUid"), OptStr(root, "gapId")),
-                "attack" => new AttackUnit(Str(root, "attackerUid"), Str(root, "defenderUid")),
-                "move" => new MoveUnit(Str(root, "uid"), Str(root, "toZone") is { Length: > 0 } z ? z : "frontline", OptInt(root, "slotIndex")),
-                "command" => new CommandUnit(Str(root, "uid"), OptStr(root, "targetUid"), OptInt(root, "slotIndex")),
-                "end" => new EndTurn(),
-                "concede" => new Concede(),
-                "chooseTarget" => new ChooseTarget(Str(root, "uid")),
-                _ => null,
-            };
+            UiCommand? command = ParseMobileCommand(doc.RootElement);
             if (command is null) { return SnapshotJson(); }
             lock (_matchGate) { _matchError = null; }
             var task = feed.SubmitAsync(command);
@@ -384,22 +385,378 @@ public sealed class OrcxMobileHostApi
 
     public string MatchDispose()
     {
+        ResetNetCore();
+        DisposeLocalMatchCore();
+        return JsonSerializer.Serialize(new { ok = true, busy = false }, JsonOpts);
+    }
+
+    private static UiCommand? ParseMobileCommand(JsonElement root)
+    {
+        var type = Str(root, "type");
+        return type switch
+        {
+            "play" => new PlayCard(Str(root, "uid"), OptInt(root, "supportIndex"), OptStr(root, "targetUid"), OptStr(root, "gapId")),
+            "attack" => new AttackUnit(Str(root, "attackerUid"), Str(root, "defenderUid")),
+            "move" => new MoveUnit(Str(root, "uid"), OptStr(root, "toZone") is { Length: > 0 } z ? z : "frontline", OptInt(root, "slotIndex")),
+            "command" => new CommandUnit(Str(root, "uid"), OptStr(root, "targetUid"), OptInt(root, "slotIndex")),
+            "end" => new EndTurn(),
+            "concede" => new Concede(),
+            "chooseTarget" => new ChooseTarget(Str(root, "uid")),
+            _ => null,
+        };
+    }
+
+    private void DisposeLocalMatchCore()
+    {
+        OrcxMatchFeed? match;
+        string? pack;
         lock (_matchGate)
         {
-            if (_match is not null)
-            {
-                try { _match.Dispose(); } catch { }
-                _match = null;
-            }
+            match = _match;
+            _match = null;
             _target = null;
             _submitTask = null;
-            if (_matchRuntimePack is not null)
+            _matchError = null;
+            pack = _matchRuntimePack;
+            _matchRuntimePack = null;
+        }
+        if (match is not null) { try { match.Dispose(); } catch { } }
+        if (pack is not null) { try { _service.CleanupRuntimePack(pack); } catch { } }
+    }
+
+    /// <summary>释放联机主机/客端与对应运行包；在锁外执行异步释放，避免 JS Bridge 线程死锁。</summary>
+    private void ResetNetCore()
+    {
+        OrcxNetMatchHost? host;
+        OrcxRemoteMatchFeed? remote;
+        string? pack;
+        string? matchPack;
+        OrcxMatchFeed? hostFeed;
+        lock (_matchGate)
+        {
+            host = _netHost;
+            remote = _remote;
+            pack = _netRuntimePack;
+            _netHost = null;
+            _remote = null;
+            _netRuntimePack = null;
+            _remoteTarget = null;
+            _remoteSubmit = null;
+            _remoteRejection = null;
+            _remoteView = null;
+            _remoteActions = null;
+            _remoteTargetPending = false;
+            _netError = null;
+            _netStatus = "idle";
+            hostFeed = host is not null ? _match : null;
+            if (host is not null)
             {
-                try { _service.CleanupRuntimePack(_matchRuntimePack); } catch { }
-                _matchRuntimePack = null;
+                _match = null;
+                _target = null;
+                _submitTask = null;
+            }
+            matchPack = _matchRuntimePack;
+            _matchRuntimePack = null;
+        }
+        _ = hostFeed;
+        if (remote is not null)
+        {
+            try { Task.Run(async () => await remote.DisposeAsync().ConfigureAwait(false)).GetAwaiter().GetResult(); } catch { }
+        }
+        if (host is not null)
+        {
+            try { Task.Run(async () => await host.DisposeAsync().ConfigureAwait(false)).GetAwaiter().GetResult(); } catch { }
+        }
+        if (pack is not null) { try { _service.CleanupRuntimePack(pack); } catch { } }
+        if (matchPack is not null && !string.Equals(matchPack, pack, StringComparison.OrdinalIgnoreCase))
+        {
+            try { _service.CleanupRuntimePack(matchPack); } catch { }
+        }
+    }
+
+    // ── 手机局域网联机（与桌面同一 TCP NDJSON 协议；主机 = 座位 0，客端 = 座位 1） ──
+
+    /// <summary>开房间当主机：返回端口、局域网地址与房间码；客端加入后本地对局走 MatchState/MatchCommand/MatchTick。</summary>
+    public string NetHostStart(string? playerDeckJson, int? port = 0)
+    {
+        try { return Task.Run(() => NetHostStartCore(playerDeckJson, port ?? 0)).GetAwaiter().GetResult(); }
+        catch (Exception ex)
+        {
+            lock (_matchGate) { _netError = ex.Message; _netStatus = "error"; }
+            return NetHostState();
+        }
+    }
+
+    private string NetHostStartCore(string? playerDeckJson, int port)
+    {
+        try
+        {
+            var deck = ParseDeck(playerDeckJson);
+            ResetNetCore();
+            DisposeLocalMatchCore();
+            var pack = _service.BuildRuntimePack();
+            IReadOnlyDictionary<string, string>? art = null;
+            try { art = _service.BuildArtMap(); } catch { }
+            var host = new OrcxNetMatchHost(new OrcxNetHostOptions
+            {
+                RuntimePackDir = pack,
+                HostDeckCardIds = deck,
+                HostName = "手机主机",
+                Port = port,
+                Seed = Random.Shared.Next(1, 1_000_000),
+                FirstPlayerSeat = 0,
+                OpeningHandSize = 4,
+                ArtLookup = art is null ? null : id => art.TryGetValue(id, out var p) ? p : "",
+            });
+            host.StateChanged += () => { lock (_matchGate) { _netStatus = host.Status; } };
+            host.ErrorRaised += msg => { lock (_matchGate) { _netError = msg; } };
+            host.GuestDisconnected += name => { lock (_matchGate) { _netStatus = host.Status; _netError = name + " 已断开连接。"; } };
+            host.MatchStarted += feed =>
+            {
+                // 远端真人座位（客端）的选靶由 OrcxNetMatchHost 转发，不弹到主机本地界面。
+                feed.TargetRequested += (req, responder) =>
+                {
+                    if (feed.PendingTargetSeat != 0) { return; }
+                    lock (_matchGate) { _target = Tuple.Create(req, responder); }
+                };
+                feed.TargetClosed += () => { lock (_matchGate) { _target = null; } };
+                feed.ErrorRaised += msg => { lock (_matchGate) { _matchError = msg; } };
+                lock (_matchGate)
+                {
+                    _match = feed;
+                    _submitTask = null;
+                    _target = null;
+                    _matchError = null;
+                    _netStatus = "playing";
+                }
+            };
+            lock (_matchGate)
+            {
+                _netHost = host;
+                _netRuntimePack = pack;
+                _netStatus = "created";
+            }
+            host.StartAsync().GetAwaiter().GetResult();
+            lock (_matchGate) { _netStatus = host.Status; }
+            return NetHostState();
+        }
+        catch (Exception ex)
+        {
+            lock (_matchGate) { _netError = ex.Message; _netStatus = "error"; }
+            return NetHostState();
+        }
+    }
+
+    public string NetHostState()
+    {
+        OrcxNetMatchHost? host;
+        string? error;
+        string? status;
+        bool started;
+        lock (_matchGate)
+        {
+            host = _netHost;
+            error = _netError;
+            status = _netStatus;
+            started = _match is not null;
+        }
+        if (host is null)
+        {
+            return JsonSerializer.Serialize(new { ok = false, status = status ?? "idle", error, started }, JsonOpts);
+        }
+        return JsonSerializer.Serialize(new
+        {
+            ok = true,
+            status = host.Status,
+            port = host.Port,
+            endpoints = host.Endpoints,
+            roomCode = host.RoomCode,
+            hostName = "手机主机",
+            guestName = host.GuestName,
+            contentMatched = host.ContentMatched,
+            started = host.LocalFeed is not null,
+            error = error ?? host.LastError,
+        }, JsonOpts);
+    }
+
+    public string NetHostStop()
+    {
+        try { Task.Run(ResetNetCore).GetAwaiter().GetResult(); } catch { }
+        return NetHostState();
+    }
+
+    /// <summary>加入局域网主机：握手与开局完成后返回首帧投影快照（与 MatchState 同结构）。</summary>
+    public string NetJoin(string? hostAddress, int port, string? playerDeckJson, string? playerName)
+    {
+        try { return Task.Run(() => NetJoinCore(hostAddress, port, playerDeckJson, playerName)).GetAwaiter().GetResult(); }
+        catch (Exception ex)
+        {
+            lock (_matchGate) { _netError = ex.Message; }
+            return NetState();
+        }
+    }
+
+    private string NetJoinCore(string? hostAddress, int port, string? playerDeckJson, string? playerName)
+    {
+        try
+        {
+            var deck = ParseDeck(playerDeckJson);
+            if (deck is null) { throw new InvalidOperationException("请先选择牌组。"); }
+            if (string.IsNullOrWhiteSpace(hostAddress)) { throw new InvalidOperationException("请填写主机地址。"); }
+            ResetNetCore();
+            DisposeLocalMatchCore();
+            var remote = OrcxRemoteMatchFeed.ConnectAsync(new OrcxNetJoinOptions
+            {
+                Host = hostAddress.Trim(),
+                Port = port,
+                DeckCardIds = deck,
+                PlayerName = string.IsNullOrWhiteSpace(playerName) ? "手机玩家" : playerName.Trim(),
+                ConnectTimeout = TimeSpan.FromSeconds(10),
+                StartTimeout = TimeSpan.FromSeconds(30),
+            }).GetAwaiter().GetResult();
+            remote.ProjectionReady += (view, actions) => { lock (_matchGate) { _remoteView = view; _remoteActions = actions; } };
+            remote.TargetRequested += (req, responder) => { lock (_matchGate) { _remoteTarget = Tuple.Create(req, responder); _remoteTargetPending = true; } };
+            remote.TargetClosed += () => { lock (_matchGate) { _remoteTarget = null; _remoteTargetPending = false; } };
+            remote.HintRequested += msg => { lock (_matchGate) { _netError = msg; } };
+            remote.ErrorRaised += msg => { lock (_matchGate) { _netError = msg; } };
+            lock (_matchGate)
+            {
+                _remote = remote;
+                _remoteView = remote.CurrentView;
+                _remoteActions = remote.CurrentActions;
+                _remoteRejection = null;
+                _remoteTargetPending = false;
+                _netError = null;
+                _netStatus = "playing";
+            }
+            return NetState();
+        }
+        catch (Exception ex)
+        {
+            lock (_matchGate) { _netError = ex.Message; _netStatus = "error"; }
+            return NetState();
+        }
+    }
+
+    /// <summary>客端投影快照（与 MatchState 同结构：ok/error/busy/rejection/view/actions/pendingTarget）。</summary>
+    public string NetState()
+    {
+        OrcxRemoteMatchFeed? remote;
+        string? error;
+        UiMatchView? view;
+        UiBattleActions? actions;
+        Tuple<UiTargetRequest, IUiTargetResponder>? target;
+        string? rejection;
+        Task? submit;
+        bool pending;
+        lock (_matchGate)
+        {
+            remote = _remote;
+            error = _netError;
+            view = _remoteView;
+            actions = _remoteActions;
+            target = _remoteTarget;
+            rejection = _remoteRejection;
+            submit = _remoteSubmit;
+            pending = _remoteTargetPending;
+        }
+        if (remote is null)
+        {
+            return JsonSerializer.Serialize(new { ok = false, error = error ?? "尚未连接主机。", busy = false }, JsonOpts);
+        }
+        return JsonSerializer.Serialize(new
+        {
+            ok = true,
+            error,
+            busy = remote.IsSubmitting || (submit is { IsCompleted: false }),
+            rejection = remote.LastRejectionReason ?? rejection,
+            view,
+            actions,
+            pendingTarget = target?.Item1,
+            targetPending = pending || remote.TargetPending,
+            seat = remote.Seat,
+            roomCode = remote.RoomCode,
+            hostName = remote.HostName,
+            guestName = remote.GuestName,
+            contentMatched = remote.ContentMatched,
+            connected = remote.IsConnected,
+        }, JsonOpts);
+    }
+
+    public string NetCommand(string? cmdJson)
+    {
+        try
+        {
+            OrcxRemoteMatchFeed? remote;
+            lock (_matchGate) { remote = _remote; _netError = null; }
+            if (remote is null) { return NetState(); }
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(cmdJson) ? "{}" : cmdJson);
+            var command = ParseMobileCommand(doc.RootElement);
+            if (command is null) { return NetState(); }
+            var task = remote.SubmitAsync(command);
+            lock (_matchGate) { _remoteSubmit = task; }
+            _ = task.ContinueWith(t =>
+            {
+                if (t.IsFaulted)
+                {
+                    var ex = t.Exception?.GetBaseException();
+                    lock (_matchGate) { _netError = ex?.Message ?? "联机命令执行失败"; }
+                }
+            }, TaskContinuationOptions.OnlyOnFaulted);
+            return NetState();
+        }
+        catch (Exception ex)
+        {
+            lock (_matchGate) { _netError = ex.Message; }
+            return NetState();
+        }
+    }
+
+    public string NetAnswerChoice(string? idsJson)
+    {
+        Tuple<UiTargetRequest, IUiTargetResponder>? target;
+        lock (_matchGate) { target = _remoteTarget; }
+        if (target is not null)
+        {
+            try
+            {
+                var ids = JsonSerializer.Deserialize<string[]>(idsJson ?? "[]") ?? Array.Empty<string>();
+                var slotName = target.Item1.Slots.FirstOrDefault()?.Name ?? "choice";
+                var dict = new Dictionary<string, IReadOnlyList<string>> { [slotName] = ids };
+                if (target.Item2.Complete(target.Item1.RequestId, dict))
+                {
+                    // 乐观关闭选择层；若主机拒绝，OrcxRemoteMatchFeed 会重新抛出 TargetRequested 让玩家重选。
+                    lock (_matchGate) { _remoteTarget = null; _remoteTargetPending = false; }
+                }
+                else
+                {
+                    lock (_matchGate) { _netError = "选择未通过，请重新选择。"; }
+                }
+            }
+            catch (Exception ex)
+            {
+                lock (_matchGate) { _netError = ex.Message; }
             }
         }
-        return JsonSerializer.Serialize(new { ok = true, busy = false }, JsonOpts);
+        return NetState();
+    }
+
+    public string NetCancelChoice()
+    {
+        Tuple<UiTargetRequest, IUiTargetResponder>? target;
+        lock (_matchGate) { target = _remoteTarget; }
+        if (target is not null)
+        {
+            try { target.Item2.Cancel(target.Item1.RequestId); } catch { }
+            lock (_matchGate) { _remoteTarget = null; _remoteTargetPending = false; }
+        }
+        return NetState();
+    }
+
+    public string NetLeave()
+    {
+        try { Task.Run(ResetNetCore).GetAwaiter().GetResult(); } catch { }
+        return NetState();
     }
 
     private string SnapshotJson()

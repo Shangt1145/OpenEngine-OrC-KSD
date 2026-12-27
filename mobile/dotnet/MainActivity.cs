@@ -172,6 +172,15 @@ public class MainActivity : Activity
     public string MatchAnswerChoice(string? idsJson) => Api.MatchAnswerChoice(idsJson);
     public string MatchCancelChoice() => Api.MatchCancelChoice();
     public string MatchDispose() => Api.MatchDispose();
+    public string NetHostStart(string? playerDeckJson, double port) => Api.NetHostStart(playerDeckJson, (int)port);
+    public string NetHostState() => Api.NetHostState();
+    public string NetHostStop() => Api.NetHostStop();
+    public string NetJoin(string? hostAddress, double port, string? playerDeckJson, string? playerName) => Api.NetJoin(hostAddress, (int)port, playerDeckJson, playerName);
+    public string NetState() => Api.NetState();
+    public string NetCommand(string? cmdJson) => Api.NetCommand(cmdJson);
+    public string NetAnswerChoice(string? idsJson) => Api.NetAnswerChoice(idsJson);
+    public string NetCancelChoice() => Api.NetCancelChoice();
+    public string NetLeave() => Api.NetLeave();
     public string GetActionCatalog() => Api.GetActionCatalog();
     public string GetTriggers() => Api.GetTriggers();
     public string OrcToGraph(string? source) => Api.OrcToGraph(source);
@@ -578,6 +587,42 @@ public class MainActivity : Activity
         [JavascriptInterface]
         [Export("matchDispose")]
         public string MatchDispose() => Safe(() => _activity.MatchDispose());
+
+        [JavascriptInterface]
+        [Export("netHostStart")]
+        public string NetHostStart(string? playerDeckJson, double port) => Safe(() => _activity.NetHostStart(playerDeckJson, port));
+
+        [JavascriptInterface]
+        [Export("netHostState")]
+        public string NetHostState() => Safe(() => _activity.NetHostState());
+
+        [JavascriptInterface]
+        [Export("netHostStop")]
+        public string NetHostStop() => Safe(() => _activity.NetHostStop());
+
+        [JavascriptInterface]
+        [Export("netJoin")]
+        public string NetJoin(string? hostAddress, double port, string? playerDeckJson, string? playerName) => Safe(() => _activity.NetJoin(hostAddress, port, playerDeckJson, playerName));
+
+        [JavascriptInterface]
+        [Export("netState")]
+        public string NetState() => Safe(() => _activity.NetState());
+
+        [JavascriptInterface]
+        [Export("netCommand")]
+        public string NetCommand(string? cmdJson) => Safe(() => _activity.NetCommand(cmdJson));
+
+        [JavascriptInterface]
+        [Export("netAnswerChoice")]
+        public string NetAnswerChoice(string? idsJson) => Safe(() => _activity.NetAnswerChoice(idsJson));
+
+        [JavascriptInterface]
+        [Export("netCancelChoice")]
+        public string NetCancelChoice() => Safe(() => _activity.NetCancelChoice());
+
+        [JavascriptInterface]
+        [Export("netLeave")]
+        public string NetLeave() => Safe(() => _activity.NetLeave());
 
         [JavascriptInterface]
         [Export("getActionCatalog")]

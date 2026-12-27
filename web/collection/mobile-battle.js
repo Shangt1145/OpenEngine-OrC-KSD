@@ -14,6 +14,10 @@
   let shownTargetKey = '';
   let lastRaw = '';
   let toastTimer = 0;
+  let onlineRole = 'local'; // 'local' | 'host' | 'guest'
+  let selectedDeckIds = null;
+  let selectedDeckName = '';
+  let onlinePollTimer = 0;
 
   function nativeHost() {
     if (window.OrcHost && typeof window.OrcHost === 'object') return window.OrcHost;
@@ -117,10 +121,35 @@
       start.type = 'button';
       start.className = 'bt-primary';
       start.textContent = '开始对战';
-      start.onclick = () => startMatch(deck.cardIds, null);
+      start.onclick = () => { selectDeck(deck); startMatch(deck.cardIds, null); };
       row.append(info, start);
+      row.onclick = () => selectDeck(deck);
+      if (selectedDeckName === deck.name) row.classList.add('selected');
       list.append(row);
     }
+  }
+
+  function selectDeck(deck) {
+    selectedDeckIds = Array.isArray(deck.cardIds) ? deck.cardIds.slice() : null;
+    selectedDeckName = deck.name || '';
+    const list = $('deckList');
+    if (list) {
+      const rows = list.querySelectorAll('.bt-deck');
+      for (const el of rows) {
+        const nameEl = el.querySelector('.bt-deck-name');
+        el.classList.toggle('selected', !!nameEl && nameEl.textContent === selectedDeckName);
+      }
+    }
+    setOnlineMsg('已选择牌组：' + selectedDeckName);
+  }
+
+  function setOnlineMsg(text) {
+    const el = $('onlineMsg');
+    if (el) el.textContent = text || '';
+  }
+
+  function stopOnlineWait() {
+    if (onlinePollTimer) { clearInterval(onlinePollTimer); onlinePollTimer = 0; }
   }
 
   // ── 开局与轮询 ──────────────────────────────────────────────
@@ -146,27 +175,39 @@
         return;
       }
       $('setupMsg').textContent = '';
-      $('setupView').hidden = true;
-      $('battleView').hidden = false;
-      $('btMenu').hidden = false;
-      battleActive = true;
-      resultShown = false;
-      selectedHandUid = null;
-      selectedUnitUid = null;
-      overlayMode = null;
-      shownTargetKey = '';
-      lastRaw = '';
-      closeTargetOverlay();
-      $('resultOverlay').hidden = true;
-      applySnapshot(res);
-      if (!pollTimer) pollTimer = setInterval(pollTick, 220);
+      onlineRole = 'local';
+      enterBattle(res);
     }, 40);
   }
 
+  function enterBattle(initialSnap) {
+    $('setupView').hidden = true;
+    $('battleView').hidden = false;
+    $('btMenu').hidden = false;
+    battleActive = true;
+    resultShown = false;
+    selectedHandUid = null;
+    selectedUnitUid = null;
+    overlayMode = null;
+    shownTargetKey = '';
+    lastRaw = '';
+    closeTargetOverlay();
+    $('resultOverlay').hidden = true;
+    if (initialSnap) applySnapshot(initialSnap);
+    if (!pollTimer) pollTimer = setInterval(pollTick, 220);
+  }
+
   function pollTick() {
-    if (!battleActive || !host || typeof host.matchTick !== 'function') return;
+    if (!battleActive || !host) return;
     try {
-      const raw = String(host.matchTick(0.25));
+      let raw;
+      if (onlineRole === 'guest') {
+        if (typeof host.netState !== 'function') return;
+        raw = String(host.netState());
+      } else {
+        if (typeof host.matchTick !== 'function') return;
+        raw = String(host.matchTick(0.25));
+      }
       if (raw === lastRaw) return;
       lastRaw = raw;
       applySnapshot(JSON.parse(raw));
@@ -175,12 +216,19 @@
 
   function leaveBattle() {
     battleActive = false;
+    stopOnlineWait();
     if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
     closeTargetOverlay();
     $('resultOverlay').hidden = true;
-    if (host && typeof host.matchDispose === 'function') {
-      try { host.matchDispose(); } catch (_) { }
+    if (host) {
+      try {
+        if (onlineRole === 'guest' && typeof host.netLeave === 'function') host.netLeave();
+        else if (typeof host.matchDispose === 'function') host.matchDispose();
+      } catch (_) { }
     }
+    onlineRole = 'local';
+    $('onlineBox').hidden = true;
+    $('onlineMsg').textContent = '';
     $('battleView').hidden = true;
     $('btMenu').hidden = true;
     $('setupView').hidden = false;
@@ -192,15 +240,99 @@
   }
 
   function sendCommand(cmd) {
-    if (!host || typeof host.matchCommand !== 'function') return;
+    if (!host) return;
+    const isGuest = onlineRole === 'guest';
+    const fn = isGuest ? 'netCommand' : 'matchCommand';
+    if (typeof host[fn] !== 'function') return;
     if (snapshot && snapshot.busy) { setMsg('请等待当前动作完成…'); return; }
     let res = null;
-    try { res = JSON.parse(String(host.matchCommand(JSON.stringify(cmd)))); }
+    try { res = JSON.parse(String(host[fn](JSON.stringify(cmd)))); }
     catch (e) { setMsg('指令失败：' + e.message); return; }
     selectedHandUid = null;
     selectedUnitUid = null;
     if (overlayMode === 'order') closeTargetOverlay();
     applySnapshot(res);
+  }
+
+  // ── 局域网联机（主机/客端） ──────────────────────────────────
+
+  function startHost() {
+    if (!host || typeof host.netHostStart !== 'function') { setOnlineMsg('当前宿主不支持联机（请在手机 App 内使用）。'); return; }
+    stopOnlineWait();
+    setOnlineMsg('正在创建房间（加载规则包与 DIY 卡牌）…');
+    setTimeout(() => {
+      let res = null;
+      try { res = JSON.parse(String(host.netHostStart(selectedDeckIds ? JSON.stringify(selectedDeckIds) : '', 0))); }
+      catch (e) { res = { ok: false, error: e.message }; }
+      if (!res || !res.ok) { setOnlineMsg('创建房间失败：' + ((res && res.error) || '未知错误')); return; }
+      onlineRole = 'host';
+      $('onlineBox').hidden = false;
+      $('onlineTitle').textContent = '等待客端加入 · 房间码 ' + (res.roomCode || '');
+      const endpoints = Array.isArray(res.endpoints) ? res.endpoints : [];
+      $('onlineInfo').textContent = '请让另一方在「加入房间」填写地址：' + (endpoints.length ? endpoints.join('  或  ') : ('127.0.0.1:' + res.port))
+        + '（端口 ' + res.port + '）';
+      setOnlineMsg('');
+      onlinePollTimer = setInterval(pollHostWaiting, 600);
+    }, 40);
+  }
+
+  function pollHostWaiting() {
+    if (onlineRole !== 'host' || battleActive || !host || typeof host.netHostState !== 'function') return;
+    let st = null;
+    try { st = JSON.parse(String(host.netHostState())); } catch (_) { return; }
+    if (!st) return;
+    if (st.error) setOnlineMsg(st.error);
+    if (st.status === 'playing' && st.started) {
+      stopOnlineWait();
+      $('onlineBox').hidden = true;
+      $('onlineMsg').textContent = '';
+      toast('客端已加入：' + (st.guestName || '客端'));
+      enterBattle(null);
+      return;
+    }
+    if (st.status === 'disconnected') {
+      stopOnlineWait();
+      setOnlineMsg('客端已断开连接。');
+    }
+  }
+
+  function startJoin() {
+    if (!host || typeof host.netJoin !== 'function') { setOnlineMsg('当前宿主不支持联机（请在手机 App 内使用）。'); return; }
+    const addr = ($('joinAddress').value || '').trim();
+    if (!addr) { setOnlineMsg('请填写主机地址（如 192.168.1.5:51234）。'); return; }
+    const parts = addr.split(':');
+    const addrHost = parts[0].trim();
+    const port = parts.length > 1 ? parseInt(parts[1], 10) : 7777;
+    if (!addrHost || !(port > 0)) { setOnlineMsg('主机地址格式应为 IP:端口。'); return; }
+    stopOnlineWait();
+    setOnlineMsg('正在连接主机 ' + addr + ' …');
+    setTimeout(() => {
+      let res = null;
+      try {
+        res = JSON.parse(String(host.netJoin(addrHost, port,
+          selectedDeckIds ? JSON.stringify(selectedDeckIds) : '',
+          ($('joinName').value || '').trim() || '手机玩家')));
+      } catch (e) { res = { ok: false, error: e.message }; }
+      if (!res || !res.ok) { setOnlineMsg('加入失败：' + ((res && res.error) || '未知错误')); return; }
+      onlineRole = 'guest';
+      $('onlineBox').hidden = true;
+      setOnlineMsg('');
+      toast('已加入房间 ' + (res.roomCode || '') + '（主机：' + (res.hostName || '主机') + '）');
+      enterBattle(res);
+    }, 40);
+  }
+
+  function cancelOnline() {
+    stopOnlineWait();
+    if (host) {
+      try {
+        if (onlineRole === 'host' && typeof host.netHostStop === 'function') host.netHostStop();
+        else if (onlineRole === 'guest' && typeof host.netLeave === 'function') host.netLeave();
+      } catch (_) { }
+    }
+    onlineRole = 'local';
+    $('onlineBox').hidden = true;
+    setOnlineMsg('');
   }
 
   // ── 状态应用与渲染 ──────────────────────────────────────────
@@ -221,7 +353,7 @@
     handleTarget(snap);
     handleResult(view);
     const hint = defaultHint(view, snap);
-    setMsg(snap.error || snap.rejection || hint);
+    setMsg(snap.connected === false ? '与主机的连接已断开。' : (snap.error || snap.rejection || hint));
   }
 
   function defaultHint(view, snap) {
@@ -661,20 +793,27 @@
 
   function answerHostTarget(ids) {
     closeTargetOverlay();
-    if (!host || typeof host.matchAnswerChoice !== 'function') return;
+    if (!host) return;
+    const isGuest = onlineRole === 'guest';
+    const fn = isGuest ? 'netAnswerChoice' : 'matchAnswerChoice';
+    if (typeof host[fn] !== 'function') return;
     let res = null;
-    try { res = JSON.parse(String(host.matchAnswerChoice(JSON.stringify(ids)))); }
+    try { res = JSON.parse(String(host[fn](JSON.stringify(ids)))); }
     catch (e) { setMsg('提交选择失败：' + e.message); return; }
     applySnapshot(res);
   }
 
   function cancelTarget() {
-    if (overlayMode === 'host' && host && typeof host.matchCancelChoice === 'function') {
-      closeTargetOverlay();
-      let res = null;
-      try { res = JSON.parse(String(host.matchCancelChoice())); } catch (_) { return; }
-      applySnapshot(res);
-      return;
+    if (overlayMode === 'host' && host) {
+      const isGuest = onlineRole === 'guest';
+      const fn = isGuest ? 'netCancelChoice' : 'matchCancelChoice';
+      if (typeof host[fn] === 'function') {
+        closeTargetOverlay();
+        let res = null;
+        try { res = JSON.parse(String(host[fn]())); } catch (_) { return; }
+        applySnapshot(res);
+        return;
+      }
     }
     closeTargetOverlay();
   }
@@ -691,6 +830,7 @@
         + (view.selfHq && view.selfHq.health != null ? view.selfHq.health : 0) + ' / 敌方总部 '
         + (view.enemyHq && view.enemyHq.health != null ? view.enemyHq.health : 0) + reason;
       closeTargetOverlay();
+      $('againBtn').hidden = onlineRole !== 'local';
       $('resultOverlay').hidden = false;
     } else if (resultShown) {
       resultShown = false;
@@ -715,12 +855,16 @@
       startMatch(lastPlayerDeck, lastOpponentDeck);
     };
     $('backBtn').onclick = leaveBattle;
+    if ($('hostStart')) $('hostStart').onclick = startHost;
+    if ($('joinStart')) $('joinStart').onclick = startJoin;
+    if ($('onlineStop')) $('onlineStop').onclick = cancelOnline;
     loadDecks();
   }
 
   window.orcLeaveDeck = function () {
     if (overlayMode) { cancelTarget(); return false; }
     if (battleActive) { leaveBattle(); return false; }
+    if (onlineRole !== 'local') { cancelOnline(); return false; }
     location.href = 'OrC-Mobile.html';
     return false;
   };

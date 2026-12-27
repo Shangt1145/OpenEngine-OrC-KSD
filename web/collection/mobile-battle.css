@@ -20,6 +20,12 @@ button, input, select, textarea { font: inherit; }
 .bt-deck-name { font-weight: 700; color: #f2e8c8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bt-deck-sub { margin-top: 3px; color: #9fb0a6; font-size: 12px; }
 .bt-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.bt-deck { cursor: pointer; }
+.bt-deck.selected { border-color: #7fa99e; background: #1d3437; }
+.bt-input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #596a66; border-radius: 8px; background: #10201f; color: #f0ecdc; font-size: 14px; }
+.bt-input-sm { flex: 0 0 96px; min-width: 96px; }
+.bt-online { margin-top: 10px; padding: 10px; border: 1px dashed #4d6b68; border-radius: 10px; background: #122023; }
+.bt-online-info { color: #cfe5da; font-size: 13px; line-height: 1.6; word-break: break-all; margin-bottom: 8px; }
 .bt-msg { min-height: 20px; margin-top: 8px; color: #f0c36a; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
 .bt-battle { padding: 8px 10px 20px; max-width: 960px; margin: 0 auto; }
 .bt-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; border: 1px solid #2c4245; border-radius: 10px; background: #142225; }
