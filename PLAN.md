@@ -208,3 +208,9 @@ Windows 客户端随附 Scenes/fps_cage.orcx。Orc 指令牌调用原有小游�
 - 前线与支援线共用紧凑居中的行间隙命中。预览、指向线和 MoveUnit.SlotIndex 按未展开行的卡牌中心计算。前线快照 SlotIndex 是线号，移动期间按结算快照的单位顺序排列，防止先飞到左端。未改规则和桥接。
 - 战场用原创小盾徽表示词条，最多三枚加省略号或四枚。悬浮展开实时词条，行动记录移到说明后层。常驻图标依据对局关键词快照。完整卡面仍保留原始说明。
 - 实窗 --verify-keywords 使用隔离异形外观，22 回合 159 cues 全部通过，第二单位右插、第三单位中插。--verify-keywords --verify-front-gaps 反向实测左插和中插，检查命令、结果序列和屏幕位置。截图见 artifacts/front-insignia-check。Debug、Release、win-x64 构建通过。
+
+### 2026-12-27 v3.0.0-alpha.2 本地双端发行 · 6068cf5
+- Windows x64 自包含 ZIP（含 Studio）与 Android 调试签名 APK（versionCode 2，arm64-v8a / x86_64）分别位于 ../dist 和 ../dist/mobile，文件名含 6068cf5。保留旧版本与用户数据。同步的 1772 个规则文件按 CRC 比对一致，1746 张卡、817 条效果记录，三份手机 HTML 相同。两份包已做 CRC 与 SHA-256 校验。构建包含当时本地未提交的协作代码，前端提交号不代表整个工作区快照。
+- 按官方帮助中心词条识别说明重绘，守护与受守护用不同军衔、伏击交叉线、重甲等级盾、烟幕双云、狂怒闪电。桌面和手机战斗页共享 21 项图标。未使用官方原图。
+- 桌面候选包关键词窗口 22 回合 159 cues。最终 ZIP 解压后 --verify-match 24 回合、Studio --verify-backend、--verify-ui-init 和 --verify-keywords --verify-front-gaps 全通过。
+- Android 调试构建 26 警告、0 错误。修正打包时临时脚本引用版本不一致，最终 APK 通过签名校验、API 35 x86_64 模拟器自检、DIY 保存、图编译和应用、卡池、上场和第三回合。未验证 ARM 实机。打包注意事项已交接 Trae。
