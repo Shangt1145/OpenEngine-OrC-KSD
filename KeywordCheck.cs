@@ -116,12 +116,12 @@ internal sealed class KeywordCheck
         var saved=new HashSet<string>();
         feed.ErrorRaised+=errors.Enqueue;
         feed.SequenceReady+=seq=>{
-            check.Observe(seq);
             foreach(var cue in seq.Cues.Where(c=>c.Kind!="declare")) expected.Enqueue(cue);
+            check.Observe(seq);
         };
         board.Presented+=cue=>{
             if(cue.Kind.StartsWith("intent.")) return;
-            if(!expected.TryDequeue(out var first) || first!=cue) errors.Enqueue("Out of sequence: "+cue.Kind);
+            if(!expected.TryDequeue(out var first) || first!=cue) errors.Enqueue($"Out of sequence: expected {first?.Kind} {first?.Target}, got {cue.Kind} {cue.Target}");
             rendered.Add(cue.Kind);
             if(cue.Kind is "ambush" or "armor" or "countermeasure.triggered" or "destruction" or "clear" && saved.Add(cue.Kind))
                 window.BeginInvoke(async ()=>{

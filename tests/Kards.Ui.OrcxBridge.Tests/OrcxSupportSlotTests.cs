@@ -53,21 +53,21 @@ public class OrcxSupportSlotTests
                 feed.ErrorRaised += e => error = e;
                 await feed.StartAsync();
 
-                // 第一个单位直接放总部右侧（槽 3），验证不会被迫落到总部左边。
                 var hand = feed.CurrentView!.SelfHand.Where(c => c.CardId == "zz_slot_unit").ToList();
                 Assert.True(hand.Count >= 4);
-                await feed.SubmitAsync(new PlayCard(hand[0].Uid, 3));
-                Assert.Null(error);
-                var single = Assert.Single(feed.CurrentView!.SelfLine);
-                Assert.Equal(3, single.SlotIndex);
-
-                // 再放总部左侧（槽 0）和右侧（槽 4）、左侧（槽 1），视图应按 0/1/3/4 顺序输出。
-                await feed.SubmitAsync(new PlayCard(hand[1].Uid, 0));
-                Assert.Equal(new[] { 0, 3 }, feed.CurrentView!.SelfLine.Select(c => c.SlotIndex).ToArray());
-                await feed.SubmitAsync(new PlayCard(hand[2].Uid, 4));
-                Assert.Equal(new[] { 0, 3, 4 }, feed.CurrentView!.SelfLine.Select(c => c.SlotIndex).ToArray());
-                await feed.SubmitAsync(new PlayCard(hand[3].Uid, 1));
-                Assert.Equal(new[] { 0, 1, 3, 4 }, feed.CurrentView!.SelfLine.Select(c => c.SlotIndex).ToArray());
+                async Task Insert(int n,int gap,params int[] order)
+                {
+                    await feed.SubmitAsync(new PlayCard(hand[n].Uid,gap));
+                    Assert.Null(error);
+                    var view=feed.CurrentView!;
+                    var row=view.SelfLine.Append(view.SelfHq!).OrderBy(c=>c.SlotIndex).ToArray();
+                    Assert.Equal(Enumerable.Range(0,order.Length),row.Select(c=>c.SlotIndex));
+                    Assert.Equal(order.Select(i=>i<0 ? view.SelfHq!.Uid : hand[i].Uid),row.Select(c=>c.Uid));
+                }
+                await Insert(0,1,-1,0);
+                await Insert(1,0,1,-1,0);
+                await Insert(2,2,1,-1,2,0);
+                await Insert(3,1,1,3,-1,2,0);
                 Assert.Null(error);
             }
             finally

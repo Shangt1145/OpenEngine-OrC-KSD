@@ -1,3 +1,4 @@
+using OpenEngine.Audio;
 using Kards.Ui.Contracts;
 using Kards.Ui.OrcxBridge;
 using Orc.UI.Contracts;
@@ -42,8 +43,9 @@ internal static class CombinedCheck
                 bool counter=!d.IsHq && d.Definition.UnitType!="bomber" && type!="artillery" &&
                     (type!="bomber" || d.Definition.UnitType=="fighter");
                 expected.Enqueue(type);
+                if(counter) expected.Enqueue(d.Definition.UnitType);
                 expected.Enqueue("hit "+d.Uid);
-                if(counter) { expected.Enqueue(d.Definition.UnitType); expected.Enqueue("hit "+a.Uid); counters++; }
+                if(counter) { expected.Enqueue("hit "+a.Uid); counters++; }
                 Console.WriteLine($"{old.Turn} {a.OwnerSide} {type}/{a.Zone} -> {(d.IsHq?"HQ":d.Definition.UnitType)}/{d.Zone} K{spent} counter={counter}");
             }
         };
@@ -54,7 +56,58 @@ internal static class CombinedCheck
             });
         };
         int forecasts=0,denials=0,intents=0;
+        var mix=new AudioMixer();
+        var wave=new MemoryStream();
+        var block=new float[2048];
+        var pcm=new byte[4096];
+        var captureClock=System.Diagnostics.Stopwatch.StartNew();
+        long rendered=0;
+        float peak=0;
+        void MixUntil(long frame)
+        {
+            while(rendered<frame)
+            {
+                int count=(int)Math.Min(1024,frame-rendered);
+                mix.Mix(block,count);
+                for(int i=0;i<count*2;i++)
+                {
+                    peak=Math.Max(peak,Math.Abs(block[i]));
+                    BitConverter.TryWriteBytes(pcm.AsSpan(i*2),AudioMixer.ToPcm16(block[i]));
+                }
+                wave.Write(pcm,0,count*4);
+                rendered+=count;
+            }
+        }
+        board.Sound!.Preview+=(clip,volume,pan)=>{
+            MixUntil((long)(captureClock.Elapsed.TotalSeconds*44100));
+            mix.Play(clip,volume,pan);
+        };
+        void SaveMix()
+        {
+            MixUntil(rendered+44100);
+            if(!float.IsFinite(peak)||peak<.02f) throw new Exception("Invalid audio output");
+            Console.WriteLine($"stereo peak={peak:F3}");
+            using var writer=new BinaryWriter(File.Create(Path.Combine(AppContext.BaseDirectory,"battle-foley.wav")));
+            writer.Write("RIFF"u8); writer.Write((int)wave.Length+36); writer.Write("WAVEfmt "u8);
+            writer.Write(16); writer.Write((short)1); writer.Write((short)2);
+            writer.Write(44100); writer.Write(176400); writer.Write((short)4); writer.Write((short)16);
+            writer.Write("data"u8); writer.Write((int)wave.Length);
+            wave.WriteTo(writer.BaseStream);
+            wave.Dispose();
+        }
+        foreach(var type in new[]{"infantry","fighter","bomber","tank","artillery"})
+        {
+            var min=DeploymentBoard.Volley.For(type,1);
+            var max=DeploymentBoard.Volley.For(type,int.MaxValue);
+            if(max!=DeploymentBoard.Volley.For(type,8) || min!=DeploymentBoard.Volley.For(type,int.MinValue) ||
+                max.Duration>1.35f || max.Count>11 || max.Kick>18 ||
+                type is "infantry" or "fighter" && min.Duration>=max.Duration ||
+                type=="tank" && min.Kick>=max.Kick || type=="bomber" && max.Count!=6)
+                throw new Exception("Invalid volley limits "+type);
+        }
+        int landings=0;
         board.Presented+=cue=>{
+            if(cue.Kind is "deploy" or "summon" && cue.Card!=null) landings++;
             if(cue.Kind!="deploy" || cue.Card==null) return;
             string file="landing-"+cue.Card.OwnerSide;
             if(saved.Add(file)) window.BeginInvoke(async ()=>{
@@ -69,10 +122,18 @@ internal static class CombinedCheck
                 if(!window.IsDisposed) window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,kind+".png"));
             });
         };
+        var delays=new List<double>();
+        board.ReturnFire+=seconds=>{
+            delays.Add(seconds);
+            if(saved.Add("crossfire")) window.BeginInvoke(async ()=>{
+                await Task.Delay(65);
+                if(!window.IsDisposed) window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"crossfire.png"));
+            });
+        };
         board.StrikeRendered+=item=>{
             if(!item.StartsWith("hit ") && saved.Add(item))
                 window.BeginInvoke(async () => {
-                    await Task.Delay(155);
+                    await Task.Delay(item switch { "bomber"=>485,"fighter"=>375,"tank"=>320,"artillery"=>345,_=>205 });
                     if(!window.IsDisposed) window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,item+".png"));
                 });
             if(!expected.TryDequeue(out var next)||item!=next) errors.Enqueue($"expected {next} saw {item}");
@@ -94,9 +155,31 @@ internal static class CombinedCheck
                         Console.WriteLine("motion="+string.Join(",",saved.Where(n=>n.StartsWith("turn-")||n.StartsWith("impact-")||n=="draw-flight")));
                         foreach(var motion in types.Keys.Select(type=>"impact-"+type).Concat(["turn-self","turn-enemy","draw-flight"]))
                             if(!saved.Contains(motion)) throw new Exception("Missing animation "+motion);
+                        Console.WriteLine("return fire ms="+string.Join(",",delays.Select(d=>(int)(d*1000))));
+                        if(delays.Count!=counters || delays.Any(d=>d<0 || d>.25))
+                            throw new Exception("Counter was not concurrent");
+                        SaveMix();
+                        var audio=board.Sound??throw new Exception("No mixer");
+                        Console.WriteLine($"landings={landings}/{board.Touchdowns} output={audio.Available} samples={audio.Frames} clips={string.Join(",",audio.Counts)}");
+                        if(saved.Contains("fallback-landing") || landings==0 || landings!=board.Touchdowns || audio.Counts.GetValueOrDefault("place")!=landings)
+                            throw new Exception("Landing replayed or missing");
+                        foreach(var id in types.Keys.SelectMany(k=>new[]{"fire-"+k,"hit-"+k}).Concat(["draw","grip","slide"]))
+                            if(!audio.Counts.ContainsKey(id)) throw new Exception("Missing sound "+id);
+                        if(saved.Contains("air-overrun")) throw new Exception("Air card left its takeoff range");
+                        if(!saved.Contains("finale") || audio.Available && audio.Frames==0)
+                            throw new Exception("Missing result hold or silent device");
                         Console.WriteLine("PASS combined window"); Environment.ExitCode=0; break;
                     }
                     if(!ready()) continue;
+                    // A casualty can close a gap under the cursor. Aim at the settled slot.
+                    await Task.Delay(180,timeout.Token);
+                    if(timeline.Busy || !ready() || feed.CurrentView!=v) continue;
+                    foreach(var row in new[]{v.SelfLine.Append(v.SelfHq!),v.EnemyLine.Append(v.EnemyHq!)})
+                    {
+                        var support=row.Where(c=>c.IsHq || c.Zone=="support").OrderBy(c=>c.SlotIndex).ToArray();
+                        if(!support.Select(c=>c.SlotIndex).SequenceEqual(Enumerable.Range(0,support.Length)))
+                            throw new Exception("Support gap remained");
+                    }
                     var actions=feed.CurrentActions;
                     if(denials==0 && v.SelfLine.FirstOrDefault(c=>actions.AttackBlocks.GetValueOrDefault(c.Uid)?.ContainsKey(v.EnemyHq!.Uid)==true) is {} blocked)
                     {
@@ -127,7 +210,7 @@ internal static class CombinedCheck
                         await Task.Delay(95,timeout.Token);
                         if(saved.Add("preview"+atk.DamageToAttacker)) window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"preview"+atk.DamageToAttacker+".png"));
                         if(board.Displayed!=atk || board.Reserved!=(atk.TotalOpCost ?? v.SelfLine.Single(c=>c.Uid==atk.AttackerUid).EffectiveOpCost) ||
-                            feed.CurrentView!.SelfKredits!=v.SelfKredits) throw new Exception("Preview mismatch");
+                            feed.CurrentView!.SelfKredits!=v.SelfKredits) throw new Exception($"Preview mismatch turn={v.Turn} {atk.AttackerUid} -> {atk.DefenderUid} displayed={board.Displayed} reserved={board.Reserved}");
                         if(forecasts++==0)
                         {
                             board.Cancel();
@@ -143,7 +226,7 @@ internal static class CombinedCheck
                     else if(actions.PlayableUids.OrderByDescending(Missing).FirstOrDefault() is {} uid)
                     {
                         var from=board.HandPoint(uid);
-                        var to=board.ScreenPoint(930,520);
+                        var to=board.ScreenPoint(landings%3==0?930:landings%3==1?370:640,520);
                         var render=window.OnFrame;
                         var pointer=from;
                         window.OnFrame=(w,dt)=>{render?.Invoke(w,dt);board.Move(pointer);};

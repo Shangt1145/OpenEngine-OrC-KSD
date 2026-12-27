@@ -420,7 +420,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
                     }
 
                     Kernel.SetField(card, "deployedTurn", Kernel.GetField(_matchEntity, "turn"));
-                    AssignSupportSlot(seat, card, play.SupportIndex);
+                    InsertSupport(seat, card, play.SupportIndex);
                     return true;
                 }
 
@@ -513,8 +513,9 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             Refuse(command, BoolField(unit, "freeMoveAndAttack") ? "该单位当前无法移动。" : "该单位本回合已移动或攻击过，无法再次移动。");
             return false;
         }
-        if (targetLine != 0) { Kernel.SetField(unit, "supportSlot", -1L); }
-        if (slotIndex is { } idx) { ReorderInContainer(targetContainer, unit, idx); }
+        if (targetLine == 0) InsertSupport(seat,unit,slotIndex);
+        else Kernel.SetField(unit,"leftOfHq",false);
+        if (targetLine != 0 && slotIndex is { } idx) { ReorderInContainer(targetContainer, unit, idx); }
         return true;
     }
 
@@ -682,7 +683,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
                 if (Kernel.Members(LineContainer(seat, 0)).Contains(card))
                 {
                     Kernel.SetField(card, "deployedTurn", Kernel.GetField(_matchEntity, "turn"));
-                    AssignSupportSlot(seat, card, null);
+                    InsertSupport(seat, card, null);
                     PublishProjection(previous: before);
                     return;
                 }
@@ -797,100 +798,21 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
 
     private int SupportCapacity() => Math.Max(0,LineCapacity()-1);
 
-    // 支援阵线 5 槽：0/1 在总部左侧，2 为总部，3/4 在总部右侧。
-    private static readonly int[] SupportSlotOrder = { 0, 1, 3, 4 };
-    private static bool IsSupportSlot(int slot) => slot is 0 or 1 or 3 or 4;
+    // HQ is a gap in the unit container. Count surviving units on its left,
+    // so removal never leaves a hole or requires mutating the kernel on read.
+    private int HqPosition(EntityId seat, EntityId except = default) =>
+        Kernel.Members(LineContainer(seat,0)).Count(m => m!=except && BoolField(m,"leftOfHq"));
 
-    private int SupportSlotOf(EntityId unit)
+    private void InsertSupport(EntityId seat, EntityId card, int? requested)
     {
-        if (Kernel.GetField(unit, "supportSlot") is not { } raw) { return -1; }
-        var slot = (int)Num(raw);
-        return IsSupportSlot(slot) ? slot : -1;
-    }
-
-    private void EnsureSupportSlots(EntityId seat)
-    {
-        var container = LineContainer(seat, 0);
-        var members = Kernel.Members(container);
-        if (members.Count == 0) { return; }
-        var used = new HashSet<int>();
-        var pending = new List<EntityId>();
-        foreach (var member in members)
-        {
-            if (!Kernel.Exists(member) || Kernel.HasTag(member, "hq")) { continue; }
-            var slot = SupportSlotOf(member);
-            if (slot >= 0 && used.Add(slot)) { continue; }
-            Kernel.SetField(member, "supportSlot", -1L);
-            pending.Add(member);
-        }
-        foreach (var member in pending)
-        {
-            foreach (var slot in SupportSlotOrder)
-            {
-                if (!used.Add(slot)) { continue; }
-                Kernel.SetField(member, "supportSlot", (long)slot);
-                break;
-            }
-        }
-        var ordered = members.OrderBy(m =>
-        {
-            var slot = SupportSlotOf(m);
-            return slot < 0 ? int.MaxValue : slot;
-        }).ToList();
-        if (ordered.SequenceEqual(members)) { return; }
-        for (var i = 0; i < ordered.Count; i++)
-        {
-            Kernel.RemoveFrom(container, ordered[i]);
-            Kernel.Insert(container, ordered[i], i);
-        }
-    }
-
-    private void AssignSupportSlot(EntityId seat, EntityId card, int? requested)
-    {
-        var container = LineContainer(seat, 0);
-        var others = Kernel.Members(container).Where(m => m != card && !Kernel.HasTag(m, "hq")).ToList();
-        var used = new HashSet<int>();
-        var pending = new List<EntityId>();
-        foreach (var other in others)
-        {
-            var slot = SupportSlotOf(other);
-            if (slot >= 0 && used.Add(slot)) { continue; }
-            Kernel.SetField(other, "supportSlot", -1L);
-            pending.Add(other);
-        }
-        int chosen;
-        if (requested is { } wanted)
-        {
-            var target = IsSupportSlot(wanted)
-                ? wanted
-                : SupportSlotOrder.OrderBy(s => Math.Abs(s - wanted)).First();
-            chosen = !used.Contains(target)
-                ? target
-                : SupportSlotOrder.Where(s => !used.Contains(s)).OrderBy(s => Math.Abs(s - target)).FirstOrDefault(-1);
-        }
-        else
-        {
-            chosen = SupportSlotOrder.FirstOrDefault(s => !used.Contains(s), -1);
-        }
-        if (chosen < 0) { chosen = SupportSlotOrder[0]; }
-        used.Add(chosen);
-        foreach (var other in pending)
-        {
-            foreach (var slot in SupportSlotOrder)
-            {
-                if (!used.Add(slot)) { continue; }
-                Kernel.SetField(other, "supportSlot", (long)slot);
-                break;
-            }
-        }
-        Kernel.SetField(card, "supportSlot", (long)chosen);
-        var rank = others.Count(m =>
-        {
-            var slot = SupportSlotOf(m);
-            return slot >= 0 && slot < chosen;
-        });
-        if (Kernel.Members(container).Contains(card)) { ReorderInContainer(container, card, rank); }
-        else { Kernel.Insert(container, card, Math.Min(rank, Kernel.Members(container).Count)); }
+        var container=LineContainer(seat,0);
+        var members=Kernel.Members(container);
+        if (!members.Contains(card)) return;
+        int hq=HqPosition(seat,card);
+        int gap=Math.Clamp(requested ?? (hq*2<members.Count-1 ? hq : members.Count),0,members.Count);
+        bool left=gap<=hq;
+        Kernel.SetField(card,"leftOfHq",left);
+        ReorderInContainer(container,card,left ? gap : gap-1);
     }
 
     private int LineCapacity() => (int)Math.Clamp(GetWorldInt("lineCapacity", 5), 1, 20);
@@ -1305,7 +1227,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
         UiCardView? HqView(int s)
         {
             var hq = HqEntity(s);
-            return hq == default || !Kernel.Exists(hq) ? null : CardView(hq, "hq", -1, s == ViewerSeat, activeSeat, turn);
+            return hq == default || !Kernel.Exists(hq) ? null : CardView(hq, "hq", HqPosition(SeatEntity(s)), s == ViewerSeat, activeSeat, turn);
         }
 
         List<UiCardView> LineUnits(int s)
@@ -1314,7 +1236,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             var seat = SeatEntity(s);
             for (var line = 0; line < 3; line++)
             {
-                if (line == 0) { EnsureSupportSlots(seat); }
+                var hqIndex=line==0 ? HqPosition(seat) : 0;
                 var members = Kernel.Members(LineContainer(seat, line));
                 for (var idx = 0; idx < members.Count; idx++)
                 {
@@ -1327,8 +1249,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
                     int order;
                     if (lineIndex == 0)
                     {
-                        slotIndex = SupportSlotOf(entity);
-                        if (slotIndex < 0) { slotIndex = idx; }
+                        slotIndex = idx < hqIndex ? idx : idx+1;
                         order = slotIndex;
                     }
                     else

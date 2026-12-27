@@ -155,7 +155,12 @@ internal static class WindowCheck
                 Mouse(0x202,1187,463);
                 await Wait(() => feed.CurrentView is { Turn: >= 3, ActivePlayerSide: "self" });
                 Console.WriteLine($"PASS AI turn, draws={window.LastVisible}, frame={window.FrameMs:F1} ms");
-                Mouse(0x201,585,500);
+                void OnCard(int message,string uid)
+                {
+                    var p=board.CenterOf(uid);
+                    SendMessage(window.Handle,message,message==0x202?0:1,p.X | (p.Y << 16));
+                }
+                OnCard(0x201,feed.CurrentView!.SelfLine.Single().Uid);
                 Mouse(0x202,800,350);
                 await Wait(() => !feed.IsSubmitting);
                 var view = feed.CurrentView!;
@@ -171,13 +176,11 @@ internal static class WindowCheck
                 if (view.SelfLine.Any(c=>c.Zone=="frontline") && view.EnemyLine.Any(c=>c.Zone=="frontline"))
                     throw new InvalidOperationException("Both sides occupied the frontline");
                 Console.WriteLine("PASS frontline exclusive during AI turn");
-                var enemyFront = view.EnemyLine.Count(c => c.Zone == "frontline");
                 var target = view.EnemyLine.FirstOrDefault(c => c.Zone == "frontline") ?? view.EnemyHq!;
-                Mouse(0x201,640+55*enemyFront,350);
-                board.Move(board.ScreenPoint(640+55*view.EnemyLine.Count,155));
+                OnCard(0x201,view.SelfLine.Single(c=>c.Zone=="frontline").Uid);
+                board.Move(board.CenterOf(target.Uid));
                 window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"aim.png"));
-                if (enemyFront > 0) Mouse(0x202,640-55*enemyFront,350);
-                else Mouse(0x202,640+55*view.EnemyLine.Count,155);
+                OnCard(0x202,target.Uid);
                 await Wait(() => !feed.IsSubmitting);
                 var after = feed.CurrentView!;
                 var remaining = target.IsHq ? after.EnemyHq : after.EnemyLine.FirstOrDefault(c => c.Uid == target.Uid);
@@ -193,6 +196,19 @@ internal static class WindowCheck
                 board.Move(board.ScreenPoint(176,228));
                 window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"journal.png"));
                 Click(45,130);
+                bool sawLoss=false;
+                board.MotionShown+=kind=>{
+                    if(kind!="finale" || sawLoss) return;
+                    sawLoss=true;
+                    window.BeginInvoke(()=>window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"defeat.png")));
+                };
+                Click(1230,32);
+                Click(1145,145);
+                Click(1145,145);
+                await Wait(()=>timeline.View?.Phase=="over");
+                if(!sawLoss || timeline.View?.ResultReason!="concede" || timeline.View.ResultTitle!="失败")
+                    throw new InvalidOperationException("Defeat hold missing");
+                Console.WriteLine("PASS defeat hold after local concession");
                 Environment.ExitCode = 0;
             }
             catch (Exception ex) { Console.Error.WriteLine(ex); }

@@ -10,9 +10,13 @@ internal sealed partial class DeploymentBoard
     }
     private Landing? landing;
     private Point landingTarget;
+    private bool touched;
+    internal int Touchdowns {get;private set;}
     private (string Id,Point Center,float Angle)? releasePose;
     private void BeginLanding(UiCardView card,Rectangle hand)
     {
+        touched=false;
+        landings.Remove(card.Uid);
         var source=hand.IsEmpty ? new Point(640,card.OwnerSide=="self"?705:-13) : new Point(hand.X+72,hand.Y+101);
         float angle=0;
         if(releasePose is {} released && released.Id==card.Uid)
@@ -63,19 +67,30 @@ internal sealed partial class DeploymentBoard
         float x=float.Lerp(source.X,landingTarget.X,q);
         float y=float.Lerp(source.Y-9*lift*(1-.28f*hold),landingTarget.Y,q);
         bool full=a.Tier>0 && drop<.98f;
-        double age=time-a.Impact-(a.Tier==0?.27:.30);
+        double age=time-a.Impact;
+        if(age>=0 && !touched)
+        {
+            touched=true;
+            Touchdowns++;
+            Sound?.Play("place",landingTarget.X,.74+.13*a.Tier);
+        }
+        float bounce=Progress(age,.32);
+        float rebound=MathF.Sin(bounce*MathF.Tau)*(1-bounce)*(1-bounce);
+        width*=1-(.045f+.009f*a.Tier)*rebound;
+        y-=Math.Max(0,-rebound)*13;
+        float height=float.Lerp(13+lift*8,1.7f,q)+Math.Max(0,-rebound)*18;
         if(age is >=0 and <.5) Dust(x,y,a.Tier,(float)(age*2));
         float zoom=width/(full?144:112);
-        Card(a.Card,(int)(x-width/2),(int)(y-(full?101:75)*zoom),false,a.Angle*(1-lift)*(1-q),full,zoom);
+        Card(a.Card,(int)(x-width/2),(int)(y-(full?101:75)*zoom),false,a.Angle*(1-lift)*(1-q),full,zoom,elevation:height);
         if(time>=a.Impact) Traits(a.Card,(int)x-56,(int)y-75);
     }
 
     internal Point ImpactOffset()
     {
         if(landing is not {Tier:>0} a || cue?.Kind is not ("deploy" or "summon")) return Point.Empty;
-        float t=Progress(Now-cueStart-a.Impact,a.Tier==2?1:.47);
-        float power=(a.Tier==2?12.5f:4.5f)*(1-t);
-        return new((int)(MathF.Sin(t*42)*power),(int)(MathF.Sin(t*31)*power));
+        float t=Progress(Now-cueStart-a.Impact,a.Tier==2?.34:.21);
+        float power=(a.Tier==2?5.3f:2.8f)*(1-t);
+        return new((int)(MathF.Sin(t*MathF.Tau)*power),(int)(MathF.Sin(t*MathF.Tau*1.4f)*power));
     }
 
     private static readonly Texture cloud=Mask(true);

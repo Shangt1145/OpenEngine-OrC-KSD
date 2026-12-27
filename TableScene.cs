@@ -26,6 +26,8 @@ internal static class TableScene
 
     public static Action Build(Engine engine, GameWindow3D window, DeploymentBoard board)
     {
+        var sound=board.Sound=new BattleSound();
+        window.Disposed+=(_,_)=>sound.Dispose();
         window.Camera = new Camera3D { Position = new Vector3(0, 13.5f, 8.8f), FieldOfViewDegrees = 43 }
             .LookingAt(Vector3.Zero);
         window.Settings = PipelineSettings.Neutral with { EnableBloom = false, Exposure=1.06f, Saturation=.68f, EnableVignette=true, Vignette=.37f, EnableShadows=true, ShadowStrength=.92f };

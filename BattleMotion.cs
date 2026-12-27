@@ -4,7 +4,7 @@ using OpenEngine.Render;
 
 internal sealed partial class DeploymentBoard
 {
-    private const double DrawSeconds=.56, DrawDelay=.135;
+    private const double DrawSeconds=.68, DrawDelay=.17;
     private bool DrawingHand=>drawnCards.Length>0 && Now-cueStart<cueDuration;
     private PointF dragVisual;
     private double turnStart=double.NegativeInfinity;
@@ -35,14 +35,14 @@ internal sealed partial class DeploymentBoard
         float y=float.Lerp(692,rest.Y+101,f)-179*lift;
         float flip=-MathF.Cos(MathF.PI*Smooth(Progress(t-.08,.49)));
         float angle=float.Lerp(.70f,FanAngle(rest.X),f)-.23f*lift;
-        Card(card,(int)(x-72*zoom),(int)(y-101*zoom),false,angle,true,zoom,flip);
+        Card(card,(int)(x-72*zoom),(int)(y-101*zoom),false,angle,true,zoom,flip,elevation:2.5f+16*lift);
         if(t is >.49f and <.85f) MotionShown?.Invoke("draw-flight");
     }
 
     private void TurnRibbon(bool self,bool occupied)
     {
         double age=Now-turnStart;
-        if(age>=.96 || held!=null || panel!=0 || attacking!=null) return;
+        if(age>=.96 || held!=null || panel!=0 || Firing) return;
         float f=Smooth(Progress(age,.16))*(1-Smooth(Progress(age-.72,.24)));
         int y=(occupied?249:347)+(int)((1-f)*9);
         int half=(int)(328*f);
@@ -53,5 +53,27 @@ internal sealed partial class DeploymentBoard
         Fill(new(726,y,half-86,1),ink);
         Text(self?"我 方 回 合":"对 手 回 合",640,y,22,ink);
         if(f>.9f) MotionShown?.Invoke(self?"turn-self":"turn-enemy");
+    }
+
+    internal const double FinaleSeconds=2.55;
+    private double finalStart=-1;
+    private void EndScene(UiMatchView view)
+    {
+        if(finalStart<0) finalStart=Now;
+        double t=Now-finalStart;
+        float dim=Smooth(Progress(t-.38,.65));
+        float reveal=Smooth(Progress(t-.69,.32));
+        if(dim<=0) return;
+        Fill(new(0,0,1280,720),new(15,12,9,(byte)(124*dim)));
+        int width=(int)(388*reveal);
+        if(width==0) return;
+        Fill(new(640-width,306,2*width,108),new(30,27,21,(byte)(210*reveal)));
+        var ink=view.Outcome==UiMatchOutcome.Win ? Gold : Paper;
+        Fill(new(640-width,306,width*2,1),ink);
+        Fill(new(640-width,413,width*2,1),ink);
+        if(reveal<.65f) return;
+        Text(view.ResultTitle??"对局结束",640,342,35,ink,reveal);
+        Text($"第 {view.Turn} 回合   ·   "+(view.ResultReason=="concede"?"投降":view.EnemyHq?.Health<=0?"敌方总部被摧毁":view.SelfHq?.Health<=0?"我方总部被摧毁":"战斗结束"),640,386,17,Paper);
+        if(reveal>=1) MotionShown?.Invoke("finale");
     }
 }

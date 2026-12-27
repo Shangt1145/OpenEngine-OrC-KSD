@@ -9,10 +9,12 @@ internal sealed class BattleTimeline
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private OrcxSequence? playing;
     private int index;
+    private int pairedUntil;
     private double due;
     private bool announced;
     public UiMatchView? View { get; private set; }
-    public bool Busy => playing != null || !pending.IsEmpty;
+    private bool finishing;
+    public bool Busy => playing != null || !pending.IsEmpty || finishing && clock.Elapsed.TotalSeconds<due;
     public void Enqueue(OrcxSequence sequence) => pending.Enqueue(sequence);
 
     public void Tick(DeploymentBoard board)
@@ -30,11 +32,25 @@ internal sealed class BattleTimeline
             {
                 playing = next;
                 announced=false;
-                index = 0;
+                index = pairedUntil = 0;
 
             }
         }
+        if (View?.Phase=="over" && !finishing)
+        {
+            finishing=true;
+            due=clock.Elapsed.TotalSeconds+DeploymentBoard.FinaleSeconds;
+            return;
+        }
         if (playing == null) return;
+        if(pairedUntil>0)
+        {
+            // Both damage snapshots belong to one exchange. Keep armor/effect
+            // messages and any subsequent deaths in the original signal order.
+            if(index==pairedUntil-1) board.AcknowledgeReturn(playing.Cues[index++]);
+            if(index>=playing.Cues.Count) { pairedUntil=0; return; }
+            if(index>=pairedUntil) pairedUntil=0;
+        }
         var cue = playing.Cues[index];
         if (cue.Kind=="declare")
         {
@@ -53,6 +69,22 @@ internal sealed class BattleTimeline
         announced=false;
         index++;
         double duration = board.PlayCue(cue, playing.After);
+        if(pairedUntil!=0 && cue.Kind=="damage") duration=.055;
+        // Only overlap an explicit reciprocal strike from THIS resolved action.
+        // Ambush, triggered damage and death remain independent timeline entries.
+        if(cue.Kind=="attack")
+        {
+            int j=index;
+            while(j<playing.Cues.Count && playing.Cues[j].Kind is "armor" or "damage" &&
+                  playing.Cues[j].Target==cue.Target) j++;
+            if(j<playing.Cues.Count && playing.Cues[j] is {Kind:"retaliation"} counter &&
+                counter.Source==cue.Target && counter.Target==cue.Source &&
+                board.StartReturn(counter) is double overlap)
+            {
+                duration=overlap;
+                pairedUntil=j+1;
+            }
+        }
         due = clock.Elapsed.TotalSeconds + duration;
     }
 }
