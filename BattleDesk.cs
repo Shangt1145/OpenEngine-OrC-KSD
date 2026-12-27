@@ -14,7 +14,7 @@ internal sealed partial class DeploymentBoard
     private readonly List<(string Line,UiCardView? Card)> journal=new();
     private int panel,page;
     private readonly List<(UiCardView Card,string Verb)> recent=new(3);
-    private static Rectangle RecentSlot(int i)=>new(34,181+i*94,53,74);
+    private static Rectangle RecentSlot(int i)=>new(31,170+i*83,49,69);
     private int RecentHit()
     {
         if(panel!=0 || held!=null || Choice!=null)return -1;
@@ -43,7 +43,7 @@ internal sealed partial class DeploymentBoard
     }
     internal bool LogOpen=>panel==1;
     internal bool ConfirmingConcede=>panel==3;
-    private static readonly Rectangle Diary=new(23,115,92,36), MenuButton=new(1210,10,45,45),
+    private static readonly Rectangle Diary=new(23,108,48,47), MenuButton=new(1210,10,45,45),
         Confirm=new(1040,125,210,40), Older=new(42,527,135,36), Newer=new(191,527,135,36);
 
     private void Remember(OrcxCue c,UiMatchView after)
@@ -79,26 +79,17 @@ internal sealed partial class DeploymentBoard
     private void Credits(int current,int maximum,int y,string side,int reserved)
     {
         int remaining=current-reserved;
-        var tint=reserved<0?Mint:remaining>0?Gold:Paper;
-        Plate(DeskPrint.Meter,new(-6,y+9,111,88));
-        Fill(new(0,y+18,3,67),y==0?Danger:Mint);
+        var tint=reserved<0?Mint:new Rgba(239,164,55);
         ref var counter=ref counters[y==0?0:1];
         if(counter.Value!=remaining)counter=(remaining,counter.Value??remaining,Now);
         float t=counter.Old==remaining?1:Smooth(Progress(Now-counter.At,.16));
         int sign=remaining>=counter.Old?1:-1;
-        if(t<1)Text($"{counter.Old}",40,y+39-(int)(23*t)*sign,39,tint,1-t);
-        if(t>0)Text($"{remaining}",40,y+39+(int)(23*(1-t))*sign,39,tint,t);
-        Text("K",78,y+27,18,Gold);
-        Text(side,72,y+77,17,Paper);
-        Text($"{maximum}",29,y+77,17,Paper);
-        int slots=Math.Clamp(maximum,1,20);
-        for(int i=0;i<slots;i++)
-        {
-            int x=12+i*80/slots;
-            int width=Math.Max(2,80/slots-2);
-            bool spend=i>=remaining && i<current;
-            Fill(new(x,y+61,width,3),spend?Danger:i<remaining?(i>=current?Mint:Gold):new(120,112,93,166));
-        }
+        if(t<1)Text($"{counter.Old}",54,y+40-(int)(23*t)*sign,59,tint,1-t);
+        if(t>0)Text($"{remaining}",54,y+40+(int)(23*(1-t))*sign,59,tint,t);
+        Text("K",remaining>=10?101:81,y+24,21,tint);
+        if(reserved==0)Text(side,151,y+45,17,new(205,197,171));
+        Fill(new(29,y+72,47,3),Paper);
+        Text($"{maximum}",53,y+89,20,Paper);
     }
 
     private bool endPressed;
@@ -117,13 +108,11 @@ internal sealed partial class DeploymentBoard
         bool down=hover && endPressed;
         buttonHover=float.Lerp(buttonHover,hover&&!down?1:0,ease);
         int dy=down?3:-(int)MathF.Round(buttonHover*3);
-        var baseColor=ready?new Rgba(104,55,18):new Rgba(36,34,28);
-        Fill(new(End.X+3,End.Y+8,End.Width-6,End.Height-4),baseColor);
-        Plate(!ready?DeskPrint.Grey:down?DeskPrint.Down:DeskPrint.Amber,End,dy,down?1:3+buttonHover*3);
-        var ink=ready?new Rgba(54,34,18):Paper;
-        Text(finished?"对局结束":!self?"敌方行动":ready?"结束回合":"等待操作",ready?1172:1181,463+dy,19,ink);
-        if(ready)
-            for(int j=-6;j<=6;j++) Fill(new(1223-Math.Abs(j)+(int)(buttonHover*4),463+j+dy,4,1),ink);
+        var box=End;
+        box.Offset(0,dy);
+        Fill(box,!ready?new(96,97,92):down?new(177,105,33):hover?new(237,155,66):new Rgba(217,134,50));
+        Outline(box,ready?new(248,202,138):new(150,151,142));
+        Text(finished?"对局结束":!self?"对手回合":ready?"结束回合":"等待操作",box.X+box.Width/2,box.Y+box.Height/2,17,Paper);
     }
 
     public void ScrollJournal(int delta)
@@ -146,18 +135,10 @@ internal sealed partial class DeploymentBoard
             frontChanged=Now;
         }
         int y=(int)MathF.Round(FrontHeight);
+        if(side==null && y==348)return;
         var p=ScreenPoint(640,y);
         var texture=side=="self"?DeskPrint.NorthLine:side=="enemy"?DeskPrint.SouthLine:DeskPrint.NeutralLine;
-        gpu?.Draw(texture,p.X,p.Y,820*scale,24*scale);
-        var color=side=="self"?Mint:side=="enemy"?Danger:Paper;
-        int x=side==null?640:183;
-        Fill(new(x-43,y-11,86,22),new(23,18,12,196));
-        Text(side==null?"前   线":side=="self"?"我方前线":"敌方前线",x,y,17,color);
-        if(side!=null)
-        {
-            int len=(int)(400*Smooth(Progress(Now-frontChanged,.32)));
-            if(len>0)Fill(new(640-len,y,2*len,2),new(color.R,color.G,color.B,124));
-        }
+        gpu?.Draw(texture,p.X,p.Y,760*scale,28*scale);
     }
 
     private void Desk(UiMatchView v,string? frontSide)
@@ -166,35 +147,29 @@ internal sealed partial class DeploymentBoard
         for(int i=0;i<count;i++)
         {
             float d=i-(count-1)*.5f;
-            PaperShadow(origin.X+(640+d*51)*scale,origin.Y-(13-Math.Abs(d)*4)*scale,110*scale,154*scale,-d*.045f,3);
-            gpu?.Draw(BattleArt.Back,origin.X+(640+d*51)*scale,
-                origin.Y-(13-Math.Abs(d)*4)*scale,110*scale,154*scale,-d*.045f);
+            PaperShadow(origin.X+(640+d*55)*scale,origin.Y-(19-Math.Abs(d)*4)*scale,110*scale,154*scale,-d*.045f,3);
+            gpu?.Draw(BattleArt.Back,origin.X+(640+d*55)*scale,
+                origin.Y-(19-Math.Abs(d)*4)*scale,110*scale,154*scale,-d*.045f);
         }
         if(v.SelfDeckCount>0)
-            PaperShadow(origin.X+1205*scale,origin.Y+701*scale,110*scale,154*scale,.70f,10);
-        if(v.SelfDeckCount>0)
+        {
+            PaperShadow(origin.X+1215*scale,origin.Y+698*scale,136*scale,190*scale,.70f,10);
             for(int i=0;i<4;i++)
-                gpu?.Draw(BattleArt.Back,origin.X+(1205+i*2)*scale,origin.Y+(701-i*2)*scale,110*scale,154*scale,.70f);
-        Text($"{v.SelfDeckCount}",1254,668,17,Paper);
+                gpu?.Draw(BattleArt.Back,origin.X+(1215+i*2)*scale,origin.Y+(698-i*2)*scale,136*scale,190*scale,.70f);
+        }
+        Text($"{v.SelfDeckCount}",1245,663,17,Paper);
         FrontSeam(frontSide);
         if(held!=null && (fromHand || Pointer.Y>=260) && (fromHand ? held.Definition.CardType=="unit" : CanAdvance(held.Uid)))
         {
             var r=fromHand?Support:Front;
             Fill(r,new(194,171,97,16));
             Corners(r,Gold);
-            Text(fromHand?"部署":"推进",151,r.Bottom-19,17,Gold);
+            Text(fromHand?"部署":"推进",265,r.Bottom-19,17,Gold);
         }
-        Text($"回合  {v.Turn}",1143,33,17,Paper);
-        var book=Diary.Contains(Pointer)||panel==1?Gold:Paper;
-        Plate(DeskPrint.Book,Diary);
-        Plate(DeskPrint.Menu,new(1212,14,40,36));
         for(int i=-1;i<=1;i++)
-        {
-            Fill(new(39,132+i*5,13,2),book);
-            Fill(new(34,132+i*5,2,2),book);
-            Fill(new(1220,32+i*7,24,3),MenuButton.Contains(Pointer)?Gold:Paper);
-        }
-        Text("战报",81,133,17,book);
+            Fill(new(32,132+i*9,28,3),Diary.Contains(Pointer)||panel==1?Gold:Paper);
+        var cog=ScreenPoint(1232,32);
+        gpu?.Draw(DeskPrint.Cog,cog.X,cog.Y,36*scale,36*scale,0,MenuButton.Contains(Pointer)?Gold:Paper);
     }
 
     private bool PanelPress(out UiCommand? command)
@@ -242,7 +217,7 @@ internal sealed partial class DeploymentBoard
         else if(panel>=2)
         {
             Fill(new(1025,65,240,117),Ink);
-            Text(panel==2?"点击空白处继续":"确认结束本局？",1145,95,16,Paper);
+            Text(panel==2?$"回合 {lastView?.Turn}    点击空白处继续":"确认结束本局？",1145,95,16,Paper);
             Outline(Confirm,Gold);
             Text(panel==2?"认输":"确认认输",1145,145,17,Gold);
         }

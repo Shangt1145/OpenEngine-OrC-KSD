@@ -12,7 +12,7 @@ internal sealed partial class DeploymentBoard
     private static readonly Rgba Paper = new(235, 227, 201);
     private static readonly Rgba Ink = new(25, 34, 34);
     private static readonly Rgba Gold = new(246, 187, 79);
-    private static readonly Rectangle End = new(1105, 438, 153, 50);
+    private static readonly Rectangle End = new(1120, 445, 135, 37);
     private static readonly Rectangle Support = new(188, 439, 904, 160);
     private static readonly Rectangle Front = new(188, 270, 904, 169);
     private readonly CardFaces faces = new();
@@ -248,7 +248,7 @@ internal sealed partial class DeploymentBoard
         if (held == null) Pointer = new(-500,-500);
     }
 
-    internal event Action<int>? DecorationClicked;
+    internal event Action<TableProp>? DecorationClicked;
     private (Rectangle Bounds, UiCardView Card, bool Hand) Hit()
     {
         var slot=slots.LastOrDefault(s=>s.Bounds.Contains(Pointer));
@@ -270,8 +270,8 @@ internal sealed partial class DeploymentBoard
         var slot = Hit();
         if(slot.Card==null)
         {
-            if(new Rectangle(126,127,78,75).Contains(Pointer)) DecorationClicked?.Invoke(165);
-            if(new Rectangle(90,452,150,85).Contains(Pointer)) DecorationClicked?.Invoke(495);
+            if(TableScene.Helmet.Hit(Pointer)) DecorationClicked?.Invoke(TableScene.Helmet);
+            if(TableScene.Knife.Hit(Pointer)) DecorationClicked?.Invoke(TableScene.Knife);
         }
         if (slot.Card is { OwnerSide: "self", IsHq: false } card && (!slot.Hand || card.CanPlayCard))
         {

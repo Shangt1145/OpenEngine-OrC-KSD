@@ -82,11 +82,23 @@ internal static class WindowCheck
                     Mouse(0x201,x,y);
                     Mouse(0x202,x,y);
                 }
-                var taps=new List<int>();
+                var taps=new List<TableProp>();
                 board.DecorationClicked+=taps.Add;
-                Click(165,165);
-                Click(165,495);
-                if(!taps.SequenceEqual(new[]{165,495})) throw new InvalidOperationException("Desk interaction failed");
+                var originalSize=window.ClientSize;
+                foreach(var size in new[]{new Size(1024,640),originalSize})
+                {
+                    window.ClientSize=size;
+                    await Task.Delay(400,timeout.Token);
+                    window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,$"desk-{size.Width}.png"));
+                    taps.Clear();
+                    Click(165,165); // old helmet position
+                    Click(156,524);
+                    Click(1128,150);
+                    Click(1251,335);
+                    Click(1070,320); // empty wood beside the blade
+                    if(!taps.SequenceEqual(new[]{TableScene.Helmet,TableScene.Knife,TableScene.Knife}))
+                        throw new InvalidOperationException($"Desk interaction failed {size}");
+                }
                 Console.WriteLine("PASS decoration clicks");
                 Click(45,130);
                 if(!board.LogOpen) throw new InvalidOperationException("Journal failed");

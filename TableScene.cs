@@ -7,17 +7,32 @@ using OpenEngine.Render;
 using OpenEngine.Render3D;
 using OpenEngine.Windows;
 
+internal readonly record struct TableProp(string Model,int X,int Y,float Size,float Yaw,float RadiusX,float RadiusY,float Angle,float HitOffsetX=0)
+{
+    internal bool Hit(Point point)
+    {
+        float dx=point.X-X-HitOffsetX,dy=point.Y-Y;
+        float c=MathF.Cos(Angle),s=MathF.Sin(Angle);
+        float u=(dx*c+dy*s)/RadiusX,v=(dy*c-dx*s)/RadiusY;
+        return u*u+v*v<=1;
+    }
+}
+
 internal static class TableScene
 {
+    // Positions in the same logical canvas as the hand, including letterboxing.
+    internal static readonly TableProp Helmet=new("BritishBroadieHelmetMK1",158,519,1.96f,-.18f,118,78,-.83f);
+    internal static readonly TableProp Knife=new("USA_Kabar_Knife",1122,156,5.78f,1.73f,314,40,1.05f,29);
+
     public static Action Build(Engine engine, GameWindow3D window, DeploymentBoard board)
     {
         window.Camera = new Camera3D { Position = new Vector3(0, 13.5f, 8.8f), FieldOfViewDegrees = 43 }
             .LookingAt(Vector3.Zero);
-        window.Settings = PipelineSettings.Neutral with { EnableBloom = false, Exposure=1.12f, Saturation=.83f, EnableVignette=true, Vignette=.18f, EnableShadows=true, ShadowStrength=.92f };
+        window.Settings = PipelineSettings.Neutral with { EnableBloom = false, Exposure=1.06f, Saturation=.68f, EnableVignette=true, Vignette=.37f, EnableShadows=true, ShadowStrength=.92f };
         var world = engine.Context.Service<World>("world");
         var library = engine.Context.Service<MeshLibrary>("meshes");
         var textures=engine.Context.Service<TextureLibrary>("textures");
-        // Project the full 2.ver table onto a horizontal plane. Subdividing along
+        // Use the clear wood area so painted props do not duplicate the 3D ones. Subdividing along
         // view depth keeps plank seams straight without repeating the baked corners.
         using var desk=new Bitmap(BattleFiles.PathOf("tabletop-v2.png"));
         textures.Add("grain",BattleFiles.TextureOf(desk));
@@ -33,8 +48,8 @@ internal static class TableScene
             float t=13.5f*distance/(13.5f-8.8f*dy);
             float z=8.8f+t*(-8.8f-13.5f*dy)/distance;
             float x=t*half*(16f/9)*1.05f;
-            vertices.Add(new(new(-x,0,z),Vector3.UnitY,new(0,v)));
-            vertices.Add(new(new(x,0,z),Vector3.UnitY,new(1,v)));
+            vertices.Add(new(new(-x,0,z),Vector3.UnitY,new(.018f,.14f+.70f*v)));
+            vertices.Add(new(new(x,0,z),Vector3.UnitY,new(.825f,.14f+.70f*v)));
             if(r==0)continue;
             int i=2*r;
             indices.AddRange([i-2,i,i+1,i-2,i+1,i-1]);
@@ -57,27 +72,28 @@ internal static class TableScene
             window.Camera=restCamera with { Position=restCamera.Position+
                 (restCamera.Up*offset.Y-restCamera.Right*offset.X)*units };
         };
-        void Prop(string id,int y)
+        void Prop(TableProp prop)
         {
-            // Intersect the camera ray at the RC3 1280x720 decoration anchors with y=.02.
+            var id=prop.Model;
             BattleFiles.LoadProp(id,library,textures);
             int entity=world.CreateEntity();
-            var yaw=Quaternion.FromYaw(y==495?.55f:-.18f);
+            var yaw=Quaternion.FromYaw(prop.Yaw);
             void Pose(float roll)
             {
                 if(window.ClientSize.Width<=0 || window.ClientSize.Height<=0)return;
                 float fit=Math.Min(1,window.ClientSize.Width*9f/(16*window.ClientSize.Height));
                 float k=half/360*fit;
-                float dy=(360-y)*k;
+                float dy=(360-prop.Y)*k;
                 float t=13.48f*distance/(13.5f-8.8f*dy);
-                var position=new Vector3(-475*k*t,.02f,8.8f+t*(-8.8f-13.5f*dy)/distance);
+                var position=new Vector3((prop.X-640)*k*t,.02f,8.8f+t*(-8.8f-13.5f*dy)/distance);
+                float size=prop.Size*fit*t/(13.48f*distance/(13.5f-8.8f*(360-prop.Y)*half/360));
                 world.AddComponent(entity,new Transform3D(position,
-                    Quaternion.Multiply(yaw,Quaternion.FromRoll(roll)),new Vector3(fit,fit,fit)));
+                    Quaternion.Multiply(yaw,Quaternion.FromRoll(roll)),new Vector3(size,size,size)));
             }
             Pose(0);
             window.ClientSizeChanged+=(_,_)=>Pose(0);
             var clock=new System.Diagnostics.Stopwatch();
-            board.DecorationClicked+=anchor=>{if(anchor==y) clock.Restart();};
+            board.DecorationClicked+=anchor=>{if(anchor==prop) clock.Restart();};
             animate+=()=>{
                 if(!clock.IsRunning) return;
                 float t=(float)clock.Elapsed.TotalSeconds/.65f;
@@ -86,8 +102,8 @@ internal static class TableScene
             };
             world.AddComponent(entity,new MeshRenderer(id,id));
         }
-        Prop("BritishBroadieHelmetMK1",165);
-        Prop("USA_Kabar_Knife",495);
+        Prop(Helmet);
+        Prop(Knife);
         world.AddComponent(world.CreateEntity(), new DirectionalLight(new Vector3(.36f,-.84f,.405f),
             new Rgba(255,236,206), 1.28f));
         world.AddComponent(world.CreateEntity(), new AmbientLight(new Rgba(133,139,146)));

@@ -122,8 +122,8 @@ internal sealed class CardFaces
         if (card.IsHq)
         {
             DeskPrint.Headquarters(g,card.OwnerSide=="self",card.Health??card.EffectiveDefense);
-            DrawText(g,"指 挥 部",new(100,14,365,88),60,paper);
-            Number(g,hp,new(155,448,190,125),preview ? estimate : paper);
+            DrawText(g,"指挥部",new(40,17,420,110),75,ink);
+            Number(g,hp,new(165,446,170,117),preview ? estimate : paper);
             return;
         }
 
