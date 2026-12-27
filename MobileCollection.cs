@@ -79,7 +79,7 @@ internal sealed partial class CollectionWebPrototype
             File.WriteAllText(diyOutput,diyHtml);
             string battleHtml=Read("mobile-battle.html")
                 .Replace("<link rel=\"stylesheet\" href=\"mobile-battle.css\">","<style>"+Read("mobile-battle.css")+"</style>")
-                .Replace("<script src=\"mobile-battle.js\"></script>","<script>"+Read("mobile-battle.js")+"</script>");
+                .Replace("<script src=\"mobile-battle.js\"></script>","<script>window.orcInsignia="+DeploymentBoard.MobileBadges()+";</script><script>"+Read("mobile-battle.js")+"</script>");
             var battleOutput=Path.Combine(AppContext.BaseDirectory,"OrC-Mobile-Battle.html");
             File.WriteAllText(battleOutput,battleHtml);
             Console.WriteLine($"MOBILE OK cards={app.pool.Count} art={images.Count} bytes={new FileInfo(output).Length} diyBytes={new FileInfo(diyOutput).Length} battleBytes={new FileInfo(battleOutput).Length}");

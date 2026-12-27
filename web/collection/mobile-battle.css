@@ -71,3 +71,7 @@ button, input, select, textarea { font: inherit; }
 .bt-choice.selected { border-color: #f0c36a; background: #2a2a1d; }
 .bt-choice small { margin-left: auto; color: #9fb0a6; font-size: 11px; }
 .bt-toast { position: fixed; left: 50%; bottom: 28px; z-index: 30; transform: translateX(-50%); max-width: 86vw; padding: 10px 14px; border-radius: 10px; background: #263b3d; color: #fff4d8; border: 1px solid #6c8c83; box-shadow: 0 6px 24px #000a; }
+
+.bt-insignia { display:flex; flex-wrap:wrap; gap:1px; pointer-events:none }
+.bt-insignia img { width:21px; height:21px; object-fit:contain }
+.bt-insignia img.spent { opacity:.5; filter:grayscale(1) }

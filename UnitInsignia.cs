@@ -62,7 +62,7 @@ internal sealed partial class DeploymentBoard
         for(int i=0;i<Math.Min(n,4);i++){
             var m=marks[active[i]];
             bool more=n>4 && i==3;
-            Badge(more?"more":m.Key,x+6,y+39+i*step,n>=4?22:24,!more&&Spent(card,m));
+            Badge(more?"more":m.Key,x+6,y+39+i*step,n>=4?22:26,!more&&Spent(card,m));
         }
     }
 
@@ -89,16 +89,39 @@ internal sealed partial class DeploymentBoard
 
     private static Texture MakeBadge(string key)
     {
-        using var bmp=new Bitmap(96,96);
+        using var bmp=RenderBadge(key);
+        return BattleFiles.TextureOf(bmp);
+    }
+
+    internal static string MobileBadges()=>System.Text.Json.JsonSerializer.Serialize(marks.Select(m=>{
+        using var image=RenderBadge(m.Key);
+        using var bytes=new MemoryStream();
+        image.Save(bytes,System.Drawing.Imaging.ImageFormat.Png);
+        return new {key=m.Key,title=m.Title,description=m.Description,spent=m.Spent,src="data:image/png;base64,"+Convert.ToBase64String(bytes.ToArray())};
+    }));
+
+    private static Bitmap RenderBadge(string key)
+    {
+        var bmp=new Bitmap(96,96);
         using var g=Graphics.FromImage(bmp);
         g.SmoothingMode=SmoothingMode.AntiAlias;
         using var shield=new GraphicsPath();
-        shield.AddPolygon(new Point[]{new(9,8),new(87,8),new(87,57),new(79,72),new(48,90),new(17,72),new(9,57)});
+        // Strong silhouettes at 20–26 px. Keep the level shield distinct from action tabs.
+        if(key.StartsWith("heavyArmor",StringComparison.Ordinal) || key=="smokescreen"){
+            shield.AddLine(9,7,87,7);
+            shield.AddLine(87,7,87,47);
+            shield.AddBezier(87,47,87,71,68,82,48,90);
+            shield.AddBezier(48,90,28,82,9,71,9,47);
+            shield.CloseFigure();
+        }else if(key is "guard" or "guarded"){
+            shield.AddPolygon(new Point[]{new(8,9),new(88,9),new(88,63),new(48,89),new(8,63)});
+        }else if(key=="ambush") shield.AddEllipse(6,6,84,84);
+        else shield.AddPolygon(new Point[]{new(6,8),new(90,8),new(90,66),new(69,86),new(6,86)});
         using var dark=new Pen(Color.FromArgb(222,26,24,19),11);
-        using var edge=new Pen(Color.FromArgb(205,191,153),5);
-        using var ground=new LinearGradientBrush(new Point(0,7),new Point(0,87),Color.FromArgb(76,80,70),Color.FromArgb(35,39,35));
+        using var edge=new Pen(Color.FromArgb(218,205,168),5);
+        using var ground=new LinearGradientBrush(new Point(0,7),new Point(0,87),Color.FromArgb(58,63,56),Color.FromArgb(24,27,24));
         using var ink=new SolidBrush(Color.FromArgb(255,241,201));
-        using var pen=new Pen(ink,7){LineJoin=LineJoin.Round};
+        using var pen=new Pen(ink,8){LineJoin=LineJoin.Round};
         g.DrawPath(dark,shield);g.FillPath(ground,shield);g.DrawPath(edge,shield);
         void Stroke(params Point[] points)=>g.DrawLines(pen,points);
         void Solid(params Point[] points)=>g.FillPolygon(ink,points);
@@ -108,21 +131,30 @@ internal sealed partial class DeploymentBoard
         }
         switch(key){
             case "guard":case "guarded":
-                Stroke(new(22,34),new(48,51),new(74,34));
-                if(key=="guard")Stroke(new(22,50),new(48,67),new(74,50));
+                void Chevron(int top)=>Solid(new(18,top),new(48,top+17),new(78,top),new(78,top+13),new(48,top+31),new(18,top+13));
+                Chevron(key=="guard"?19:31);
+                if(key=="guard")Chevron(42);
                 break;
             case "ambush":
-                Stroke(new(24,29),new(72,29));Stroke(new(24,51),new(72,51));
-                Stroke(new(44,18),new(31,66));Stroke(new(65,18),new(52,66));break;
-            case "smokescreen":Cloud(20,29);Cloud(36,52);break;
-            case "fury":Solid(new(46,18),new(67,18),new(49,39),new(68,39),new(32,76),new(43,50),new(26,50));break;
+                g.TranslateTransform(48,48);
+                g.RotateTransform(-32);
+                for(int i=-11;i<=11;i+=22){
+                    Stroke(new(-28,i),new(28,i));
+                    Stroke(new(i,-28),new(i,28));
+                }
+                break;
+            case "smokescreen":Cloud(17,28);Cloud(37,53);break;
+            case "fury":Solid(new(46,16),new(73,16),new(51,39),new(74,36),new(27,79),new(40,51),new(21,55));break;
             case "blitz":case "pincer":
                 Stroke(new(24,22),new(43,44),new(24,66));
                 if(key=="blitz")Stroke(new(49,22),new(68,44),new(49,66));
                 else Stroke(new(72,22),new(53,44),new(72,66));break;
             case "alpine":Stroke(new(20,59),new(44,24),new(68,59),new(20,59));break;
             case "mobilize":Stroke(new(48,66),new(48,20));Stroke(new(25,44),new(48,21),new(71,44));break;
-            case "covert":case "intel":
+            case "covert":
+                g.DrawArc(pen,20,25,56,32,0,180);
+                for(int i=-1;i<=1;i++)Stroke(new(48+i*17,52),new(48+i*23,65));break;
+            case "intel":
                 Stroke(new(20,43),new(48,24),new(76,43),new(48,62),new(20,43));g.FillEllipse(ink,40,35,16,16);break;
             case "intel1":case "intel2":case "intel3":
                 for(int i=0;i<key[^1]-'0';i++)g.FillRectangle(ink,24+i*17,40-i*10,12,20+i*10);break;
@@ -133,6 +165,6 @@ internal sealed partial class DeploymentBoard
             case "more":for(int i=0;i<3;i++)g.FillEllipse(ink,23+i*19,39,12,12);break;
             default:FaceData.Number(g,key[^1].ToString(),new(24,19,48,48),ink);break;
         }
-        return BattleFiles.TextureOf(bmp);
+        return bmp;
     }
 }

@@ -430,8 +430,25 @@
     if (kws.length) {
       const kw = document.createElement('div');
       kw.className = 'bt-text';
-      kw.textContent = kws.slice(0, 4).join(' · ');
-      el.append(kw);
+      const info = window.orcInsignia;
+      if (info && opts.field) {
+        kw.className = 'bt-insignia';
+        for (const mark of info) {
+          if (!kws.includes(mark.key)) continue;
+          const spent = mark.spent && card.keywords.includes(mark.spent);
+          if (spent && mark.key === 'blitz') continue;
+          const icon = new Image();
+          icon.alt = mark.title + (spent ? '（本回合已用）' : '');
+          icon.title = icon.alt + ' · ' + mark.description;
+          icon.src = mark.src;
+          icon.draggable = false;
+          if (spent) icon.className = 'spent';
+          kw.append(icon);
+        }
+      } else {
+        kw.textContent = kws.map(key => info?.find(m => m.key === key)?.title || key).slice(0, 4).join(' · ');
+      }
+      if (kw.hasChildNodes()) el.append(kw);
     }
 
     const text = card.definition && card.definition.text ? card.definition.text : '';
@@ -483,6 +500,7 @@
 
     for (const card of view.enemyLine || []) {
       enemyLine.append(cardEl(card, {
+        field: true,
         enemy: true,
         attackable: attackable.has(card.uid),
         onClick: () => onEnemyClick(card),
@@ -490,6 +508,7 @@
     }
     for (const card of view.selfLine || []) {
       selfLine.append(cardEl(card, {
+        field: true,
         selected: selectedUnitUid === card.uid,
         onClick: () => onUnitClick(card),
       }));
