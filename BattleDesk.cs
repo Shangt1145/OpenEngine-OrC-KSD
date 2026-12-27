@@ -13,6 +13,34 @@ internal sealed partial class DeploymentBoard
 {
     private readonly List<(string Line,UiCardView? Card)> journal=new();
     private int panel,page;
+    private readonly List<(UiCardView Card,string Verb)> recent=new(3);
+    private static Rectangle RecentSlot(int i)=>new(34,181+i*94,53,74);
+    private int RecentHit()
+    {
+        if(panel!=0 || held!=null || Choice!=null)return -1;
+        for(int i=0;i<recent.Count;i++)
+            if(RecentSlot(i).Contains(Pointer))return i;
+        return -1;
+    }
+
+    private void DrawRecent()
+    {
+        if(panel!=0 || Choice!=null)return;
+        int hover=RecentHit();
+        for(int i=0;i<recent.Count;i++)
+        {
+            var entry=recent[i];
+            var r=RecentSlot(i);
+            Card(entry.Card,r.X,r.Y,false,0,true,r.Width/144f);
+            var color=entry.Card.OwnerSide=="self"?Mint:Danger;
+            Fill(new(r.X-3,r.Y,3,r.Height),color);
+            if(i==hover)Outline(Rectangle.Inflate(r,2,2),Gold);
+        }
+        if(hover<0)return;
+        var item=recent[hover];
+        Card(item.Card,110,169,false,0,true,1.92f);
+        Text(item.Verb+"  ·  "+(item.Card.OwnerSide=="self"?"我方":"敌方"),249,579,18,Paper);
+    }
     internal bool LogOpen=>panel==1;
     internal bool ConfirmingConcede=>panel==3;
     private static readonly Rectangle Diary=new(23,115,92,36), MenuButton=new(1210,10,45,45),
@@ -30,6 +58,12 @@ internal sealed partial class DeploymentBoard
             after.EnemyLine.Concat(after.SelfLine).FirstOrDefault(s=>s.Uid==id) ?? c.Card;
         var name=card?.Definition.Name??"";
         if(name.Length>12) name=name[..11]+"…";
+        // Only actions that already revealed a public card may appear here.
+        if(card is {IsHq:false} && c.Kind is "deploy" or "order.played" or "countermeasure.triggered")
+        {
+            if(recent.Count==3)recent.RemoveAt(2);
+            recent.Insert(0,(card,verb));
+        }
         journal.Add(($"{after.Turn:00}   {verb}   {name}",card));
     }
 
@@ -46,24 +80,24 @@ internal sealed partial class DeploymentBoard
     {
         int remaining=current-reserved;
         var tint=reserved<0?Mint:remaining>0?Gold:Paper;
-        Plate(DeskPrint.Meter,new(-6,y+11,173,84));
-        Fill(new(0,y+22,4,60),y==0?Danger:Mint);
+        Plate(DeskPrint.Meter,new(-6,y+9,111,88));
+        Fill(new(0,y+18,3,67),y==0?Danger:Mint);
         ref var counter=ref counters[y==0?0:1];
         if(counter.Value!=remaining)counter=(remaining,counter.Value??remaining,Now);
         float t=counter.Old==remaining?1:Smooth(Progress(Now-counter.At,.16));
         int sign=remaining>=counter.Old?1:-1;
-        if(t<1)Text($"{counter.Old}",56,y+48-(int)(23*t)*sign,48,tint,1-t);
-        if(t>0)Text($"{remaining}",56,y+48+(int)(23*(1-t))*sign,48,tint,t);
-        Text("K",98,y+35,21,Gold);
-        Text(side,138,y+35,17,Paper);
-        Text($"/ {maximum}",120,y+60,18,Paper);
+        if(t<1)Text($"{counter.Old}",40,y+39-(int)(23*t)*sign,39,tint,1-t);
+        if(t>0)Text($"{remaining}",40,y+39+(int)(23*(1-t))*sign,39,tint,t);
+        Text("K",78,y+27,18,Gold);
+        Text(side,72,y+77,17,Paper);
+        Text($"{maximum}",29,y+77,17,Paper);
         int slots=Math.Clamp(maximum,1,20);
         for(int i=0;i<slots;i++)
         {
-            int x=23+i*134/slots;
-            int width=Math.Max(2,134/slots-3);
+            int x=12+i*80/slots;
+            int width=Math.Max(2,80/slots-2);
             bool spend=i>=remaining && i<current;
-            Fill(new(x,y+78,width,5),spend?Danger:i<remaining?(i>=current?Mint:Gold):new(120,112,93,166));
+            Fill(new(x,y+61,width,3),spend?Danger:i<remaining?(i>=current?Mint:Gold):new(120,112,93,166));
         }
     }
 
@@ -97,7 +131,36 @@ internal sealed partial class DeploymentBoard
         if(panel==1)page=Math.Clamp(page-Math.Sign(delta),0,Math.Max(0,(journal.Count-1)/10));
     }
 
-    private void Desk(UiMatchView v)
+    private int frontTarget=348;
+    private float frontOrigin=348;
+    private double frontChanged=-1;
+    internal float FrontHeight=>float.Lerp(frontOrigin,frontTarget,Smooth(Progress(Now-frontChanged,.28)));
+
+    private void FrontSeam(string? side)
+    {
+        int next=side switch{"self"=>248,"enemy"=>427,_=>348};
+        if(next!=frontTarget)
+        {
+            frontOrigin=FrontHeight;
+            frontTarget=next;
+            frontChanged=Now;
+        }
+        int y=(int)MathF.Round(FrontHeight);
+        var p=ScreenPoint(640,y);
+        var texture=side=="self"?DeskPrint.NorthLine:side=="enemy"?DeskPrint.SouthLine:DeskPrint.NeutralLine;
+        gpu?.Draw(texture,p.X,p.Y,820*scale,24*scale);
+        var color=side=="self"?Mint:side=="enemy"?Danger:Paper;
+        int x=side==null?640:183;
+        Fill(new(x-43,y-11,86,22),new(23,18,12,196));
+        Text(side==null?"前   线":side=="self"?"我方前线":"敌方前线",x,y,17,color);
+        if(side!=null)
+        {
+            int len=(int)(400*Smooth(Progress(Now-frontChanged,.32)));
+            if(len>0)Fill(new(640-len,y,2*len,2),new(color.R,color.G,color.B,124));
+        }
+    }
+
+    private void Desk(UiMatchView v,string? frontSide)
     {
         int count=Math.Clamp(v.EnemyHandCount.GetValueOrDefault(),0,9);
         for(int i=0;i<count;i++)
@@ -113,34 +176,13 @@ internal sealed partial class DeploymentBoard
             for(int i=0;i<4;i++)
                 gpu?.Draw(BattleArt.Back,origin.X+(1205+i*2)*scale,origin.Y+(701-i*2)*scale,110*scale,154*scale,.70f);
         Text($"{v.SelfDeckCount}",1254,668,17,Paper);
-        bool ours=v.SelfLine.Any(c=>c.Zone=="frontline");
-        bool occupied=ours || v.EnemyLine.Any(c=>c.Zone=="frontline");
-        if(!occupied)
+        FrontSeam(frontSide);
+        if(held!=null && (fromHand || Pointer.Y>=260) && (fromHand ? held.Definition.CardType=="unit" : CanAdvance(held.Uid)))
         {
-            var mark=new Rgba(226,213,170,100);
-            for(int side=-1;side<=1;side+=2)
-            {
-                Fill(new(side<0?199:693,348,388,1),mark);
-                for(int j=0;j<5;j++) Fill(new(640+side*(65+80*j),345,1,7),mark);
-            }
-            Text("前  线",640,348,17,new(245,235,208,159));
-        }
-        else
-        {
-            int y=ours?248:426;
-            var seam=ours?new Rgba(124,201,173,190):new Rgba(234,128,94,190);
-            Fill(new(138,y-14,100,28),new(13,19,17,160));
-            Text(ours?"我方前线":"敌方前线",188,y,17,ours?Mint:Danger);
-            Fill(new(260,y,760,3),seam);
-            for(int x=274;x<1014;x+=35)
-                for(int j=0;j<10;j++) Fill(new(x-10+j,y+(ours?-j:j),20-2*j,1),seam);
-        }
-        if(held!=null && (fromHand ? held.Definition.CardType=="unit" : CanAdvance(held.Uid)))
-        {
-            var r=new Rectangle(260,fromHand?442:266,760,150);
+            var r=fromHand?Support:Front;
             Fill(r,new(194,171,97,16));
-            Outline(r,new(194,171,97,168));
-            Text(fromHand?"在这里部署":"进入前线",318,r.Y+20,17,Paper);
+            Corners(r,Gold);
+            Text(fromHand?"部署":"推进",151,r.Bottom-19,17,Gold);
         }
         Text($"回合  {v.Turn}",1143,33,17,Paper);
         var book=Diary.Contains(Pointer)||panel==1?Gold:Paper;
@@ -158,7 +200,7 @@ internal sealed partial class DeploymentBoard
     private bool PanelPress(out UiCommand? command)
     {
         command=null;
-        if(Diary.Contains(Pointer)) {panel=panel==1?0:1;page=0;}
+        if(Diary.Contains(Pointer) || RecentHit()>=0) {panel=panel==1?0:1;page=0;}
         else if(MenuButton.Contains(Pointer)) panel=panel>=2?0:2;
         else if(panel==0) return false;
         else if(panel==1 && Older.Contains(Pointer)) page=Math.Min(page+1,Math.Max(0,(journal.Count-1)/10));
@@ -175,6 +217,7 @@ internal sealed partial class DeploymentBoard
 
     private void Panels()
     {
+        DrawRecent();
         if(panel==1)
         {
             Fill(new(25,163,324,420),Ink);

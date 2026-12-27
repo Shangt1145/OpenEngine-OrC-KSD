@@ -32,7 +32,11 @@ internal sealed partial class DeploymentBoard
     private double cueStart, cueDuration;
     private UiCardView[] drawnCards = [];
     private readonly HashSet<string> presentedDraws = new();
-    private UiCardView? moving;
+    private readonly Dictionary<string,string> movedZones=new();
+    private string? moving;
+    private Point moveStart;
+    private UiCardView PresentedZone(UiCardView card) =>
+        movedZones.TryGetValue(card.Uid,out var zone) ? card with {Zone=zone} : card;
     private readonly HashSet<string> spentCards=new();
     private readonly HashSet<string> stagedDeath = new();
     private readonly Dictionary<string,UiCardView> stagedDeployments = new();
@@ -97,7 +101,15 @@ internal sealed partial class DeploymentBoard
         if (next.Kind=="death" && target.Card!=null && stagedDeath.Add(target.Card.Uid))
             fallen.Add((target.Card,target.Bounds.Location,Now));
         if (next.Kind=="move" && target.Card!=null)
-            moving=after.EnemyLine.Concat(after.SelfLine).FirstOrDefault(c=>c.Uid==next.Target);
+        {
+            var destination=after.EnemyLine.Concat(after.SelfLine).FirstOrDefault(c=>c.Uid==next.Target);
+            if(destination!=null)
+            {
+                moving=destination.Uid;
+                moveStart=target.Bounds.Location;
+                movedZones[moving]=destination.Zone;
+            }
+        }
         if (next.Kind is "deploy" or "summon" && next.Card is { } deployed)
         {
             BeginLanding(deployed,target.Bounds);
@@ -141,11 +153,6 @@ internal sealed partial class DeploymentBoard
         if (cue.Kind=="summon" && !bounds.IsEmpty) Text("召集",bounds.X+56,bounds.Y+52,18,Gold);
         if (cue.Kind=="effect" && !bounds.IsEmpty)
             Text("效果触发",bounds.X+56,bounds.Y-15,18,Gold);
-        if (moving!=null && !bounds.IsEmpty)
-        {
-            int row=moving.Zone=="frontline" ? 273 : moving.OwnerSide=="self" ? 443 : 82;
-            Card(moving,bounds.X,(int)float.Lerp(bounds.Y,row,t),false);
-        }
         if (drawnCards.Length>0)
         {
             double elapsed=Now-cueStart;
@@ -378,7 +385,7 @@ internal sealed partial class DeploymentBoard
     // Use the resolved order only for positioning, never for stats or visibility.
     private IEnumerable<UiCardView> Formation(IEnumerable<UiCardView> source,bool self)
     {
-        if(stagedDeployments.Count==0 || cueResult==null) return source;
+        if((stagedDeployments.Count==0 && movedZones.Count==0) || cueResult==null) return source;
         var order=(self?cueResult.SelfLine:cueResult.EnemyLine).Select(c=>c.Uid).ToList();
         return source.OrderBy(c=>{int i=order.IndexOf(c.Uid);return i<0?int.MaxValue:i;});
     }
@@ -422,7 +429,15 @@ internal sealed partial class DeploymentBoard
             if (!hand && handIds.Contains(card.Uid)) landings.TryAdd(card.Uid,Now);
             float flip=1, zoom=1;
             float rotation=hand ? relative*.042f : 0;
-            if (hand && arrivals.TryGetValue(card.Uid,out double start))
+            if (!hand && moving==card.Uid && Now-cueStart<cueDuration)
+            {
+                float t=Smooth(Progress(Now-cueStart,cueDuration));
+                float lift=MathF.Sin(t*MathF.PI);
+                pos=new PointF(float.Lerp(moveStart.X,dest.X,t),float.Lerp(moveStart.Y,dest.Y,t));
+                zoom=1+.085f*lift;
+                rotation=.022f*lift*Math.Sign(dest.X-moveStart.X);
+            }
+            else if (hand && arrivals.TryGetValue(card.Uid,out double start))
             {
                 float t=Progress(Now-start,.46);
                 float f=Smooth(t);
@@ -473,8 +488,8 @@ internal sealed partial class DeploymentBoard
             bool lit=hand ? card.CanPlayCard : held != null && (fromHand
                 ? actions.OrderTargets.Any(o=>o.Uid==held.Uid && o.TargetUids.Contains(card.Uid))
                 : actions.AttackPreviews.Any(a=>a.AttackerUid==held.Uid && a.DefenderUid==card.Uid));
-            if (moving?.Uid!=card.Uid || Now-cueStart>=cueDuration) Card(card,x,top,lit,rotation,hand,zoom,flip);
-            if (!hand && !card.IsHq && moving?.Uid!=card.Uid) Traits(card,x,top);
+            Card(card,x,top,lit,rotation,hand,zoom,flip);
+            if (!hand && !card.IsHq && (moving!=card.Uid || Now-cueStart>=cueDuration)) Traits(card,x,top);
             if (card.IsCounterArmed) Text("已武装",x+72,top+43,16,Gold);
         }
     }
@@ -590,7 +605,7 @@ internal sealed partial class DeploymentBoard
                 health.Remove(old.Card.Uid);
             }
         }
-        if (view!=lastView) { spentCards.Clear(); stagedDeath.Clear(); stagedHealth.Clear(); stagedDeployments.Clear(); }
+        if (view!=lastView) { spentCards.Clear(); stagedDeath.Clear(); stagedHealth.Clear(); stagedDeployments.Clear(); movedZones.Clear(); }
         lastView=view;
         slots.Clear();
         if (view == null)
@@ -603,11 +618,16 @@ internal sealed partial class DeploymentBoard
         var fixedOrigin=origin;
         var shake=ImpactOffset();
         origin.Offset((int)(shake.X*scale),(int)(shake.Y*scale));
-        Desk(view);
-        Row(Formation(view.EnemyLine.Where(c=>c.Zone!="frontline").Concat(stagedDeployments.Values.Where(c=>c.OwnerSide=="enemy" && c.Zone!="frontline")),false)
+        // Keep the previous snapshot's stats until their own cues, but move each
+        // unit into its actual slot now so a following effect cannot snap it back.
+        var units=view.EnemyLine.Concat(view.SelfLine).Concat(stagedDeployments.Values)
+            .Where(c=>!stagedDeath.Contains(c.Uid)).Select(PresentedZone).ToArray();
+        var front=units.Where(c=>c.Zone=="frontline").ToArray();
+        Desk(view,front.FirstOrDefault()?.OwnerSide);
+        Row(Formation(units.Where(c=>c.OwnerSide=="enemy" && c.Zone!="frontline"),false)
             .Concat(new[]{view.EnemyHq}.OfType<UiCardView>()),82);
-        Row(view.EnemyLine.Concat(view.SelfLine).Concat(stagedDeployments.Values).Where(c=>c.Zone=="frontline"),273);
-        Row(Formation(view.SelfLine.Where(c=>c.Zone!="frontline").Concat(stagedDeployments.Values.Where(c=>c.OwnerSide=="self" && c.Zone!="frontline")),true)
+        Row(front,273);
+        Row(Formation(units.Where(c=>c.OwnerSide=="self" && c.Zone!="frontline"),true)
             .Concat(new[]{view.SelfHq}.OfType<UiCardView>()),443);
         Row(view.SelfHand.Where(c=>!spentCards.Contains(c.Uid) && !stagedDeployments.ContainsKey(c.Uid)),628,true);
         handIds.Clear();

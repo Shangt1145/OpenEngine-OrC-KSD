@@ -117,6 +117,29 @@ internal static class DeskPrint
     internal static readonly Texture Grey=Plate(153,50,0x63675e,0x353b35,0x909383,true);
     internal static readonly Texture Book=Plate(92,36,0x41483e,0x202520,0xb9a782,false);
     internal static readonly Texture Menu=Plate(40,36,0x41483e,0x202520,0xb9a782,false);
-    internal static readonly Texture Meter=Plate(173,84,0x363930,0x191e1c,0x988567,false);
+    // Bake directional teeth, the recessed edge and pencil ticks together.
+    // The whole line slides as one sprite instead of hundreds of rectangles.
+    private static Texture Seam(int direction)
+    {
+        using var bmp=new Bitmap(1640,48);
+        using var g=Graphics.FromImage(bmp);
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        g.ScaleTransform(2,2);
+        using var ink=new SolidBrush(Color.FromArgb(156,17,14,10));
+        using var edge=new Pen(Color.FromArgb(122,207,178,124),1);
+        using var rule=new Pen(ink,2);
+        if(direction>0){g.TranslateTransform(0,24);g.ScaleTransform(1,-1);}
+        g.DrawLine(edge,2,14,818,14);
+        g.DrawLine(rule,2,12,818,12);
+        for(int x=10;x<820;x+=20)
+        {
+            if(direction!=0)
+                g.FillPolygon(ink,new Point[]{new(x-8,12),new(x,4),new(x+8,12)});
+            else g.DrawLine(edge,x,10,x,x%100==10?18:15);
+        }
+        return BattleFiles.TextureOf(bmp);
+    }
+    internal static readonly Texture NeutralLine=Seam(0),NorthLine=Seam(-1),SouthLine=Seam(1);
+    internal static readonly Texture Meter=Plate(111,88,0x383a32,0x171b18,0x957f5b,false);
     internal static readonly Texture Forecast=Plate(180,117,0x323931,0x151b19,0x988567,false);
 }

@@ -45,6 +45,8 @@ internal static class WindowCheck
                     }
                     if(!seen || !feed.CurrentView!.EnemyLine.Any(c=>c.Zone=="frontline"))
                         throw new Exception("AI advance not presented");
+                    await Wait(()=>Math.Abs(board.FrontHeight-427)<1);
+                    window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"enemy-zone.png"));
                     Console.WriteLine("PASS AI advance preview and frontline");
                     Environment.ExitCode=0;
                     return;
@@ -147,7 +149,9 @@ internal static class WindowCheck
                 var view = feed.CurrentView!;
                 if (view.SelfLine.Single().Zone != "frontline")
                     throw new InvalidOperationException(feed.LastRejectionReason ?? "Move failed");
-                Console.WriteLine("PASS move");
+                await Wait(()=>Math.Abs(board.FrontHeight-248)<1);
+                window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"player-zone.png"));
+                Console.WriteLine("PASS move and front seam");
                 Mouse(0x201,1187,463);
                 Mouse(0x202,1187,463);
                 await Wait(() => feed.CurrentView is { Turn: >= 5, ActivePlayerSide: "self" });
@@ -171,8 +175,9 @@ internal static class WindowCheck
                 await Task.Delay(270);
                 window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"battle.png"));
                 await Wait(()=>!timeline.Busy);
-                Click(45,130);
-                if(!board.LogOpen)throw new InvalidOperationException("Post-attack history unavailable");
+                Click(60,210);
+                if(!board.LogOpen)throw new InvalidOperationException("Recent card did not open history");
+                Console.WriteLine("PASS recent card opens history");
                 board.Move(board.ScreenPoint(176,228));
                 window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"journal.png"));
                 Click(45,130);

@@ -65,8 +65,8 @@ internal sealed partial class DeploymentBoard
         Credits(view.SelfKredits,view.SelfMaxKredits,614,"我方",Reserved??0);
         if(Reserved is int cost)
         {
-            Fill(new(173,647,110,36),new(13,19,17,198));
-            Text(cost<0?$"退还  {-cost} K":cost==0 ? "免费行动" : $"消耗  {cost} K",228,665,17,cost>0?Gold:Mint);
+            Fill(new(112,647,110,36),new(13,19,17,198));
+            Text(cost<0?$"退还  {-cost} K":cost==0 ? "免费行动" : $"消耗  {cost} K",167,665,17,cost>0?Gold:Mint);
         }
     }
     private void Corners(Rectangle r,Rgba color)

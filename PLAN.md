@@ -158,3 +158,8 @@ Windows 客户端随附 Scenes/fps_cage.orcx。Orc 指令牌调用原有小游�
 - 参考 https://www.kards.com/news/new-ui-coming-soon 的分区与顶栏交互，使用项目内既有素材和独立样式。Android WebView 预留系统栏区域。
 - 先 --export-mobile 再 --verify-mobile，二者不可同时运行，否则可能读取写到一半的 HTML。WebView2 通过实际鼠标与触控事件验证首击、重复加牌、拖出取消、右侧减牌、持久化、删除、输入法、筛选和横屏四列。卡池 1746 张。清空搜索立即重置卡池。--verify-entry 已通过组牌、保存、载入、结算和重开，修复了 WebView2 临时目录在退出时偶发被锁的测试错误。
 - Android 35 独立模拟器 844×390 实装验证。轻点仅预览，拖出取消，三次入列显示 3 张，纵滑不加牌，点牌表减至 2 张。测试包 dist/mobile/OrC-KSD-deck-touch-test.apk，未覆盖版本包。
+
+## 2026-12-27 前线移动与出牌历史
+
+- 紧凑费用面板、按实际命中区标出部署和推进范围、动态前线、移位直达编队槽位、最近三张公开出牌悬浮预览与战报入口。参考索引见 BattleUI-Review.md。
+- 1280×720 Windows --verify-window、--verify-advance、--verify-combined 通过。最终 Release 五兵种 15 回合胜，付费 20、免费 8、反击 6、演出 60、预览 12、阻止非法攻击 1、AI 意图 13。未动组牌和规则。

@@ -23,3 +23,14 @@
 - 用一张造成连锁阵亡的牌验证战报分组，分别检查公开目标、隐蔽手牌和消失实体。
 - 回合交接或小游戏转场期间应冻结指令输入，返回后重新读取桥接快照。战斗历史与手牌在动画期间不能泄露结算后信息。
 - 字体与热区在 16:9、16:10、21:9 和高 DPI 窗口下单独核对。现有主验证取 1280 × 720。
+
+## 2026-12-27 前线与最近出牌
+
+|参考|可核实的内容与用途|
+|---|---|
+|[KARDS 官方频道的 2024 世界赛决赛](https://www.youtube.com/watch?v=0mH1DJopxT8)|找到了官方完整比赛的播放入口。未逐帧核对，不能用它推断动画时长。|
+|[Steam 对战截图](https://shared.steamstatic.com/store_item_assets/steam/apps/544810/ss_d836b0d536327d09de3ebd79dccc43499dc6c160.1920x1080.jpg?t=1737124202) 与 [游戏商店页](https://store.steampowered.com/app/544810/KARDS__The_WWII_Card_Game/)|对照手牌、场上单位与大卡预览的信息层次。仅链接，不打包截图。|
+|[官方前线说明](https://support.kards.com/hc/en-us/articles/360026464712-Battlefield-elements-The-Frontline)|前线显示由可见单位区域确定，颜色和位置仅用于反馈，规则判定仍由桥接提供。|
+|本机 H:/zzz足球/KardsUi/ 下的 OrC-KSD 旧版录像|19.05.15.01 在 02:30 能看到双窗口最近出牌栏。20.59.56.02 在 01:30 可见紧凑费用上下排布，02:30 可见占领后的低对比度齿线。23.24.02.03 的 02:30 可对照中立前线。录屏是旧版项目资料。|
+
+对照测试使用 --verify-window 的 player-zone.png、aim.png 和 --verify-advance 的 enemy-zone.png。战报入口只保留最近三张部署、公开指令或已经触发的反制牌，未触发的反制和抽牌不列入。前线在 280 ms 内随呈现位置移动。换位只切换展示区域，血量仍按伤害演出更新。
