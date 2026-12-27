@@ -193,7 +193,6 @@ internal sealed partial class DeploymentBoard
 
     private void Panels()
     {
-        DrawRecent();
         if(panel==1)
         {
             Fill(new(25,163,324,420),Ink);

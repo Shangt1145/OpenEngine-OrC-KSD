@@ -334,7 +334,7 @@ internal sealed partial class DeploymentBoard
         {
             return Forecast(card.Uid,target.Uid)!=null ? new AttackUnit(card.Uid,target.Uid) : null;
         }
-        return Front.Contains(Pointer) && CanAdvance(card.Uid) ? new MoveUnit(card.Uid,"frontline") : null;
+        return Front.Contains(Pointer) && CanAdvance(card.Uid) ? new MoveUnit(card.Uid,"frontline",FrontGapAt(Pointer)) : null;
     }
 
     private void Fill(Rectangle r, Rgba color)
@@ -404,13 +404,15 @@ internal sealed partial class DeploymentBoard
         }
     }
 
+    private Point? advancePoint;
     private static float RowGap(int count)=>Math.Min(119f,790f/Math.Max(1,count-1));
     private static float RowCenter(int i,int count)=>640+(i-(count-1)*.5f)*RowGap(count);
 
     // Hit the unexpanded row. A preview must never move its own hit thresholds.
-    private int SupportSlotAt(Point point)
+    private int SupportSlotAt(Point point)=>GapAt(point,lastView!.SelfLine.Count(c=>c.Zone=="support")+1);
+    private int FrontGapAt(Point point)=>GapAt(point,lastView!.SelfLine.Count(c=>c.Zone=="frontline"));
+    private static int GapAt(Point point,int count)
     {
-        int count=lastView!.SelfLine.Count(c=>c.Zone=="support")+1;
         int gap=0;
         while(gap<count && point.X>=RowCenter(gap,count)) gap++;
         return gap;
@@ -435,10 +437,23 @@ internal sealed partial class DeploymentBoard
             }
             cards=cards.OrderBy(Rank).ToArray();
         }
-        bool preview=support && y==443 && fromHand && held?.Definition.CardType=="unit" &&
+        // Frontline SlotIndex is the line number. The snapshot list carries the
+        // actual order, including the newly advanced unit during its move cue.
+        bool isFront=!support && !hand;
+        if(isFront && cueResult!=null && (movedZones.Count>0 || stagedDeployments.Count>0)){
+            int FrontRank(UiCardView c){
+                var line=c.OwnerSide=="self"?cueResult.SelfLine:cueResult.EnemyLine;
+                for(int j=0;j<line.Count;j++)if(line[j].Uid==c.Uid)return j;
+                return int.MaxValue;
+            }
+            cards=cards.OrderBy(FrontRank).ToArray();
+        }
+        bool advancing=isFront && !fromHand && held!=null && Front.Contains(Pointer) && CanAdvance(held.Uid);
+        bool preview=advancing || support && y==443 && fromHand && held?.Definition.CardType=="unit" &&
             Support.Contains(Pointer) && cards.Length<lastView!.SupportLineSlotCount;
-        int insert=preview?SupportSlotAt(Pointer):cards.Length;
+        int insert=advancing?FrontGapAt(Pointer):preview?SupportSlotAt(Pointer):cards.Length;
         int count=cards.Length+(preview?1:0);
+        if(isFront)advancePoint=advancing?new Point((int)RowCenter(insert,count),y+75):null;
         if(preview) Corners(new((int)RowCenter(insert,count)-56,y,112,150),Sand,16,2);
         for (int i=0;i<cards.Length;i++)
         {
@@ -595,14 +610,19 @@ internal sealed partial class DeploymentBoard
                         hover.Card.CanPlayCard,0,true,size,1,reveal);
                     return;
                 }
-                float zoom=float.Lerp(.78f,2.5f,t);
-                int tx=hover.Bounds.X<640 ? hover.Bounds.Right+20 : hover.Bounds.Left-380;
+                bool right=hover.Bounds.X<640;
+                bool showTraits=HasInsignia(hover.Card);
+                int room=(right?1280-hover.Bounds.Right:hover.Bounds.Left)-34-(showTraits?244:0);
+                float targetZoom=Math.Min(2.5f,room/144f);
+                float zoom=float.Lerp(.78f,targetZoom,t);
+                int tx=right?hover.Bounds.Right+20:hover.Bounds.Left-20-(int)(144*targetZoom);
                 int ty=hover.Bounds.Y-176;
-                int x=(int)float.Lerp(hover.Bounds.X,Math.Clamp(tx,14,906),t);
+                int x=(int)float.Lerp(hover.Bounds.X,tx,t);
                 int y=(int)float.Lerp(hover.Bounds.Y,Math.Clamp(ty,12,202),t);
                 previewZoom=zoom;
                 previewCenter=new(x+(int)(72*zoom),y+(int)(101*zoom));
                 Card(hover.Card,x,y,false,0,true,zoom);
+                if(showTraits && progress>=1) TraitDetails(hover.Card,right?x+(int)(144*zoom)+8:x-244,y);
             }
             return;
         }
@@ -704,6 +724,7 @@ internal sealed partial class DeploymentBoard
         if(!finished && string.IsNullOrEmpty(status)) TurnRibbon(self,front.Length>0);
         RenderLanding();
         DrawStrikes();
+        DrawRecent();
         Feedback();
         DrawCue();
         Intent();

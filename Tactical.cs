@@ -17,28 +17,6 @@ internal sealed partial class DeploymentBoard
     private UiAttackPreview? Forecast(string id,string target) =>
         actions.AttackPreviews.FirstOrDefault(a=>a.AttackerUid==id && a.DefenderUid==target);
     private bool CanAdvance(string id)=>actions.Moves.Any(m=>m.Uid==id && m.ToZone=="frontline");
-    private void Traits(UiCardView card,int x,int y)
-    {
-        int row=0;
-        foreach(var key in card.Keywords)
-        {
-            var label=key switch {
-                "ambush"=>"伏击","guard"=>"守护","smokescreen"=>"烟幕","blitz"=>"闪击","fury"=>"狂怒",
-                "heavyArmor1"=>"重甲1","heavyArmor2"=>"重甲2","heavyArmor3"=>"重甲3",_=>null
-            };
-            if(label==null) continue;
-            bool spent=key=="blitz" && card.Keywords.Contains("blitzSpent") ||
-                key=="ambush" && card.Keywords.Contains("ambushSpent") ||
-                key=="fury" && card.Keywords.Contains("furySpent");
-            var tint=spent?new Rgba(167,170,158):key is "guard" or "smokescreen"?Sand:Gold;
-            if(key=="smokescreen") Fill(new(x+3,y+24,106,87),new(185,203,207,74));
-            int top=y+28+row++*19;
-            int w=label.Length==2?35:46;
-            Fill(new(x+3,top,w,18),new(20,34,33,212));
-            Fill(new(x+3,top,2,18),tint);
-            Text(label,x+4+w/2,top+9,13,tint);
-        }
-    }
     private void Budget(UiMatchView view)
     {
         Reserved=null;
@@ -126,6 +104,7 @@ internal sealed partial class DeploymentBoard
                 if(remaining==null || remaining==card.Health) return;
                 var center=ScreenPoint(bounds.X+56,bounds.Y+75);
                 gpu?.Draw(faces.Get(card with {Health=remaining},false,true),center.X,center.Y,112*scale,150*scale);
+                if(!card.IsHq) Traits(card,bounds.X,bounds.Y);
             }
             Project(held!,r,forecast.AttackerRemaining);
             Project(target.Card!,target.Bounds,forecast.DefenderRemaining);
@@ -133,7 +112,7 @@ internal sealed partial class DeploymentBoard
         Corners(r,Gold);
         var color=Blocked!=null?Danger:Displayed!=null?Sand:Gold;
         if(target.Card!=null) Corners(target.Bounds,color);
-        Vector(new(r.X+56,r.Y+75),target.Card==null?Pointer:new(target.Bounds.X+56,target.Bounds.Y+75),color,lockOn:target.Card!=null);
+        Vector(new(r.X+56,r.Y+75),target.Card==null?advancePoint??Pointer:new(target.Bounds.X+56,target.Bounds.Y+75),color,lockOn:target.Card!=null || advancePoint!=null);
         if(Displayed is {} p)
         {
             Plate(DeskPrint.Forecast,new(1080,579,180,117));

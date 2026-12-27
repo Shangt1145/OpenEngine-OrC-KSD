@@ -114,6 +114,8 @@ internal sealed class KeywordCheck
         var expected=new System.Collections.Concurrent.ConcurrentQueue<OrcxCue>();
         var errors=new System.Collections.Concurrent.ConcurrentQueue<string>();
         var saved=new HashSet<string>();
+        bool frontOnly=Environment.GetCommandLineArgs().Contains("--verify-front-gaps");
+        MoveUnit? pendingAdvance=null;
         feed.ErrorRaised+=errors.Enqueue;
         feed.SequenceReady+=seq=>{
             foreach(var cue in seq.Cues.Where(c=>c.Kind!="declare")) expected.Enqueue(cue);
@@ -141,7 +143,56 @@ internal sealed class KeywordCheck
                     if(v.Phase=="over") break;
                     if(!ready()) continue;
                     if(feed.LastRejectionReason!=null) throw new Exception(feed.LastRejectionReason);
+                    if(pendingAdvance is {} prior){
+                        await Task.Delay(260,timeout.Token);
+                        var row=v.SelfLine.Where(c=>c.Zone=="frontline").ToArray();
+                        int index=Array.FindIndex(row,c=>c.Uid==prior.Uid);
+                        if(index!=prior.SlotIndex || Math.Abs(board.CenterOf(prior.Uid).X-board.ScreenPoint((int)(640+(index-(row.Length-1)*.5f)*119),348).X)>4)
+                            throw new Exception($"Advance landed at {index} instead of {prior.SlotIndex}");
+                        Console.WriteLine($"FRONT_OK gap={index} count={row.Length}");
+                        if(row.Length>1)window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,$"front-placed-{row.Length}.png"));
+                        if(frontOnly && row.Length==3){
+                            Console.WriteLine("PASS frontline left and middle insertion");
+                            Environment.ExitCode=0;
+                            return;
+                        }
+                        pendingAdvance=null;
+                    }
+                    var sample=v.SelfLine.FirstOrDefault(c=>c.CardId==Smoke && c.Keywords.Contains("smokescreen"));
+                    if(sample!=null && saved.Add("insignia"))
+                    {
+                        await Task.Delay(400,timeout.Token);
+                        board.Leave();
+                        await Task.Delay(100,timeout.Token);
+                        window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"p14-insignia.png"));
+                        board.Move(board.CenterOf(sample.Uid));
+                        await Task.Delay(500,timeout.Token);
+                        if(board.Inspected!=sample.Uid)throw new Exception("Keyword hover failed");
+                        window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"p14-inspect.png"));
+                        board.Leave();
+                    }
                     var cmd=check.Next(feed);
+                    if(cmd is MoveUnit advance && advance.ToZone=="frontline")
+                    {
+                        await Task.Delay(330,timeout.Token);
+                        int count=v.SelfLine.Count(c=>c.Zone=="frontline");
+                        // Exercise every gap before committing the last drop.
+                        for(int attempt=0;attempt<=count;attempt++){
+                            int gap=count switch {
+                                1 when frontOnly=>1-attempt,
+                                2=>attempt switch {1=>2,2=>1,_=>0},
+                                _=>attempt
+                            };
+                            board.Press(board.CenterOf(advance.Uid));
+                            var point=board.ScreenPoint((int)(640+(gap-count*.5f)*119),348);
+                            board.Move(point);
+                            await Task.Delay(210,timeout.Token);
+                            if(count is 1 or 2)window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,$"front-gap-{count}-{gap}.png"));
+                            if(board.Release(point) is not MoveUnit actual || actual.SlotIndex!=gap || actual.Uid!=advance.Uid)
+                                throw new Exception($"Front gap {gap}/{count} rejected");
+                            cmd=pendingAdvance=actual;
+                        }
+                    }
                     if(cmd is PlayCard play && (play.TargetUid!=null || v.SelfHand.Any(c=>c.Uid==play.Uid && c.CardId==Counter)))
                     {
                         await Task.Delay(490,timeout.Token);
@@ -157,12 +208,13 @@ internal sealed class KeywordCheck
                     if(v.Turn==7 && saved.Add("field")) window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"p14-field.png"));
                     send(cmd);
                 }
+                if(frontOnly)throw new Exception("Did not reach three units on the frontline");
                 check.Finish(feed);
                 string stages=string.Join("/",rendered);
                 foreach(var chain in new[]{"armed/disarmed/armed","deploy/countermeasure.triggered/damage/death/destruction/summon",
                     "order.played/damage/death/damage/draw","ambush/damage/death","attack/armor/damage"})
                     if(!stages.Contains(chain)) throw new Exception("Missing "+chain);
-                if(!expected.IsEmpty || board.SpriteDraws==0) throw new Exception("Unplayed cues");
+                if(!saved.Contains("insignia") || !expected.IsEmpty || board.SpriteDraws==0) throw new Exception("Unplayed cues");
                 Console.WriteLine($"PASS keyword window {rendered.Count} cues");
                 Environment.ExitCode=0;
             }

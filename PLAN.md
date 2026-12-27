@@ -203,3 +203,8 @@ Windows 客户端随附 Scenes/fps_cage.orcx。Orc 指令牌调用原有小游�
 - Studio 的整卡单位可在手牌和场上两页分别导入透明 PNG。手牌含打出费、行动费、攻击和防御，场上只显示后三项。各数字独立调整中心点、大小和颜色。缺省沿用手牌。标准字体以字形可见边界居中，收藏页同步按 500 × 701 的模板布局。
 - 工程将图与 album.json 放在 tex/face-art/<卡牌 ID 的 SHA256>/，原有工程导出、安装和解包保留全部异画。旧本机异画可主动导入工程。散卡导出由作者选择是否包含本机异画。客户端按卡牌来源取图，同 ID 的玩家本机选择优先。整卡上的名称与说明由作者画入。
 - 通过 Studio --verify-faces <png> 验证导入、从场上页保存、重开、迁入、导出、安装、散卡与解包。指定 ORC_FACE_TEST_RECEIVER 为新目录，再将客户端 ORC_WORKSPACE_ROOT 指向该目录，运行 --verify-launcher --full-look --verify-face-battle。实际窗口组牌 12 张 art_check，部署、行动、攻击、回合 3 结算 20 比 0，返回菜单。--verify-collection-web 1746 张通过桌面及横屏窗口自检。没有在手机真机验证。
+
+### 2026-12-27 前线插位与战场词条
+- 前线与支援线共用紧凑居中的行间隙命中。预览、指向线和 MoveUnit.SlotIndex 按未展开行的卡牌中心计算。前线快照 SlotIndex 是线号，移动期间按结算快照的单位顺序排列，防止先飞到左端。未改规则和桥接。
+- 战场用原创小盾徽表示词条，最多三枚加省略号或四枚。悬浮展开实时词条，行动记录移到说明后层。常驻图标依据对局关键词快照。完整卡面仍保留原始说明。
+- 实窗 --verify-keywords 使用隔离异形外观，22 回合 159 cues 全部通过，第二单位右插、第三单位中插。--verify-keywords --verify-front-gaps 反向实测左插和中插，检查命令、结果序列和屏幕位置。截图见 artifacts/front-insignia-check。Debug、Release、win-x64 构建通过。

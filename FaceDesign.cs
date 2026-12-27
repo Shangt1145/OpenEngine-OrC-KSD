@@ -160,7 +160,7 @@ internal sealed record FaceData(string Id,string Name,string Type,string Badge,s
         "guard"=>"守护","heavyArmor1"=>"重甲 1","heavyArmor2"=>"重甲 2","heavyArmor3"=>"重甲 3",
         "blitz"=>"闪击","fury"=>"狂怒","ambush"=>"伏击","smokescreen"=>"烟幕","shock"=>"冲击",
         "mobilize"=>"动员","alpine"=>"山地","pincer"=>"钳击","covert"=>"隐蔽","intel"=>"情报",
-        "intel1"=>"情报 1","intel2"=>"情报 2","intel3"=>"情报 3","salvage"=>"回收",_=>k}));
+        "intel1"=>"情报 1","intel2"=>"情报 2","intel3"=>"情报 3","salvage"=>"收缴","bond"=>"协力","noSuppress"=>"不可压制",_=>k}));
     internal static void Label(Graphics g,string text,RectangleF box,float size,Brush brush,bool wrap=false)
     {
         if(string.IsNullOrEmpty(text))return;
