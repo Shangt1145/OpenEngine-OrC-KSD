@@ -27,7 +27,7 @@
     <EmbeddedResource Remove="bridge\**;studio\**;tests\**" />
   </ItemGroup>
   <ItemGroup>
-    <None Update="Scenes/*.orcx" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Scenes/*.orcx;Scenes/**/*.glb" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="OrcBrand.ico" LogicalName="OrcBrand.ico" />
   </ItemGroup>
 </Project>

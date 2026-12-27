@@ -20,15 +20,136 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
     private readonly MiniGameScene _scene;
     private readonly MiniGameSpriteSurface _surface = new();
     private readonly string _pack;
-    private readonly Dictionary<string,OrcxRuntime> _variants = new();
+    private readonly Dictionary<string,Lazy<Task<OrcxRuntime?>>> _variants = new();
+    private readonly Dictionary<string,Lazy<Task<SceneGlb>>> _models = new(StringComparer.Ordinal);
+    private static readonly Lazy<Task<(byte[] Vertex,byte[] Pixel)>> Shader=new(()=>Task.Run(ScenePortal.Compile));
+    private ScenePortal? portal;
+    private readonly AsyncLocal<bool> previewing=new();
+    private int starting;
+    private enum Stage { Snapshot, Opening, Play, Closing }
+    private Stage stage;
+    private float progress;
+    internal bool Playing=>stage==Stage.Play && Active;
+    internal bool Outbound=>stage==Stage.Closing;
+    internal float Progress=>progress;
+    internal bool PortalAllocated=>portal?.Allocated==true;
+    internal int Models=>_scene.InstanceCount;
+    private string activeGroup="";
+    private bool usingScene;
+    private bool blockClick;
+    private List<(string Name,SceneGlb Model)> prepared=[];
+    private readonly Dictionary<string,List<string>> declarations=new(StringComparer.Ordinal);
+    private void QueueModels(string file,string kind,bool stock)
+    {
+        foreach(string line in File.ReadLines(file))
+        {
+            if(!line.StartsWith("// @glb ",StringComparison.Ordinal))continue;
+            string[] fields=line.Split(' ',StringSplitOptions.RemoveEmptyEntries);
+            if(fields.Length!=4 || fields[3]!=Path.GetFileName(fields[3]) || !fields[3].EndsWith(".glb",StringComparison.OrdinalIgnoreCase)
+                || fields[3].Contains(':') || _models.Count>=32)continue;
+            string name=fields[2],path=Path.Combine(Path.GetDirectoryName(file)!,fields[3]);
+            if(!stock && File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))continue;
+            if(!declarations.TryGetValue(kind,out var names))declarations.Add(kind,names=[]);
+            string key=kind+"/"+name;
+            if(names.Contains(name))continue;
+            names.Add(name);
+            _models.Add(key,new(()=>Task.Run(()=>SceneGlb.Load(path,"scene."+key))));
+        }
+    }
     internal OrcxMiniGameContext? ActiveContext => _session?.Context;
     public int MeshCount => _scene.Count;
 
-    public MiniGameHost(GameWindow3D window, OpenEngine.Engine engine, string pack)
+    private readonly Task<HashSet<string>> requested;
+    private bool primed;
+    public MiniGameHost(GameWindow3D window, OpenEngine.Engine engine, string pack,IEnumerable<string> deck)
     {
         _window = window;
         _scene = new(engine,window);
         _pack = pack;
+        var dir=Path.Combine(AppContext.BaseDirectory,"Scenes");
+        _=Shader.Value;
+        if(Directory.Exists(dir))
+        foreach(var file in Directory.EnumerateFiles(dir,"*.orcx"))
+        {
+            string id=Path.GetFileNameWithoutExtension(file);
+            QueueModels(file,id,true);
+            _variants[id]=new(()=>Task.Run(()=>PrepareVariant(id)));
+        }
+        string mods=Path.Combine(pack,"mods");
+        if(Directory.Exists(mods))
+        foreach(var file in Directory.EnumerateFiles(mods,"*.orcx",new EnumerationOptions{
+            RecurseSubdirectories=true,AttributesToSkip=FileAttributes.ReparsePoint}))
+            QueueModels(file,"mod:"+Path.GetFileNameWithoutExtension(file),false);
+        requested=Task.Run(()=>
+        {
+            var ids=deck.ToHashSet(StringComparer.Ordinal);
+            var wanted=new HashSet<string>();
+            string source=Path.Combine(pack,"data","card-effects.json");
+            if(!File.Exists(source))return wanted;
+            using var doc=JsonDocument.Parse(File.ReadAllBytes(source));
+            foreach(var card in doc.RootElement.EnumerateArray())
+            {
+                if(!card.TryGetProperty("cardId",out var key) || !ids.Contains(key.GetString()!))continue;
+                if(!card.TryGetProperty("actions",out var actions)||actions.ValueKind!=JsonValueKind.Array)continue;
+                foreach(var action in actions.EnumerateArray())
+                {
+                    if(!action.TryGetProperty("op",out var op)||op.GetString()!="std.miniGame" ||
+                        !action.TryGetProperty("args",out var args)||!args.TryGetProperty("kind",out var kind) ||
+                        kind.ValueKind!=JsonValueKind.String)continue;
+                    string id=kind.GetString()!;
+                    if(_variants.TryGetValue(id,out var variant))_ = variant.Value;
+                    foreach(var group in new[]{id,"mod:"+id})
+                        if(declarations.TryGetValue(group,out var names))
+                            foreach(var name in names)_ = _models[group+"/"+name].Value;
+                    wanted.Add(id);
+                }
+            }
+            return wanted;
+        });
+    }
+
+    // Only bundled scripts explicitly opting into a zero-time preview may be
+    // evaluated early. Player mods are decoded but never executed speculatively.
+    public void Warm()
+    {
+        if(primed || Active || !requested.IsCompletedSuccessfully || !Shader.Value.IsCompletedSuccessfully ||
+            _window.Pipeline is not {} pipeline)return;
+        foreach(string id in requested.Result)
+        {
+            if(!_variants.TryGetValue(id,out var entry))continue;
+            if(!entry.Value.IsCompleted)return;
+            if(!entry.Value.IsCompletedSuccessfully || entry.Value.Result is not {} runtime)continue;
+            if(!declarations.TryGetValue(id,out var keys) || !File.ReadLines(Path.Combine(AppContext.BaseDirectory,"Scenes",id+".orcx")).Contains("// @preview"))continue;
+            if(keys.Any(k=>!_models[id+"/"+k].Value.IsCompleted))return;
+            if(keys.Any(k=>!_models[id+"/"+k].Value.IsCompletedSuccessfully))continue;
+            try
+            {
+                portal??=new ScenePortal(pipeline.Gpu,Shader.Value.Result);
+                foreach(string key in keys)_scene.Register(id+"/"+key,_models[id+"/"+key].Value.Result);
+                try
+                {
+                    previewing.Value=true;
+                    runtime.RunMiniGameAsync(id).GetAwaiter().GetResult();
+                }
+                finally {previewing.Value=false;}
+            }
+            catch(Exception e){ClientLog.Error("Scene preview",e);}
+            finally {_scene.Restore();}
+        }
+        primed=true;
+    }
+
+    private sealed class Preview(MiniGameHost owner):IOrcxMiniGameHost
+    {
+        public Task<OrcxMiniGameResult> RunAsync(OrcxMiniGameSession session,CancellationToken ct)
+        {
+            owner._surface.Begin(owner._window.ClientSize,InputFrame.Empty);
+            session.BindSurface(owner._surface);
+            owner._scene.Bind(session.Context,session.Kind);
+            session.Tick(0);
+            owner._scene.Prime();
+            return Task.FromResult(new OrcxMiniGameResult(0,"preview"));
+        }
     }
 
     public bool Active => _active;
@@ -36,14 +157,32 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
     public void Dispose()
     {
         if (_active) { Complete(new OrcxMiniGameResult(1, "disposed")); }
+        portal?.Dispose();
     }
 
     // A desktop scene can upgrade only a known stock script. Leave modified packs
     // and user registrations alone. Never mutate the shared runtime or pack files.
-    public Task<OrcxMiniGameResult> RunAsync(OrcxMiniGameSession session, CancellationToken ct)
+    public async Task<OrcxMiniGameResult> RunAsync(OrcxMiniGameSession session, CancellationToken ct)
     {
-        string id=session.Kind;
-        if(_variants.TryGetValue(id,out var cached)) return cached.RunMiniGameAsync(id,session.Args,ct);
+        var id=session.Kind;
+        var variant=_variants.TryGetValue(id,out var pending)?await pending.Value.WaitAsync(ct):null;
+        string group=variant!=null?id:"mod:"+id;
+        var assets=new List<(string,SceneGlb)>();
+        if(declarations.TryGetValue(group,out var names))
+            foreach(var name in names)assets.Add((name,await _models[group+"/"+name].Value.WaitAsync(ct)));
+        await Shader.Value.WaitAsync(ct);
+        if(Interlocked.Exchange(ref starting,1)!=0)throw new InvalidOperationException("Scene already active");
+        try
+        {
+            activeGroup=group;
+            prepared=assets;
+            return await (variant!=null ? variant.RunMiniGameAsync(id,session.Args,ct) : Start(session,ct));
+        }
+        finally {Volatile.Write(ref starting,0);}
+    }
+
+    private OrcxRuntime? PrepareVariant(string id)
+    {
         string file=id+".orcx";
         if(Path.GetFileName(file)==file && id.All(c=>char.IsAsciiLetterOrDigit(c)||c=='_'))
         {
@@ -60,12 +199,11 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
                 {
                     var runtime=new OrcxRuntime {MiniGameHost=new SceneHost(this)};
                     runtime.LoadScript(script,"client.scenes",file);
-                    _variants[id]=runtime;
-                    return runtime.RunMiniGameAsync(id,session.Args,ct);
+                    return runtime;
                 }
             }
         }
-        return Start(session,ct);
+        return null;
     }
 
     private bool HasPossibleOverride()
@@ -87,7 +225,7 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
     private sealed class SceneHost(MiniGameHost owner) : IOrcxMiniGameHost
     {
         public Task<OrcxMiniGameResult> RunAsync(OrcxMiniGameSession session,CancellationToken ct)
-            => owner.Start(session,ct);
+            => owner.previewing.Value ? new Preview(owner).RunAsync(session,ct) : owner.Start(session,ct);
     }
 
     private Task<OrcxMiniGameResult> Start(OrcxMiniGameSession session, CancellationToken ct)
@@ -104,26 +242,10 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
             _session = session;
             _tcs = tcs;
             session.BindSurface(_surface);
+            stage=Stage.Snapshot;
+            progress=0;
+            usingScene=false;
             _active = true;
-        }
-
-        void Activate()
-        {
-            if(!_active) return;
-            _window.InputBackend.Release("MouseLeft");
-            _window.MouseLook = true;
-            _window.Focus();
-        }
-
-        try
-        {
-            if (_window.IsHandleCreated) _window.BeginInvoke(Activate);
-            else Activate();
-        }
-        catch
-        {
-            Complete(new OrcxMiniGameResult(1, "window-unavailable"));
-            return tcs.Task;
         }
 
         if (ct.CanBeCanceled)
@@ -139,34 +261,77 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
     {
         if (!_active) { return; }
 
-        var input = _window.InputBackend.Poll();
-        foreach (var key in input.Pressed)
-        {
-            if (string.Equals(key, "Escape", StringComparison.OrdinalIgnoreCase))
-            {
-                Complete(new OrcxMiniGameResult(1, "escape"));
-                return;
-            }
-        }
-        // Tick before OE collects the world. Replay only screen-space draws in SpriteDraw.
+        var input=_window.InputBackend.Poll();
         OrcxMiniGameSession? session;
         lock (_gate) { session = _session; }
-        if (session is null) return;
-        if(!session.Started) _scene.Bind(session.Context);
-        _surface.Begin(_window.ClientSize,input);
-        try { session.Tick(dt); }
-        catch(Exception error)
+        if(session==null || stage==Stage.Snapshot)return;
+        try
         {
-            Complete(new OrcxMiniGameResult(1,"script-error"),error);
-            return;
+            if(!session.Started)
+            {
+                foreach(var (name,model) in prepared)_scene.Register(activeGroup+"/"+name,model);
+                _scene.Bind(session.Context,activeGroup);
+                _surface.Begin(_window.ClientSize,InputFrame.Empty);
+                session.Tick(0);
+                usingScene=_scene.Count>0;
+                if(usingScene)return;
+                stage=Stage.Play;
+                _window.MouseLook=true;
+            }
+            float step=(float)Math.Clamp(dt,0,.05);
+            if(stage==Stage.Closing)
+            {
+                progress=Math.Max(0,progress-step/.78f);
+                if(progress<=0)Complete(new OrcxMiniGameResult(session.WinnerSeat,session.FinishReason));
+                return;
+            }
+            if(input.Pressed.Contains("Escape")) { Complete(new OrcxMiniGameResult(1,"escape"));return; }
+            if(stage==Stage.Opening)
+            {
+                progress=Math.Min(1,progress+step/1.04f);
+                if(progress<1)return;
+                stage=Stage.Play;
+                _window.Focus();
+                _window.MouseLook=true;
+                blockClick=input.Pressed.Contains("MouseLeft");
+                return;
+            }
+            if(blockClick)
+            {
+                blockClick=input.Pressed.Contains("MouseLeft");
+                if(blockClick)input=InputFrame.Empty;
+            }
+            _surface.Begin(_window.ClientSize,input);
+            session.Tick(dt);
+            if(session.Finished)
+            {
+                if(!usingScene){ Complete(new OrcxMiniGameResult(session.WinnerSeat,session.FinishReason));return; }
+                _window.MouseLook=false;
+                stage=Stage.Closing;
+                progress=1;
+            }
         }
-        if (session.Finished)
-        {
-            Complete(new OrcxMiniGameResult(session.WinnerSeat, session.FinishReason));
-        }
+        catch(Exception error){Complete(new OrcxMiniGameResult(1,"script-error"),error);}
     }
 
-    public void Render(SpritePass sprites) => _surface.Flush(sprites);
+    public void Render(SpritePass sprites,Action<SpritePass> table)
+    {
+        if(stage==Stage.Play){_surface.Flush(sprites);return;}
+        try
+        {
+            var pipeline=_window.Pipeline!;
+            if(stage==Stage.Snapshot)
+            {
+                portal??=new ScenePortal(pipeline.Gpu,Shader.Value.Result);
+                // Flush the board including all ordered card sprites before copying.
+                pipeline.DrawSprites(table);
+                portal.SaveTable();
+                stage=Stage.Opening;
+            }
+            else portal!.Draw(progress);
+        }
+        catch(Exception error){Complete(new OrcxMiniGameResult(1,"portal-error"),error);}
+    }
 
     private void Complete(OrcxMiniGameResult result,Exception? error=null)
     {
@@ -193,6 +358,7 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
                     _window.MouseLook=false;
                     _window.InputBackend.Release("MouseLeft");
                     _window.InputBackend.Release("MouseRight");
+                    portal?.Clear();
                     _scene.Restore();
                 }
                 if (_window.InvokeRequired) _window.Invoke(Restore);

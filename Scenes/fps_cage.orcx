@@ -1,4 +1,6 @@
 // base-sha256 CC8ED29EBFC9AAF50DB644DB21F6CCB8EF629F99093DB1A88C519CCDBC5DFC3A
+// @preview
+// @glb carbine Carbine.glb
 // Orcx · 八角笼死斗。右手坐标，Y 向上，局部前方为 -Z。
 // oe.mesh(id, shape, rgb, x,y,z, w,h,d, yaw,pitch,roll)
 // shape 位 0 为球体，位 1 关闭投影。颜色位 24 为自发光。
@@ -69,12 +71,24 @@ void Confine(ref float x,ref float z)
     }
 }
 
-void Fighter(OrcxMiniGameContext c,float x,float z,float facing,float phase,float hit,float shot)
+void Fighter(OrcxMiniGameContext c,float x,float z,float facing,float phase,float hit,float shot,float fall=0)
 {
     int id=0;
     float sn=MathF.Sin(facing),cs=MathF.Cos(facing),stride=MathF.Sin(phase);
     void Body(float right,float y,float front,float w,float h,float d,int color,float pitch=0,int sphere=0)
-        => Part(c,id++,color,x+cs*right-sn*front,y,z-sn*right-cs*front,w,h,d,facing,pitch,0,sphere);
+    {
+        // Rotate around the heels. Keep both contact shadows on the floor.
+        if(fall>0 && sphere!=3)
+        {
+            float angle=fall*MathF.PI*.5f;
+            float sin=MathF.Sin(angle),cos=MathF.Cos(angle);
+            float elevation=y*cos+front*sin+.22f*sin;
+            front=front*cos-y*sin;
+            y=elevation;
+            pitch+=angle;
+        }
+        Part(c,id++,color,x+cs*right-sn*front,y,z-sn*right-cs*front,w,h,d,facing,pitch,0,sphere);
+    }
     Body(0,.014f,0,1.2f,.008f,.86f,0x36424a,0,3);
     Body(0,.02f,0,.86f,.008f,.65f,0x26343a,0,3);
     const int dark=0x202731,red=0xc33d26,visor=0x1ffac44;
@@ -115,18 +129,10 @@ void Weapon(OrcxMiniGameContext c,float x,float y,float z,float yaw,float pitch,
         float dist=f*cp-u*sp;
         Part(c,id++,color,x+sn*dist+cs*r,y+sp*f+cp*u,z-cs*dist+sn*r,w,h,d,-yaw,pitch,0,shape);
     }
-    Piece(0,0,.38f,.089f,.105f,.36f,0x273340);
-    Piece(0,.052f,.4f,.064f,.021f,.29f,0x101822);
-    Piece(0,.078f,.29f,.054f,.037f,.05f,0x303b44);
-    Piece(0,.08f,.263f,.026f,.009f,.006f,0x163ecdb);
-    Piece(0,.013f,.62f,.063f,.072f,.2f,0x475668);
-    Piece(0,.013f,.745f,.043f,.044f,.115f,0x111820);
-    Piece(0,0,.535f,.093f,.11f,.024f,0x1ff6a2d);
-    for(int j=0;j<7;j++)Piece(0,.066f,.345f+j*.025f,.069f,.008f,.011f,0x475563);
-    Piece(0,.022f,.20f,.082f,.012f,.024f,0x4b5865);
-    Piece(0,.012f,.196f,.059f,.01f,.023f,0x121a24);
-    Piece(-.046f,.015f,.37f,.009f,.023f,.14f,0x68747e);
-    Piece(-.052f,.015f,.411f,.015f,.018f,.026f,0x18252c);
+    var model=(Action<int,string,float,float,float,float,float,float,float>)c.State["oe.model"];
+    float right=.148f+.009f*walk,up=-.161f+.017f*recoil+.005f*MathF.Abs(walk);
+    float offset=-.055f*recoil*cp-up*sp;
+    model(90,"carbine",x+sn*offset+cs*right,y-.055f*recoil*sp+cp*up,z-cs*offset+sn*right,-yaw,pitch,0,1);
     Piece(-.091f,-.139f,.49f,.112f,.216f,.107f,0x344139,3);
     Piece(-.073f,-.072f,.55f,.112f,.064f,.116f,0x151d23);
     Piece(-.033f,-.043f,.598f,.093f,.117f,.111f,0x1c2227,3);
@@ -164,11 +170,31 @@ mod.AddMiniGame(id:"fps_cage",onStart:c=>{
     c.Set("rng",2463534242.0); c.Set("aiCd",.6f);
 },onTick:(c,delta)=>{
     float Read(string key)=>(float)c.GetNumber(key);
-    float dt=Math.Clamp((float)delta,.001f,.05f),time=Read("time")+dt;
+    float dt=Math.Clamp((float)delta,0,.05f),time=Read("time")+dt;
     float px=Read("px"),pz=Read("pz"),ex=Read("ex"),ez=Read("ez");
     float hp=Read("hp0"),enemy=Read("hp1");
     float cool=Read("fireCd")-dt,ai=Read("aiCd")-dt;
     float hit=Read("hit")-dt,hurt=Read("hurt")-dt;
+    // Resolve a single outcome, stop accepting gameplay input and finish the pose
+    // before handing the final frame back to the host.
+    if(hp<=0 || enemy<=0)
+    {
+        float elapsed=Read("settle")+dt;
+        c.Set("settle",elapsed);
+        float u=MathF.Min(1,elapsed/.46f);
+        float fall=u*u*(3-2*u);
+        float height=1.45f-(hp<=0?1.05f*fall:0);
+        float tilt=Read("pitch")-(hp<=0?.32f*fall:0);
+        float recoil=Math.Clamp((cool-.14f-elapsed)/.13f,0,1);
+        float heading=Read("yaw");
+        var lens=(Action<float,float,float,float,float,float>)c.State["oe.camera"];
+        lens(px,height,pz,-heading,tilt,64);
+        Fighter(c,ex,ez,MathF.Atan2(ex-px,ez-pz),Read("time")*9,hit-elapsed,ai-.88f-elapsed,enemy<=0?fall:0);
+        Weapon(c,px,height-.24f*fall,pz,heading,tilt-.16f*fall,recoil,0);
+        Overlay(c,hp,enemy,hit-elapsed,(hurt-elapsed)/.19f,Read("time"));
+        if(u>=1)c.Finish(hp<=0?1:0,hp<=0?"player_down":"enemy_down");
+        return;
+    }
     float Axis(string plus,string minus)=>(c.KeyDown(plus)?1:0)-(c.KeyDown(minus)?1:0);
     float yaw=Read("yaw")+Axis("Right","Left")*dt*2.4f;
     float pitch=Read("pitch")+Axis("Up","Down")*dt*1.6f;
@@ -233,7 +259,5 @@ mod.AddMiniGame(id:"fps_cage",onStart:c=>{
     Fighter(c,ex,ez,MathF.Atan2(dx,dz),time*9,hit,ai-.88f);
     Weapon(c,px,eye,pz,yaw,pitch,Math.Clamp((cool-.14f)/.13f,0,1),walk);
     Overlay(c,hp,enemy,hit,hurt/.19f,time);
-    if(hp<=0)c.Finish(1,"player_down");
-    else if(enemy<=0)c.Finish(0,"enemy_down");
-    else if(time>75)c.Finish(hp>enemy?0:1,"timeout");
+    if(hp>0 && enemy>0 && time>75)c.Finish(hp>enemy?0:1,"timeout");
 });

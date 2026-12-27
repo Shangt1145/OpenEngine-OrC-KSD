@@ -118,7 +118,7 @@ internal static class CombinedCheck
                         board.Move(target);
                         await Task.Delay(95,timeout.Token);
                         if(saved.Add("preview"+atk.DamageToAttacker)) window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"preview"+atk.DamageToAttacker+".png"));
-                        if(board.Displayed!=atk || board.Reserved!=v.SelfLine.Single(c=>c.Uid==atk.AttackerUid).EffectiveOpCost ||
+                        if(board.Displayed!=atk || board.Reserved!=(atk.TotalOpCost ?? v.SelfLine.Single(c=>c.Uid==atk.AttackerUid).EffectiveOpCost) ||
                             feed.CurrentView!.SelfKredits!=v.SelfKredits) throw new Exception("Preview mismatch");
                         if(forecasts++==0)
                         {

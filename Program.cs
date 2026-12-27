@@ -262,7 +262,8 @@ internal static class Program
                 Icon = GameBrand.Icon,
                 MinimumSize = new Size(820,500), CaptureMouseLookOnClick = false
             };
-            using var miniGame = new MiniGameHost(window,engine,options?.RuntimePackDir ?? OrcxV5ContentService.ResolveBasePackRoot());
+            using var miniGame = new MiniGameHost(window,engine,options?.RuntimePackDir ?? OrcxV5ContentService.ResolveBasePackRoot(),
+                (options?.PlayerDeckCardIds ?? deck).Concat(options?.OpponentDeckCardIds ?? deck));
             feed.MiniGameHost = miniGame;
             var animateDesk=TableScene.Build(engine,window,board);
             var timeline=new BattleTimeline();
@@ -310,11 +311,13 @@ internal static class Program
                     sceneProbe?.Observe(window,miniGame);
                     return;
                 }
+                miniGame.Warm();
                 animateDesk();
                 timeline.Tick(board);
                 if(check && Ready()) Send(new PlayCard(feed.CurrentView!.SelfHand.First().Uid));
                 if(miniCheck && Ready() && !miniPlayed)
                 {
+                    if(sceneProbe!.Repeat(window,miniGame,feed.Runtime))return;
                     var cage=feed.CurrentView!.SelfHand.FirstOrDefault(c=>c.CardId=="octagon_cage");
                     if(cage!=null){miniPlayed=true;Send(new PlayCard(cage.Uid));}
                 }
@@ -346,17 +349,16 @@ internal static class Program
                 board.Choice=Volatile.Read(ref target)?.Item1;
                 if (!timeline.Busy && board.Choice==null) feed.Advance(dt);
             };
-            window.SpriteDraw = sprites =>
-            {
-                if (miniGame.Active)
-                {
-                    miniGame.Render(sprites);
-                    return;
-                }
+            void PaintTable(OpenEngine.Gpu.SpritePass sprites) =>
                 board.Draw(sprites.Width,sprites.Height,timeline.View,
                     Volatile.Read(ref error) ?? pending.Exception?.GetBaseException().Message ?? feed.LastRejectionReason,
                     feed.CurrentActions,sprites);
+            window.SpriteDraw = sprites =>
+            {
+                if(miniGame.Active) miniGame.Render(sprites,PaintTable);
+                else PaintTable(sprites);
             };
+            window.MouseWheel += (_,e) => { if(!miniGame.Active) board.ScrollJournal(e.Delta); };
             window.MouseLeave += (_,_) => { if (!miniGame.Active) board.Leave(); };
             window.MouseDown += (_,e) =>
             {

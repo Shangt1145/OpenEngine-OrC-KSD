@@ -5,7 +5,7 @@ using Orc.UI.Contracts;
 
 internal sealed class CardFaces
 {
-    private readonly Dictionary<(string Id,int? Cost,int? Attack,int? Health,string Side,bool Full,int? Op,bool Preview),Texture> cache = new();
+    private readonly Dictionary<(string Id,int? Cost,int? Attack,int? Health,string Side,bool Full,int? Op,bool Preview,bool Ready),Texture> cache = new();
 
     public static string FindArt(string id)
     {
@@ -102,7 +102,7 @@ internal sealed class CardFaces
         g.FillPath(brush,path);
     }
 
-    private static void Paint(Graphics g,UiCardView card,bool full,bool preview)
+    private static void Paint(Graphics g,UiCardView card,bool full,bool preview,bool ready)
     {
         var def=card.Definition;
         using var paper=new SolidBrush(Color.FromArgb(239,235,211));
@@ -112,6 +112,7 @@ internal sealed class CardFaces
         using var estimate=new SolidBrush(Color.FromArgb(255,149,110));
         var hp=$"{card.Health ?? card.EffectiveDefense}";
         var op=$"{card.EffectiveOpCost ?? def.BaseOpCost}";
+        using var available=new SolidBrush(Color.FromArgb(255,199,67));
         var unit=def.CardType=="unit";
         string badge=def.UnitType switch
         {
@@ -140,7 +141,7 @@ internal sealed class CardFaces
             g.DrawImageUnscaled(frame,0,0);
             DrawText(g,def.Name,new(99,13,385,76),38,paper);
             var cost = $"{card.EffectiveCost ?? def.Cost}";
-            Number(g,cost,unit ? new(16,24,45,54) : new(20,24,62,54),paper);
+            Number(g,cost,unit ? new(16,24,45,54) : new(20,24,62,54),ready?available:paper);
             if (unit)
             {
                 using var icon=Layer("unit-"+badge);
@@ -167,7 +168,7 @@ internal sealed class CardFaces
         g.DrawImage(field,new Rectangle(16,19,77,73),23,30,10,72,GraphicsUnit.Pixel);
         g.FillRectangle(band,105,15,383,84);
         DrawText(g,def.Name,new(110,15,373,84),43,paper);
-        Number(g,op,new(24,27,61,59),paper);
+        Number(g,op,new(24,27,61,59),ready?available:paper);
         Picture(g,def,new Rectangle(12,108,476,496));
         // Restore unprinted paper under the three transparent Astral emblems.
         g.DrawImage(field,new Rectangle(17,604,466,73),174,616,16,70,GraphicsUnit.Pixel);
@@ -179,18 +180,18 @@ internal sealed class CardFaces
         Number(g,hp,new(353,579,85,59),preview ? estimate : paper);
     }
 
-    public Texture Get(UiCardView card,bool full,bool preview=false)
+    public Texture Get(UiCardView card,bool full,bool preview=false,bool ready=false)
     {
-        var key=(card.CardId,card.EffectiveCost,card.EffectiveAttack,card.Health,card.OwnerSide,full,card.EffectiveOpCost,preview);
+        var key=(card.CardId,card.EffectiveCost,card.EffectiveAttack,card.Health,card.OwnerSide,full,card.EffectiveOpCost,preview,ready);
         if (cache.TryGetValue(key,out var cached)) return cached;
         using var bitmap=new Bitmap(500,701,PixelFormat.Format32bppArgb);
         using (var g=Graphics.FromImage(bitmap))
         {
             g.InterpolationMode=InterpolationMode.HighQualityBicubic;
             g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            Paint(g,card,full,preview);
+            Paint(g,card,full,preview,ready);
         }
-        if (cache.Count >= 48) cache.Clear();
+        if (cache.Count >= 48) cache.Remove(cache.Keys.First());
         return cache[key] = BattleFiles.TextureOf(bitmap);
     }
 }

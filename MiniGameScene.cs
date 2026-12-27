@@ -1,5 +1,6 @@
 using OpenEngine;
 using OpenEngine.Camera;
+using OpenEngine.Gpu;
 using OpenEngine.ECS;
 using OpenEngine.Math3D;
 using OpenEngine.Render;
@@ -13,6 +14,45 @@ internal sealed class MiniGameScene
 {
     private readonly GameWindow3D window;
     private readonly World world;
+    private readonly TextureLibrary textures;
+    private readonly Dictionary<string,SceneGlb> assets=new(StringComparer.Ordinal);
+    private readonly Dictionary<int,(string Asset,int[] Entities)> instances=new();
+    public int InstanceCount=>instances.Count;
+    public void Register(string name,SceneGlb model)
+    {
+        if(assets.ContainsKey(name))return;
+        foreach(var (id,image) in model.Images)textures.Add(id,image);
+        foreach(var (mesh,material) in model.Parts)
+        {
+            library.AddMesh(mesh);
+            if(library.MaterialById(material.Id)==null)library.AddMaterial(material);
+        }
+        assets.Add(name,model);
+    }
+
+    private string group="";
+    private void Model(int key,string asset,float x,float y,float z,float yaw,float pitch,float roll,float scale)
+    {
+        asset=group+"/"+asset;
+        if(!assets.TryGetValue(asset,out var model))throw new InvalidDataException("Undeclared GLB "+asset);
+        Enter();
+        if(!instances.TryGetValue(key,out var slot) || slot.Asset!=asset)
+        {
+            Remove(key);
+            if(instances.Count>=256)throw new InvalidOperationException("Model instance limit");
+            var entities=new int[model.Parts.Count];
+            for(int i=0;i<entities.Length;i++)
+            {
+                var part=model.Parts[i];
+                int entity=entities[i]=world.CreateEntity();
+                world.Add(entity,new MeshRenderer(part.Mesh.Id,part.Material.Id));
+            }
+            instances[key]=slot=(asset,entities);
+        }
+        var pose=new Transform3D(new(x,y,z),Quaternion.Multiply(Quaternion.FromYaw(yaw),
+            Quaternion.Multiply(Quaternion.FromPitch(pitch),Quaternion.FromRoll(roll))),new(scale,scale,scale));
+        foreach(int entity in slot.Entities)world.Add(entity,pose);
+    }
     private readonly MeshLibrary library;
     private readonly Dictionary<int,int> nodes = new();
     private (int Entity,MeshRenderer Component)[] hidden = [];
@@ -21,20 +61,32 @@ internal sealed class MiniGameScene
     public MiniGameScene(Engine engine,GameWindow3D window)
     {
         this.window=window;
+        textures=engine.Context.Service<TextureLibrary>("textures");
         world=engine.Context.Service<World>("world");
         library=engine.Context.Service<MeshLibrary>("meshes");
     }
 
     private readonly List<int> frozen = new();
     private readonly List<((string Mesh,Transform3D Pose)[] Parts,string Id)> batches = new();
-    public int Count => nodes.Count+frozen.Count;
+    public int Count => nodes.Count+frozen.Count+instances.Values.Sum(v=>v.Entities.Length);
 
-    public void Bind(OrcxMiniGameContext ctx)
+    public void Bind(OrcxMiniGameContext ctx,string groupName)
     {
+        group=groupName;
+        ctx.Set("oe.model",(Action<int,string,float,float,float,float,float,float,float>)Model);
         ctx.Set("oe.camera",(Action<float,float,float,float,float,float>)Camera);
         ctx.Set("oe.mesh",(Action<int,int,int,float,float,float,float,float,float,float,float,float>)Mesh);
         ctx.Set("oe.freeze",(Action)Freeze);
         ctx.Set("oe.remove",(Action<int>)Remove);
+    }
+
+    public void Prime()
+    {
+        // Populate OE's per-device mesh and texture caches without presenting a frame.
+        var pipeline=window.Pipeline!;
+        using var target=new OffscreenTarget(pipeline.Gpu,160,90);
+        var (frame,draws)=Scene3DCollector.Collect(world,library,window.Camera,16f/9);
+        pipeline.RenderOffscreen(target,frame,draws,window.Settings with { EnableShadows=false });
     }
 
     private void Enter()
@@ -136,12 +188,15 @@ internal sealed class MiniGameScene
 
     private void Remove(int key)
     {
+        if(instances.Remove(key,out var slot))foreach(int id in slot.Entities)world.DestroyEntity(id);
         if(nodes.Remove(key,out int entity)) world.DestroyEntity(entity);
     }
 
     public void Restore()
     {
         if(original==null)return;
+        foreach(var slot in instances.Values)foreach(int id in slot.Entities)world.DestroyEntity(id);
+        instances.Clear();
         foreach(var entity in nodes.Values)world.DestroyEntity(entity);
         nodes.Clear();
         foreach(var entity in frozen)world.DestroyEntity(entity);

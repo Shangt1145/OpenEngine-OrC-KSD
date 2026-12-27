@@ -15,7 +15,7 @@ internal sealed partial class DeploymentBoard
     private int panel,page;
     internal bool LogOpen=>panel==1;
     internal bool ConfirmingConcede=>panel==3;
-    private static readonly Rectangle Diary=new(30,119,36,30), MenuButton=new(1210,10,45,45),
+    private static readonly Rectangle Diary=new(23,115,92,36), MenuButton=new(1210,10,45,45),
         Confirm=new(1040,125,210,40), Older=new(42,527,135,36), Newer=new(191,527,135,36);
 
     private void Remember(OrcxCue c,UiMatchView after)
@@ -41,14 +41,49 @@ internal sealed partial class DeploymentBoard
         Fill(new(r.Right-2,r.Y,2,r.Height),color);
     }
 
-    private void Credits(string current,string maximum,int y,string side)
+    private readonly (int? Value,int Old,double At)[] counters=new (int?,int,double)[2];
+    private void Credits(int current,int maximum,int y,string side,int reserved)
     {
-        var amber=new Rgba(233,158,43);
-        Text(current,88,y+38,59,amber);
-        Text("K",132,y+24,21,amber);
-        Fill(new(66,y+73,45,2),Paper);
-        Text(maximum,89,y+89,20,Paper);
-        Text(side,165,y+47,17,Paper);
+        int remaining=current-reserved;
+        var tint=reserved<0?Mint:remaining>0?Gold:Paper;
+        Fill(new(0,y+11,173,84),new(13,19,17,132));
+        Fill(new(0,y+11,4,84),y==0?Danger:Mint);
+        ref var counter=ref counters[y==0?0:1];
+        if(counter.Value!=remaining)counter=(remaining,counter.Value??remaining,Now);
+        float t=counter.Old==remaining?1:Smooth(Progress(Now-counter.At,.16));
+        int sign=remaining>=counter.Old?1:-1;
+        if(t<1)Text($"{counter.Old}",56,y+48-(int)(23*t)*sign,48,tint,1-t);
+        if(t>0)Text($"{remaining}",56,y+48+(int)(23*(1-t))*sign,48,tint,t);
+        Text("K",98,y+35,21,Gold);
+        Text(side,138,y+35,17,Paper);
+        Text($"/ {maximum}",120,y+60,18,Paper);
+        int slots=Math.Clamp(maximum,1,20);
+        for(int i=0;i<slots;i++)
+        {
+            int x=23+i*134/slots;
+            int width=Math.Max(2,134/slots-3);
+            bool spend=i>=remaining && i<current;
+            Fill(new(x,y+78,width,5),spend?Danger:i<remaining?(i>=current?Mint:Gold):new(120,112,93,166));
+        }
+    }
+
+    private void TurnButton(bool self,bool finished)
+    {
+        bool ready=self && !finished && actions.CanEndTurn;
+        bool hover=ready && End.Contains(Pointer) && panel==0;
+        var face=ready?(hover?new Rgba(255,218,129):new Rgba(227,179,91)):new Rgba(43,47,43,221);
+        Fill(new(End.X+3,End.Y+5,End.Width,End.Height),new(9,9,8,130));
+        Fill(End,face);
+        var ink=ready?Ink:Paper;
+        Outline(Rectangle.Inflate(End,-4,-4),new(ink.R,ink.G,ink.B,130));
+        Text(finished?"对局结束":!self?"敌方行动":ready?"结束回合":"等待操作",ready?1172:1181,463,18,ink);
+        if(ready)
+            for(int j=-6;j<=6;j++) Fill(new(1223-Math.Abs(j)+(hover?3:0),463+j,4,1),ink);
+    }
+
+    public void ScrollJournal(int delta)
+    {
+        if(panel==1)page=Math.Clamp(page-Math.Sign(delta),0,Math.Max(0,(journal.Count-1)/10));
     }
 
     private void Desk(UiMatchView v)
@@ -65,30 +100,44 @@ internal sealed partial class DeploymentBoard
                 gpu?.Draw(BattleArt.Back,origin.X+(1205+i*2)*scale,origin.Y+(701-i*2)*scale,110*scale,154*scale,.70f);
         Text($"{v.SelfDeckCount}",1254,668,17,Paper);
         bool ours=v.SelfLine.Any(c=>c.Zone=="frontline");
-        if(ours || v.EnemyLine.Any(c=>c.Zone=="frontline"))
+        bool occupied=ours || v.EnemyLine.Any(c=>c.Zone=="frontline");
+        if(!occupied)
+        {
+            var mark=new Rgba(226,213,170,100);
+            for(int side=-1;side<=1;side+=2)
+            {
+                Fill(new(side<0?199:693,348,388,1),mark);
+                for(int j=0;j<5;j++) Fill(new(640+side*(65+80*j),345,1,7),mark);
+            }
+            Text("前  线",640,348,17,new(245,235,208,159));
+        }
+        else
         {
             int y=ours?248:426;
-            var seam=new Rgba(23,27,22);
+            var seam=ours?new Rgba(124,201,173,190):new Rgba(234,128,94,190);
+            Fill(new(138,y-14,100,28),new(13,19,17,160));
+            Text(ours?"我方前线":"敌方前线",188,y,17,ours?Mint:Danger);
             Fill(new(260,y,760,3),seam);
             for(int x=274;x<1014;x+=35)
                 for(int j=0;j<10;j++) Fill(new(x-10+j,y+(ours?-j:j),20-2*j,1),seam);
         }
-        if(held!=null && (fromHand || CanAdvance(held.Uid)))
+        if(held!=null && (fromHand ? held.Definition.CardType=="unit" : CanAdvance(held.Uid)))
         {
             var r=new Rectangle(260,fromHand?442:266,760,150);
             Fill(r,new(194,171,97,16));
             Outline(r,new(194,171,97,168));
-            Text(fromHand?"在这里部署":"进入前线",318,r.Y+20,14,Paper);
+            Text(fromHand?"在这里部署":"进入前线",318,r.Y+20,17,Paper);
         }
-        Text($"回合  {v.Turn}",1143,33,16,Paper);
-        foreach(var r in new[]{Diary,MenuButton})
-            for(int i=-1;i<=1;i++) Fill(new(r.X+r.Width/2-12,r.Y+r.Height/2+i*7,24,3),r.Contains(Pointer)?Gold:Paper);
-        int top=226;
-        foreach(var entry in journal.AsEnumerable().Reverse().Where(e=>e.Card!=null).Take(3))
+        Text($"回合  {v.Turn}",1143,33,17,Paper);
+        var book=Diary.Contains(Pointer)||panel==1?Gold:Paper;
+        Fill(Diary,new(21,26,22,180));
+        for(int i=-1;i<=1;i++)
         {
-            Card(entry.Card!,31,top,false,0,false,.55f);
-            top+=89;
+            Fill(new(39,132+i*5,13,2),book);
+            Fill(new(34,132+i*5,2,2),book);
+            Fill(new(1220,32+i*7,24,3),MenuButton.Contains(Pointer)?Gold:Paper);
         }
+        Text("战报",81,133,17,book);
     }
 
     private bool PanelPress(out UiCommand? command)
@@ -99,6 +148,7 @@ internal sealed partial class DeploymentBoard
         else if(panel==0) return false;
         else if(panel==1 && Older.Contains(Pointer)) page=Math.Min(page+1,Math.Max(0,(journal.Count-1)/10));
         else if(panel==1 && Newer.Contains(Pointer)) page=Math.Max(0,page-1);
+        else if(panel==1 && new Rectangle(25,163,324,420).Contains(Pointer)) return true;
         else if(panel==2 && Confirm.Contains(Pointer)) panel=3;
         else
         {
@@ -113,16 +163,23 @@ internal sealed partial class DeploymentBoard
         if(panel==1)
         {
             Fill(new(25,163,324,420),Ink);
-            Text($"行动记录    /    {page+1}",186,190,19,Gold);
+            Fill(new(25,163,324,3),Gold);
+            Text($"行动记录      {page+1} / {Math.Max(1,(journal.Count+9)/10)}",186,190,19,Gold);
             if(journal.Count==0) Text("尚无行动",186,340,16,Paper);
             int y=228;
             foreach(var entry in journal.AsEnumerable().Reverse().Skip(page*10).Take(10))
             {
-                Text(entry.Line,186,y,15,Paper);
+                bool hot=new Rectangle(32,y-14,310,28).Contains(Pointer);
+                if(hot)
+                {
+                    Fill(new(32,y-14,310,28),new(241,207,142,34));
+                    if(entry.Card is {} card) Card(card,365,129,false,0,true,2.24f);
+                }
+                Text(entry.Line,186,y,17,hot?Gold:Paper);
                 y+=29;
             }
             Outline(Older,Paper); Outline(Newer,Paper);
-            Text("更早",109,545,16,Paper); Text("更新",258,545,16,Paper);
+            Text("更早",109,545,17,Paper); Text("更新",258,545,17,Paper);
         }
         else if(panel>=2)
         {

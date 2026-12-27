@@ -57,13 +57,17 @@ internal sealed partial class DeploymentBoard
                     if(Displayed==null) Blocked=actions.AttackBlocks.GetValueOrDefault(held.Uid)?.GetValueOrDefault(target.Uid) ?? "无法攻击";
                 }
                 if(Displayed!=null || (target?.OwnerSide!="enemy" && Front.Contains(Pointer) && CanAdvance(held.Uid)))
-                    Reserved=held.EffectiveOpCost ?? held.Definition.BaseOpCost;
+                    Reserved=Displayed?.TotalOpCost ?? held.EffectiveOpCost ?? held.Definition.BaseOpCost;
             }
         }
-        Credits($"{view.EnemyKredits}",$"{view.EnemyMaxKredits}",0,"对手");
-        Credits($"{view.SelfKredits-(Reserved??0)}",$"{view.SelfMaxKredits}",614,"我方");
+        if(view.EnemyKredits is int enemy && view.EnemyMaxKredits is int maximum)
+            Credits(enemy,maximum,0,"对手",0);
+        Credits(view.SelfKredits,view.SelfMaxKredits,614,"我方",Reserved??0);
         if(Reserved is int cost)
-            Text(cost<0?$"退还  {-cost} K":cost==0 ? "免费行动" : $"消耗  {cost} K",171,687,15,Mint);
+        {
+            Fill(new(173,647,110,36),new(13,19,17,198));
+            Text(cost<0?$"退还  {-cost} K":cost==0 ? "免费行动" : $"消耗  {cost} K",228,665,17,cost>0?Gold:Mint);
+        }
     }
     private void Corners(Rectangle r,Rgba color)
     {
@@ -134,7 +138,7 @@ internal sealed partial class DeploymentBoard
         {
             Fill(new(1080,579,180,117),Ink);
             Fill(new(1080,579,180,3),Mint);
-            Text("交战预估",1170,601,16,Paper);
+            Text("交战预估",1170,601,17,Paper);
             Text($"打击  {p.DamageToDefender}  {(p.DefenderDies ? target.Card!.IsHq?"摧毁":"击毁":"")}",1170,634,19,Mint);
             Text(p.DamageToAttacker>0?$"反击  {p.DamageToAttacker}  {(p.AttackerDies?"阵亡":"")}":"无反击伤害",1170,670,18,p.DamageToAttacker>0?Danger:Paper);
         }
@@ -142,7 +146,7 @@ internal sealed partial class DeploymentBoard
         {
             Fill(new(1080,579,180,117),Ink);
             Fill(new(1080,579,180,3),Danger);
-            Text("无法攻击",1170,600,16,Danger);
+            Text("无法攻击",1170,600,17,Danger);
             for(int i=0;i<Blocked.Length;i+=12)
                 Text(Blocked.Substring(i,Math.Min(12,Blocked.Length-i)),1170,625+20*(i/12),14,Paper);
         }

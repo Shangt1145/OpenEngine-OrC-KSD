@@ -12,7 +12,7 @@ internal sealed partial class DeploymentBoard
     private static readonly Rgba Paper = new(235, 227, 201);
     private static readonly Rgba Ink = new(25, 34, 34);
     private static readonly Rgba Gold = new(246, 187, 79);
-    private static readonly Rectangle End = new(1120, 445, 135, 36);
+    private static readonly Rectangle End = new(1105, 438, 153, 50);
     private static readonly Rectangle Support = new(188, 439, 904, 160);
     private static readonly Rectangle Front = new(188, 270, 904, 169);
     private readonly CardFaces faces = new();
@@ -254,7 +254,7 @@ internal sealed partial class DeploymentBoard
         Move(p);
         if (attacking != null && Now-attackTime < flight+.18) return null;
         if (PanelPress(out var command)) return command;
-        if (End.Contains(Pointer)) return new EndTurn();
+        if (End.Contains(Pointer)) return actions.CanEndTurn?new EndTurn():null;
         var slot = Hit();
         if(slot.Card==null)
         {
@@ -311,7 +311,7 @@ internal sealed partial class DeploymentBoard
         gpu?.Draw(null,p.X+r.Width*scale/2,p.Y+r.Height*scale/2,r.Width*scale,r.Height*scale,0,color);
     }
 
-    private void Text(string value, int x, int y, int size, Rgba color)
+    private void Text(string value, int x, int y, int size, Rgba color,float squash=1)
     {
         int height = Math.Max(10,(int)(size * scale));
         var key = (value,height,color);
@@ -321,7 +321,7 @@ internal sealed partial class DeploymentBoard
             labels[key] = texture = BattleFiles.Label(value,height,color);
         }
         var p = ScreenPoint(x,y);
-        gpu?.Draw(texture,p.X,p.Y,texture.Width,texture.Height);
+        gpu?.Draw(texture,p.X,p.Y,texture.Width,texture.Height*squash);
     }
 
     private void Card(UiCardView card,int x,int y,bool active,float angle=0,bool full=false,float zoom=1,float flip=1,float opacity=1)
@@ -334,12 +334,22 @@ internal sealed partial class DeploymentBoard
         float spread=lift*scale*1.45f;
         gpu?.Draw(shadow,cx+lift*scale*.45f,cy+lift*scale,w*1.10f+spread,h*1.10f+spread,
             angle,new Rgba(6,9,10,(byte)(148*opacity)));
-        if (active) gpu?.Draw(null,cx,cy,w+5*scale,h+5*scale,angle,Gold);
+        if(active)
+        {
+            var tone=full ? Gold : Mint;
+            gpu?.Draw(null,cx,cy,w+10*scale,h+10*scale,angle,new Rgba(tone.R,tone.G,tone.B,50));
+            gpu?.Draw(null,cx,cy,w+4*scale,h+4*scale,angle,tone);
+        }
         if (flip<0)
         {
             gpu?.Draw(BattleArt.Back,cx,cy,w,h,angle);
         }
-        else gpu?.Draw(faces.Get(card,full),cx,cy,w,h,angle,new Rgba(255,255,255,(byte)(255*opacity)));
+        else
+        {
+            bool ready=card.OwnerSide=="self" && !card.IsHq && (full ? card.CanPlayCard :
+                CanAdvance(card.Uid) || actions.AttackPreviews.Any(a=>a.AttackerUid==card.Uid));
+            gpu?.Draw(faces.Get(card,full,ready:ready),cx,cy,w,h,angle,new Rgba(255,255,255,(byte)(255*opacity)));
+        }
     }
 
     // During a deploy cue the timeline is still showing the previous snapshot.
@@ -486,7 +496,7 @@ internal sealed partial class DeploymentBoard
                 {
                     int raisedY=hover.Bounds.Y-(int)(90*t);
                     float angle=(hover.Bounds.X-568f)/Math.Min(98f,590f/Math.Max(1,handIds.Count-1))*.042f;
-                    Card(hover.Card,hover.Bounds.X,raisedY,true,angle*(1-t),true);
+                    Card(hover.Card,hover.Bounds.X,raisedY,hover.Card.CanPlayCard,angle*(1-t),true);
                     previewCenter=new(hover.Bounds.X+72,raisedY+101);
                     previewZoom=1;
                     if(progress<1) return;
@@ -502,7 +512,7 @@ internal sealed partial class DeploymentBoard
                     previewZoom=zoom;
                     previewCenter=new(x+(int)(72*zoom),y+(int)(101*zoom));
                 }
-                Card(hover.Card,x,y,true,0,true,zoom);
+                Card(hover.Card,x,y,hover.Hand && hover.Card.CanPlayCard,0,true,zoom);
             }
             return;
         }
@@ -580,9 +590,7 @@ internal sealed partial class DeploymentBoard
         foreach (var c in view.SelfHand) handIds.Add(c.Uid);
         previousHand=true;
         Budget(view);
-        Outline(End,Paper);
-        Fill(End,new(0,0,0,(byte)(End.Contains(Pointer)?65:22)));
-        Text(finished ? "对局结束" : self ? "结束回合" : "敌方行动",1187,463,17,Paper);
+        TurnButton(self,finished);
 
         if (finished) status = view.ResultTitle ?? "对局结束";
         if (!string.IsNullOrEmpty(status))

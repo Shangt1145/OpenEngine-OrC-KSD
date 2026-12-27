@@ -162,6 +162,12 @@ internal static class WindowCheck
                 Console.WriteLine($"PASS attack {target.Health} -> {remaining?.Health ?? 0}");
                 await Task.Delay(270);
                 window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"battle.png"));
+                await Wait(()=>!timeline.Busy);
+                Click(45,130);
+                if(!board.LogOpen)throw new InvalidOperationException("Post-attack history unavailable");
+                board.Move(board.ScreenPoint(176,228));
+                window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"journal.png"));
+                Click(45,130);
                 Environment.ExitCode = 0;
             }
             catch (Exception ex) { Console.Error.WriteLine(ex); }
