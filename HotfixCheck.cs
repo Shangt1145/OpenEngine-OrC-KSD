@@ -53,13 +53,28 @@ internal static class HotfixCheck
                             :new PlayCard(card.Uid,id==Battalion?1:0));
                     }
                     switch(turn){
-                        case 1:case 5:await Play(Basic);break;
+                        case 1:await Play(Basic);break;
                         case 3:await SendCommand(new MoveUnit(View().SelfLine.First().Uid,"frontline"));break;
                         case 4:await Play(Close);
-                            if(View().EnemyLine.Any())throw new Exception("frontline");
+                            // 移除阵线：前线单位退回支援阵线（不消灭），此后前线不可再进入
+                            if(View().EnemyLine.Any(c=>c.Zone=="frontline") || !View().EnemyLine.Any(c=>c.CardId==Basic))throw new Exception("frontline");
+                            break;
+                        case 5:await Play(Basic);
+                            {
+                                var refused=await feed.SubmitForSeatAsync(seat,new MoveUnit(View().SelfLine.First(c=>c.CardId==Basic).Uid,"frontline"));
+                                if(refused.Accepted || refused.Reason==null || !refused.Reason.Contains("前线已被移除"))throw new Exception("frontline-removed: "+refused.Reason);
+                            }
                             break;
                         case 7:await Play(Battalion);break;
-                        case 8:await Play(Nightmare);Log(string.Join(",",View().EnemyLine.Select(c=>c.CardId+"="+c.Health)));break;
+                        case 8:
+                            {
+                                var before=View().EnemyLine.ToDictionary(c=>c.Uid);
+                                await Play(Nightmare);
+                                Log(string.Join(",",View().EnemyLine.Select(c=>c.CardId+"="+c.Health)));
+                                var lost=before.Keys.Except(View().EnemyLine.Select(c=>c.Uid)).ToArray();
+                                if(lost.Length>0 && View().EnemyLine.Any(c=>c.CardId==Battalion))throw new Exception("maginot-target");
+                            }
+                            break;
                         case 10:await Play(Fog);
                             if(!feed.CurrentActions.Fogged || remoteFog)throw new Exception("fog projection");
                             window.CaptureFrame(path+"hf-fog.png");break;

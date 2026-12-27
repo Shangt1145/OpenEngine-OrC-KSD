@@ -548,6 +548,11 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
 
         var targetLine = toZone is "frontline" or "line.1" or "1" ? 1 : 0;
         if (targetLine == lineIndex) { Refuse(command, "单位已在该阵线上。"); return false; }
+        if (targetLine == 1 && FrontlineRemoved)
+        {
+            Refuse(command, "前线已被移除，无法推进。");
+            return false;
+        }
         if (targetLine == 1 && EnemyControlsFrontline(seat))
         {
             Refuse(command, "敌方控制前线，清除敌方前线单位后才能推进。");
@@ -713,9 +718,9 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             { PublishProjection(previous: before); return; }
         }
 
-        // 2) 前线人手不足时把支援线的单位推进前线
+        // 2) 前线人手不足时把支援线的单位推进前线（前线已被移除时跳过）
         var myFront = Kernel.Members(LineContainer(seat, 1)).Count;
-        if (myFront < Math.Min(2, LineCapacity()) && !EnemyControlsFrontline(seat))
+        if (!FrontlineRemoved && myFront < Math.Min(2, LineCapacity()) && !EnemyControlsFrontline(seat))
         {
             var mover = Kernel.Members(LineContainer(seat, 0)).FirstOrDefault(u => CanUnitMoveNow(u));
             if (mover != default)
@@ -852,6 +857,11 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
     private bool EnemyControlsFrontline(EntityId seat) =>
         Kernel.Query(kind: "seat").Any(other => other != seat &&
             Kernel.Members(LineContainer(other, 1)).Count > 0);
+
+    // 前线阵线已被移除（std.removeFrontline）：不能再推进到前线，近战单位在支援阵线可直接攻击敌方任意目标
+    private bool FrontlineRemoved =>
+        _matchEntity != default && Kernel.Exists(_matchEntity) &&
+        Num(Kernel.GetField(_matchEntity, "frontlineRemoved") ?? 0L) != 0L;
 
     private ContainerId HandContainer(EntityId seat)
         => new(Convert.ToString(Kernel.GetField(seat, "hand")) ?? "");
@@ -1011,7 +1021,8 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
         }
 
         // 陆军近战（步兵/坦克）：支援线只能打敌方前线；前线可打敌方前线，敌方前线清空后可打敌方支援线/总部
-        if (attackerType is "infantry" or "tank")
+        // 前线阵线被移除后（FrontlineRemoved），所有单位都在支援阵线，近战可直接攻击敌方任意目标（含总部）
+        if (attackerType is "infantry" or "tank" && !FrontlineRemoved)
         {
             if (attackerLine == 0 && targetLine != 1)
             {
@@ -1408,7 +1419,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             foreach (var unit in BoardUnitsOf(viewerSeat))
             {
                 var lineIndex = (int)Num(Kernel.GetField(unit, "lineIndex"));
-                if (lineIndex == 0 && CanUnitMoveNow(unit) && !EnemyControlsFrontline(selfSeat)
+                if (lineIndex == 0 && CanUnitMoveNow(unit) && !FrontlineRemoved && !EnemyControlsFrontline(selfSeat)
                     && Kernel.Members(LineContainer(selfSeat, 1)).Count < LineCapacity())
                 {
                     moves.Add(new UiMoveOption(unit.Value, "frontline", 0));
@@ -1661,18 +1672,19 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             var candidatesRaw = Convert.ToString(p.TryGetValue("candidates", out var candRaw) ? candRaw : "") ?? "";
             var candidates = candidatesRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+            // 指令指向性目标（PlayCard.TargetUid）：无论该座位是本地玩家还是被脚本/远端代操作的座位，都优先采用
+            if (mode == "pool" && count == 1 && !string.IsNullOrEmpty(_preselectedTargetUid)
+                && candidates.Contains(_preselectedTargetUid, StringComparer.Ordinal))
+            {
+                Runtime.TryAnswerChoice(requestId, new[] { _preselectedTargetUid });
+                return Task.CompletedTask;
+            }
+
             // 对手（AI）或世界初始化的选择：立即自动应答，绝不挂起工作线程；远端真人座位改为挂起并转发。
             if (GameOver() || (seat != ViewerSeat && !IsRemoteHumanSeat(seat)))
             {
                 if (mode == "option") { Runtime.TryAnswerOption(requestId, 0); }
                 else if (candidates.Length > 0) { Runtime.TryAnswerChoice(requestId, candidates.Take(Math.Max(1, count)).ToArray()); }
-                return Task.CompletedTask;
-            }
-
-            if (mode == "pool" && count == 1 && !string.IsNullOrEmpty(_preselectedTargetUid)
-                && candidates.Contains(_preselectedTargetUid, StringComparer.Ordinal))
-            {
-                Runtime.TryAnswerChoice(requestId, new[] { _preselectedTargetUid });
                 return Task.CompletedTask;
             }
 
