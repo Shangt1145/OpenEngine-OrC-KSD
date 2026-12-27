@@ -107,6 +107,7 @@ internal sealed class CardFaces
         }
 
         var look=Look(card);
+        if(!full)look=look?.OnTable();
         if(full||look?.Shape=="whole")
         {
             var data=new FaceData(def.CardId,def.Name,def.CardType,badge,$"{card.EffectiveCost??def.Cost}",
@@ -121,11 +122,11 @@ internal sealed class CardFaces
         // Reuse the empty strip of the operation badge and the original bevel.
         g.DrawImage(field,new Rectangle(16,19,77,73),23,30,10,72,GraphicsUnit.Pixel);
         g.FillRectangle(band,105,15,383,84);
-        DrawText(g,def.Name,new(110,15,373,84),43,paper);
-        Number(g,op,new(24,27,61,59),ready?available:paper);
+        DrawText(g,def.Name,new(105,15,383,84),43,paper);
+        Number(g,op,new(24,25,61,59),ready?available:paper);
         if(look==null)Picture(g,def,new Rectangle(12,108,476,496));
         else {
-            using var image=Image.FromFile(FaceAlbum.FileOf(card.CardId,look));
+            using var image=FaceAlbum.LoadImage(card.CardId,look);
             look.Picture(g,image,new(12,108,476,496));
         }
         // Restore unprinted paper under the three transparent Astral emblems.
@@ -134,8 +135,8 @@ internal sealed class CardFaces
         g.DrawImage(symbol,new Rectangle(29,537,144,141),79,466,102,90,GraphicsUnit.Pixel);
         g.DrawImage(symbol,new Rectangle(186,546,129,131),206,472,88,84,GraphicsUnit.Pixel);
         g.DrawImage(symbol,new Rectangle(331,543,130,135),328,472,84,84,GraphicsUnit.Pixel);
-        Number(g,attack,new(57,580,87,59),paper);
-        Number(g,hp,new(353,579,85,59),preview ? estimate : paper);
+        Number(g,attack,new(57,577,87,59),paper);
+        Number(g,hp,new(353,580,85,59),preview ? estimate : paper);
     }
 
     public Texture Get(UiCardView card,bool full,bool preview=false,bool ready=false)

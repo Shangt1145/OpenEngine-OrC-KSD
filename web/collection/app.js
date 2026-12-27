@@ -240,6 +240,32 @@
     renderDeck();
   };
   window.addEventListener('focus',()=>{if(window.__orcReady)window.refreshFaces().catch(console.error);});
+  // Use the visible ink bounds, not the font line box. SVG keeps the same
+  // coordinates in the grid and in the cloned, enlarged preview.
+  const metricPen=document.createElement('canvas').getContext('2d');
+  const inkCache=new Map();
+  function centerInk(face) {
+    for(const label of face.querySelectorAll('strong,b')) {
+      const title=label.tagName==='STRONG', text=label.textContent;
+      if(!text)continue;
+      const font=title?'700 100px OrcSans':'900 100px OrcDigits';
+      const key=font+text;
+      if(!inkCache.has(key)){
+        metricPen.font=font;
+        inkCache.set(key,metricPen.measureText(text));
+      }
+      const m=inkCache.get(key), x=-m.actualBoundingBoxLeft,y=-m.actualBoundingBoxAscent;
+      const w=m.actualBoundingBoxRight-x,h=m.actualBoundingBoxDescent-y;
+      if(w<=0||h<=0)continue;
+      const em=title?(face.classList.contains('unit')?33:41):0;
+      const height=title?Math.max(h,100*(em===33?75:55)/em):h;
+      label.innerHTML=`<svg viewBox="${x} ${y+(h-height)/2} ${w} ${height}" width="100%" height="100%"><text style="font:${font}" fill="currentColor">${esc(text)}</text></svg>`;
+    }
+  }
+  Promise.allSettled(['700 100px OrcSans','900 100px OrcDigits'].map(f=>document.fonts.load(f))).then(()=>{
+    inkCache.clear();
+    document.querySelectorAll('.face:not(.customFace)').forEach(centerInk);
+  });
   function fillCardEl(el, c) {
     const unit=c.type==='unit';
     const body=rules(c);
@@ -256,6 +282,7 @@
       <b class="atk ${c.attack>=10?'multipleStat':''}">${c.attack??'–'}</b><b class="hp ${c.defense>=10?'multipleStat':''}">${c.defense??'–'}</b>`:''}
       ${traits?`<span class="keywords" style="font-size:${Math.min(5.8,88/traits.length)}cqw">${esc(traits)}</span>`:''}
       <div class="rules" style="font-size:${body.length>100?3.1:body.length>72?3.6:body.length>54?4.1:4.8}cqw">${esc(c.text||'')}</div></div>`;
+    if(!faces[c.id])centerInk(el.firstElementChild);
     el.classList.toggle('alternate',!!faces[c.id]);
     if(faces[c.id]){
       const image=new Image();image.alt=c.name;image.src=customFace(c.id);

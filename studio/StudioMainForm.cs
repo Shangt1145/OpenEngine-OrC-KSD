@@ -756,18 +756,25 @@ public sealed partial class StudioMainForm : Form
 
     private void PackCurrentDialog()
     {
-        using var dlg = new SaveFileDialog { Filter = "OrC 卡包 (*.orcpak)|*.orcpak", FileName = (_currentProject?.Id ?? "my_diy_cards") + ".orcpak" };
+        var owner=_currentFilePath==null?_currentProject:activeProject;
+        using var dlg = new SaveFileDialog { Filter = "OrC 卡包 (*.orcpak)|*.orcpak", FileName = (owner?.Id ?? "my_diy_cards") + ".orcpak" };
         if (dlg.ShowDialog(this) != DialogResult.OK) { return; }
         if (_dirty) { WarnText("请先 Ctrl+S 保存当前修改再打包（打包只读取磁盘文件）。"); return; }
-        if (_currentProject is not null)
+        if (owner is not null)
         {
-            _service.PackProject(_currentProject.RootPath, dlg.FileName);
+            _service.PackProject(owner.RootPath, dlg.FileName);
         }
         else
         {
             var files = _service.ListSourceFiles(_service.UserCardsDir).Where(i => i.Kind.Contains("orcard", StringComparison.OrdinalIgnoreCase) || i.FullPath.EndsWith(".orcard", StringComparison.OrdinalIgnoreCase)).Select(i => i.FullPath).ToArray();
             if (files.Length == 0) { WarnText("我的散卡里没有可打包的 .orcard 文件。"); return; }
-            _service.ExportOrcpackFile(files, dlg.FileName, Path.GetFileNameWithoutExtension(dlg.FileName).ToLowerInvariant());
+            var id=Path.GetFileNameWithoutExtension(dlg.FileName).ToLowerInvariant();
+            var cards=_service.ListCards().Where(c=>files.Contains(c.SourcePath,StringComparer.OrdinalIgnoreCase)).ToArray();
+            var include=cards.Any(c=>FaceAlbum.Exists(c.CardId,null))
+                ? MessageBox.Show(this,"将这些散卡的本机异画一并发布？选择“否”只发布基础卡面。","散卡打包",MessageBoxButtons.YesNoCancel)
+                : DialogResult.No;
+            if(include==DialogResult.Cancel)return;
+            FaceEditor.PackLoose(_service,cards,files,dlg.FileName,id,include==DialogResult.Yes);
         }
         _statusLabel.Text = "已导出卡包：" + dlg.FileName;
     }

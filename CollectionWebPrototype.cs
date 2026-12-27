@@ -35,6 +35,7 @@ internal sealed partial class CollectionWebPrototype
     private CollectionWebPrototype(OrcxV5ContentService service)
     {
         this.service = service;
+        FaceAlbum.Bind(service);
         artMap = service.BuildArtMap();
         webRoot = Path.Combine(AppContext.BaseDirectory, "web", "collection");
         if (!File.Exists(Path.Combine(webRoot, "index.html")))
@@ -210,12 +211,11 @@ internal sealed partial class CollectionWebPrototype
             if(path=="/api/face-choices")
             {
                 var choices=new Dictionary<string,string>();
-                if(Directory.Exists(FaceAlbum.Root))
-                {
-                    var folders=Directory.EnumerateDirectories(FaceAlbum.Root).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    foreach(var id in faceData.Keys)
-                        if(folders.Contains(FaceAlbum.Folder(id)) && FaceAlbum.Find(id) is {} item)choices[id]=item.Key;
-                }
+                var folders=Directory.Exists(FaceAlbum.Root)?
+                    Directory.EnumerateDirectories(FaceAlbum.Root).ToHashSet(StringComparer.OrdinalIgnoreCase):[];
+                foreach(var id in faceData.Keys)
+                    if((FaceAlbum.HasSource(id)||folders.Count>0&&folders.Contains(FaceAlbum.Folder(id)))&&
+                        FaceAlbum.Find(id) is {} item)choices[id]=item.Key;
                 return new ResourcePayload(200,"application/json",JsonSerializer.SerializeToUtf8Bytes(choices),NoStore:true);
             }
             if(path.StartsWith("/api/face/",StringComparison.Ordinal))
@@ -650,6 +650,26 @@ internal sealed partial class CollectionWebPrototype
                     if(Resolve(0).Back!="star"||Resolve(1).Hq=="default"||Resolve(1).Back.Length!=64||Resolve(1).Desk.Length!=64)
                         throw new Exception("Deck isolation failed");
                     Console.WriteLine("DECK_LOOK_OK");
+                    if(Environment.GetCommandLineArgs().Contains("--verify-face-battle"))
+                    {
+                        if(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ORC_WORKSPACE_ROOT")) ||
+                            service.ListV5Decks().Any() || FaceAlbum.Find("art_check")?.FieldKey==null)
+                            throw new Exception("Requires isolated face-check installation with no decks");
+                        await ClickOnce("library");
+                        await EvalAsync(webView,"document.getElementById('search').value='art_check';document.getElementById('search').dispatchEvent(new Event('input',{bubbles:true}))");
+                        if(!await WaitUntilAsync(webView,"document.querySelector('.card[data-id=art_check] .customFace')?.naturalWidth===500",8000))
+                            throw new Exception("Installed face missing in collection");
+                        await EvalAsync(webView,"for(let i=0;i<12;i++)document.querySelector('.card[data-id=art_check]').click();document.getElementById('deckName').value='双面异画验证';");
+                        await ClickOnce("saveDeck");
+                        if(!await WaitUntilAsync(webView,"window.__orcLastOp?.ok===true",5000) ||
+                            !service.ListV5Decks().Single().CardIds.SequenceEqual(Enumerable.Repeat("art_check",12)))
+                            throw new Exception("Face deck mismatch");
+                        await CaptureAsync(webView,Path.Combine(AppContext.BaseDirectory,"face-deck.png"));
+                        await ClickOnce("leaveArchive");
+                        await ClickOnce("battle");
+                        await ClickOnce("pick2");
+                        Console.WriteLine("FACE_DECK_OK");
+                    }
                     await ClickOnce("start");
                     if(Environment.GetCommandLineArgs().Contains("--full-look"))
                     {

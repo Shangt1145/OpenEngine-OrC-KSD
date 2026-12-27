@@ -279,6 +279,8 @@ internal static class Program
             bool miniPlayed=false;
             var sceneProbe=miniCheck?new MiniGameCheck(args.Contains("--aim-check")):null;
             using var launcherProbe = new System.Windows.Forms.Timer { Interval = 8200 };
+            bool verifyFace=Environment.GetCommandLineArgs().Contains("--verify-face-battle");
+            bool faceHand=false,faceField=false;
             bool lookGame=args.Contains("--verify-launcher-battle") && Environment.GetCommandLineArgs().Contains("--full-look");
             if(args.Contains("--verify-launcher-battle") && !lookGame)
             {
@@ -317,9 +319,23 @@ internal static class Program
                 timeline.Tick(board);
                 if(lookGame && Ready() && timeline.View is { } current)
                 {
+                    if(verifyFace)
+                    {
+                        void Shot(string name)=>window.BeginInvoke(()=>{if(!window.IsDisposed)window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,name+".png"));});
+                        if(!faceHand && current.SelfHand.Any(c=>c.CardId=="art_check")){
+                            Shot("face-hand");faceHand=true;return;
+                        }
+                        if(!faceField && current.SelfLine.Any(c=>c.CardId=="art_check")){
+                            Shot("face-deployed");faceField=true;return;
+                        }
+                    }
                     var moves=feed.CurrentActions;
                     if((moves.AttackPreviews.FirstOrDefault(a=>a.DefenderUid==current.EnemyHq?.Uid)
-                        ?? moves.AttackPreviews.FirstOrDefault()) is {} hit) Send(new AttackUnit(hit.AttackerUid,hit.DefenderUid));
+                        ?? moves.AttackPreviews.FirstOrDefault()) is {} hit) {
+                        if(verifyFace && current.SelfLine.Any(c=>c.Uid==hit.AttackerUid && c.CardId=="art_check"))
+                            Console.WriteLine($"FACE_ATTACK turn={current.Turn} from={hit.AttackerUid} to={hit.DefenderUid}");
+                        Send(new AttackUnit(hit.AttackerUid,hit.DefenderUid));
+                    }
                     else if(moves.Moves.FirstOrDefault(m=>current.SelfLine.Any(c=>c.Uid==m.Uid && c.Definition.UnitType is "tank" or "infantry")) is {} step)
                         Send(new MoveUnit(step.Uid,step.ToZone));
                     else if(moves.PlayableUids.FirstOrDefault(id=>current.SelfHand.Any(c=>c.Uid==id && c.Definition.CardType=="unit")) is {} uid)

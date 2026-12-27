@@ -207,13 +207,15 @@ public sealed partial class StudioMainForm
     }
     (string?,string?) lastFace;
     FaceData? currentFace;
+    string? FaceRoot=>activeProject==null||_editor.ReadOnly?null:FaceAlbum.ProjectRoot(activeProject.TexDir);
     void EditFace()
     {
         if(!Flush())return;
+        if(_editor.ReadOnly)FaceAlbum.Bind(_service);
         lastFace=default;currentFace=null;RefreshPreview();
         if(currentFace==null||string.IsNullOrWhiteSpace(currentFace.Id)){Note("请先设置有效的卡牌 ID");return;}
-        using var editor=new FaceEditor(currentFace){Icon=Icon};
-        if(editor.ShowDialog(this)==DialogResult.OK){lastFace=default;RefreshPreview();Note("已保存本机卡面 · 下次试打生效");}
+        using var editor=new FaceEditor(currentFace,FaceRoot){Icon=Icon};
+        if(editor.ShowDialog(this)==DialogResult.OK){lastFace=default;RefreshPreview();Note(FaceRoot==null?"已保存本机卡面 · 下次试打生效":"卡面已保存到工程，导出卡包时自动包含");}
     }
     void RefreshPreview()
     {
@@ -227,7 +229,7 @@ public sealed partial class StudioMainForm
                 d.Head["type"]=orc.CardType;
                 d.Head["opCost"]=orc.GetHeadInt("opCost",0);
             }else d=_formDirty?Draft():OrcxDiyDocument.Parse(_editor.Text);
-            var stamp=(activeProject?.TexDir,d.Head.ToJsonString());
+            var stamp=(_currentFilePath,d.Head.ToJsonString());
             if(stamp==lastFace && _preview.Image!=null)return;
             string Get(string k)=>d.GetHeadText(k);
             var id=Get("id");
@@ -235,7 +237,15 @@ public sealed partial class StudioMainForm
             string badge=(d.Head["unitTypes"] as JsonArray)?.FirstOrDefault()?.ToString()??"infantry";
             var kw=d.Head["keywords"] is JsonArray a?FaceData.Traits(a.Select(x=>x?.ToString()??"")):"";
             currentFace=new FaceData(id,Get("name"),Get("type"),badge,Get("cost"),Get("opCost"),Get("attack"),Get("defense"),kw,Get("text"),art);
-            var bmp=currentFace.Render(FaceAlbum.Find(id));
+            var root=FaceRoot;
+            if(_editor.ReadOnly && _currentFilePath!=null && !FaceAlbum.Exists(id,null)){
+                for(var dir=Directory.GetParent(_currentFilePath);dir!=null;dir=dir.Parent){
+                    if(!string.Equals(dir.Parent?.FullName,_service.InstalledPacksDir,StringComparison.OrdinalIgnoreCase))continue;
+                    root=FaceAlbum.ProjectRoot(Path.Combine(dir.FullName,"tex"));
+                    break;
+                }
+            }
+            var bmp=currentFace.Render(FaceAlbum.Find(id,root));
             _preview.Image?.Dispose();_preview.Image=bmp;lastFace=stamp;
         }catch(Exception ex){Note("预览保留上次有效版本 · "+ex.Message);}
     }

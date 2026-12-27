@@ -9,11 +9,18 @@ internal sealed record Figure(int X,int Y,int Size,int Color=-1)
     internal RectangleF Bounds=>new(X-Size*.65f,Y-Size*.5f,Size*1.3f,Size);
     internal bool Valid=>X is >=0 and <=500 && Y is >=0 and <=701 && Size is >=10 and <=160;
 }
-internal sealed record FaceLook(string Key,string Name,string Shape="standard",int Zoom=100,int X=0,int Y=0,Figure[]? Figures=null)
+internal sealed record FaceLook(string Key,string Name,string Shape="standard",int Zoom=100,int X=0,int Y=0,Figure[]? Figures=null,
+    string? FieldKey=null,Figure[]? FieldFigures=null)
 {
-    internal static Figure Default(int i)=>i switch{
+    [System.Text.Json.Serialization.JsonIgnore] internal string? DirectoryPath { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] internal bool FieldSide { get; init; }
+    internal FaceLook OnTable()=>Shape=="whole" && FieldKey!=null ?
+        this with{Key=FieldKey,Figures=FieldFigures,FieldSide=true}:this;
+    internal static Figure Default(int i,bool field=false)=>field ? i switch{
+        1=>new(54,55,57),2=>new(101,607,56),3=>new(396,609,56),_=>new(41,51,54)
+    }:i switch{
         0=>new(41,52,54),1=>new(73,68,21),2=>new(130,513,41),_=>new(370,512,41)};
-    internal Figure At(int i)=>Figures?[i]??Default(i);
+    internal Figure At(int i)=>Figures?[i]??Default(i,FieldSide);
     internal FaceLook Place(int i,Figure f)
     {
         var layout=Enumerable.Range(0,4).Select(At).ToArray();layout[i]=f;
@@ -37,45 +44,101 @@ internal sealed record FaceAlbum(string? Selected,List<FaceLook> Items)
 {
     internal static readonly string Root=Path.Combine(Environment.GetEnvironmentVariable("ORC_WORKSPACE_ROOT")
         ?? OrcxV5ContentService.AppDataWorkspaceRoot(),"face-art");
-    internal static string Folder(string id)=>Path.Combine(Root,Convert.ToHexString(
+    private static IReadOnlyDictionary<string,string> sources=new Dictionary<string,string>();
+    internal static string ProjectRoot(string tex)=>Path.Combine(tex,"face-art");
+    internal static string Folder(string id,string? root=null)=>Path.Combine(root??Root,Convert.ToHexString(
         System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(id))));
-    internal static string FileOf(string id,FaceLook item)=>Path.Combine(Folder(id),item.Key+".png");
+    internal static string FileOf(string id,FaceLook item)=>Path.Combine(item.DirectoryPath??Folder(id),item.Key+".png");
     internal FaceLook? Current=>Items.FirstOrDefault(i=>i.Key==Selected);
-    internal static FaceAlbum Read(string id)
+    internal static Bitmap LoadImage(string id,FaceLook look)=>ReadBitmap(FileOf(id,look));
+    internal static Bitmap ReadBitmap(string file)
     {
-        var file=Path.Combine(Folder(id),"album.json");
+        // Project paths can exceed GDI+'s filename length limit.
+        using var stream=File.OpenRead(file);
+        using var image=Image.FromStream(stream);
+        if((long)image.Width*image.Height>24000000)throw new InvalidDataException("图片超过 2400 万像素。");
+        return new Bitmap(image);
+    }
+    internal static void Bind(OrcxV5ContentService service)
+    {
+        var map=new Dictionary<string,string>(StringComparer.Ordinal);
+        if(service.ListProjects().Any(p=>p.Enabled && Directory.Exists(ProjectRoot(p.TexDir))) ||
+            Directory.Exists(service.InstalledPacksDir)&&Directory.EnumerateDirectories(service.InstalledPacksDir)
+                .Any(d=>Directory.Exists(ProjectRoot(Path.Combine(d,"tex")))))
+        {
+            foreach(var card in service.ListCards()){
+                for(var d=Directory.GetParent(card.SourcePath);d!=null;d=d.Parent){
+                    if(!File.Exists(Path.Combine(d.FullName,"project.orcdiy.json")) &&
+                       !string.Equals(d.Parent?.FullName,service.InstalledPacksDir,StringComparison.OrdinalIgnoreCase))continue;
+                    var root=ProjectRoot(Path.Combine(d.FullName,"tex"));
+                    if(Exists(card.CardId,root))map[card.CardId]=root;
+                    break;
+                }
+            }
+        }
+        sources=map;
+    }
+    internal static bool Exists(string id,string? root)=>File.Exists(Path.Combine(Folder(id,root),"album.json"));
+    internal static bool HasSource(string id)=>sources.ContainsKey(id);
+    internal static FaceAlbum Read(string id,string? projectRoot=null)
+    {
+        string? source=projectRoot;
+        if(source==null&&!Exists(id,null))sources.TryGetValue(id,out source);
+        var dir=Folder(id,source);
+        var file=Path.Combine(dir,"album.json");
         if(!File.Exists(file))return new(null,[]);
         try
         {
+            if(new FileInfo(file).Length>4194304)throw new InvalidDataException();
             var a=JsonSerializer.Deserialize<FaceAlbum>(File.ReadAllBytes(file));
             if(a?.Items==null)throw new InvalidDataException();
-            a.Items.RemoveAll(i=>i==null||!Guid.TryParseExact(i.Key,"N",out _)||string.IsNullOrWhiteSpace(i.Name)||
-                i.Shape is not ("standard" or "cut" or "whole")||i.Figures!=null&&(i.Figures.Length!=4||i.Figures.Any(f=>f==null||!f.Valid))||i.Zoom is <100 or >300||
-                i.X is < -100 or >100||i.Y is < -100 or >100||!File.Exists(FileOf(id,i)));
-            return a;
+            bool Valid(string key)=>Guid.TryParseExact(key,"N",out _)&&File.Exists(Path.Combine(dir,key+".png"));
+            static bool Positions(Figure[]? f)=>f==null||f.Length==4&&f.All(v=>v!=null&&v.Valid);
+            var items=new List<FaceLook>();
+            foreach(var i in a.Items){
+                if(i==null||!Valid(i.Key)||string.IsNullOrWhiteSpace(i.Name)||
+                    i.Shape is not ("standard" or "cut" or "whole")||!Positions(i.Figures)||
+                    i.Zoom is <100 or >300||i.X is < -100 or >100||i.Y is < -100 or >100)continue;
+                var item=i with{DirectoryPath=source==null?null:dir};
+                if(i.FieldKey!=null&&(!Valid(i.FieldKey)||!Positions(i.FieldFigures)))
+                    item=item with{FieldKey=null,FieldFigures=null};
+                items.Add(item);
+            }
+            return a with{Items=items};
         }
         catch(Exception e) when(e is IOException or JsonException or UnauthorizedAccessException or InvalidDataException)
         {System.Diagnostics.Trace.TraceWarning(e.Message);return new(null,[]);}
     }
-    internal static FaceLook? Find(string id)=>Read(id).Current;
-    internal void Save(string id,Dictionary<string,Bitmap> pending)
+    internal static FaceLook? Find(string id,string? root=null)=>Read(id,root).Current;
+    internal void Save(string id,Dictionary<string,Bitmap> pending,string? root=null)
     {
-        var dir=Folder(id);
+        var dir=Folder(id,root);
         Directory.CreateDirectory(dir);
-        foreach(var i in Items)
-            if(!File.Exists(FileOf(id,i))&&pending.TryGetValue(i.Key,out var image))
-            {
-                var dest=FileOf(id,i);
-                var incoming=Path.Combine(dir,Path.GetRandomFileName());
-                try{
-                    using(var stream=File.Create(incoming))image.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
-                    File.Move(incoming,dest);
-                }
-                finally{File.Delete(incoming);}
+        var previous=Exists(id,root)?Read(id,root).Items:[];
+        var keep=new HashSet<string>();
+        foreach(var item in Items)
+        foreach(var key in new[]{item.Key,item.FieldKey}.OfType<string>())
+        {
+            if(!Guid.TryParseExact(key,"N",out _))throw new InvalidDataException("无效异画标识");
+            keep.Add(key);
+            var dest=Path.Combine(dir,key+".png");
+            if(File.Exists(dest))continue;
+            var incoming=Path.Combine(dir,Path.GetRandomFileName());
+            try{
+                if(pending.TryGetValue(key,out var image)){
+                    using var stream=File.Create(incoming);
+                    image.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
+                }else File.Copy(Path.Combine(item.DirectoryPath??Folder(id),key+".png"),incoming);
+                File.Move(incoming,dest);
             }
+            finally{File.Delete(incoming);}
+        }
         string path=Path.Combine(dir,"album.json"),tmp=Path.Combine(dir,Path.GetRandomFileName());
         try{File.WriteAllBytes(tmp,JsonSerializer.SerializeToUtf8Bytes(this));File.Move(tmp,path,true);}
         finally{File.Delete(tmp);}
+        // Removed variants must not travel with the next project export.
+        foreach(var key in previous.SelectMany(i=>new[]{i.Key,i.FieldKey}).OfType<string>().Distinct())
+            if(!keep.Contains(key))File.Delete(Path.Combine(dir,key+".png"));
     }
 }
 
@@ -101,6 +164,16 @@ internal sealed record FaceData(string Id,string Name,string Type,string Badge,s
     internal static void Label(Graphics g,string text,RectangleF box,float size,Brush brush,bool wrap=false)
     {
         if(string.IsNullOrEmpty(text))return;
+        if(!wrap){
+            using var ink=new GraphicsPath();
+            ink.AddString(text,Title,0,size,PointF.Empty,StringFormat.GenericTypographic);
+            var bounds=ink.GetBounds();
+            if(bounds.IsEmpty)return;
+            float scale=Math.Min(1,Math.Min(box.Width/bounds.Width,box.Height/bounds.Height));
+            using var align=new Matrix(scale,0,0,scale,box.X+box.Width/2-(bounds.X+bounds.Width/2)*scale,
+                box.Y+box.Height/2-(bounds.Y+bounds.Height/2)*scale);
+            ink.Transform(align);g.SmoothingMode=SmoothingMode.AntiAlias;g.FillPath(brush,ink);return;
+        }
         using var f=new StringFormat(StringFormat.GenericTypographic){Alignment=StringAlignment.Center,
             LineAlignment=StringAlignment.Center,FormatFlags=wrap?0:StringFormatFlags.NoWrap};
         for(;size>=10;size--){
@@ -146,13 +219,13 @@ internal sealed record FaceData(string Id,string Name,string Type,string Badge,s
         bool unit=Type=="unit";
         if(look?.Shape=="whole")
         {
-            using var source=pending==null?Image.FromFile(FaceAlbum.FileOf(Id,look)):null;
+            using var source=pending==null?FaceAlbum.LoadImage(Id,look):null;
             var art=pending??source!;
             float fit=Math.Min(500f/art.Width,701f/art.Height);
             float w=art.Width*fit,h=art.Height*fit;
             g.DrawImage(art,(500-w)/2,(701-h)/2,w,h);
             string[] values=[Cost,Op,Attack,Health];
-            for(int i=0;i<(unit?4:1);i++){
+            for(int i=look.FieldSide?1:0;i<(unit?4:1);i++){
                 var f=look.At(i);
                 using var brush=new SolidBrush(Color.FromArgb(f.Color));
                 Number(g,values[i],f.Bounds,brush);
@@ -167,7 +240,7 @@ internal sealed record FaceData(string Id,string Name,string Type,string Badge,s
         var box=unit?new Rectangle(12,98,476,430):new Rectangle(12,12,476,475);
         g.FillRectangle(band,9,10,480,580);
         if(look!=null){
-            using var image=pending==null?Image.FromFile(FaceAlbum.FileOf(Id,look)):null;
+            using var image=pending==null?FaceAlbum.LoadImage(Id,look):null;
             look.Picture(g,pending??image!,box);
         }else if(original!=null)original(g,box);
         else if(File.Exists(Original)){
@@ -180,13 +253,13 @@ internal sealed record FaceData(string Id,string Name,string Type,string Badge,s
             g.DrawImageUnscaled(layer,0,0);
         }
         Layer((unit?"unit":Type=="counter"?"counter":"order")+"-master");
-        Label(g,Name,unit?new(99,13,385,76):new(24,502,452,55),unit?33:41,unit?paper:ink);
+        Label(g,Name,unit?new(99,15,385,75):new(24,502,452,55),unit?33:41,unit?paper:ink);
         bool many=Cost.Length>1;
         Number(g,Cost,unit?(many?new(15,34,52,38):new(19,24,44,56)):new(18,24,62,56),ready?gold:paper);
         if(unit){
             Layer("unit-"+(Badge is "fighter" or "artillery" or "tank" or "bomber" or "landship" or "cruiser" or "space-fighter"?Badge:"infantry"));
-            Number(g,Attack,new(100,493,59,41),paper);
-            Number(g,Health,new(342,492,56,41),paper);
+            Number(g,Attack,new(100,490,59,41),paper);
+            Number(g,Health,new(342,493,56,41),paper);
             Number(g,"K",many?new(72,35,12,15):new(64,28,18,21),Brushes.DarkOrange);
             Number(g,Op,many?new(68,55,19,17):new(61,56,24,23),paper);
         }

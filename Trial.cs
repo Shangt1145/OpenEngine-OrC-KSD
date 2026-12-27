@@ -19,6 +19,7 @@ internal static class Trial
             if(deck.Count<1) throw new InvalidDataException("当前对局至少需要一张牌。");
             foreach(var id in deck) if(!ids.Contains(id)) throw new InvalidDataException($"规则包缺少卡牌 {id}");
         }
+        FaceAlbum.Bind(content);
         var art=content.BuildArtMap();
         return request.ToMatchOptions(id=>art.TryGetValue(id,out var file)?file:CardFaces.FindArt(id),
             seed:request.HeadlessVerify?61:Random.Shared.Next(1000000));
