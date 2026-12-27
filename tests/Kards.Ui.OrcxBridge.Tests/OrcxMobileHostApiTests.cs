@@ -187,6 +187,58 @@ public class OrcxMobileHostApiTests
     }
 
     [Fact]
+    public async Task Simple_form_card_with_empty_effect_is_saved_and_visible_in_pool()
+    {
+        var root = "";
+        try
+        {
+            await Task.Run(() =>
+            {
+                var service = NewService(out root);
+                var api = new OrcxMobileHostApi(service);
+                const string source = """
+                    using Kards.Core;
+                    using Kards.Core.Keywords;
+
+                    UnitCard.id = "zz_mobile_simple_form";
+                    UnitCard.name = "简易表单单位";
+                    UnitCard.cost = 2;
+                    UnitCard.faction = "Soviet";
+                    UnitCard.rarity = "Standard";
+                    UnitCard.set = "DIY";
+                    UnitCard.operationCost = 1;
+                    UnitCard.attack = 3;
+                    UnitCard.defense = 4;
+                    UnitCard.unitTypes = ["infantry"];
+                    UnitCard.text = "简易表单卡";
+
+                    void Deploy()
+                    {
+                        
+                    }
+                    """;
+                var saved = JsonNode.Parse(api.SaveDiyCard("zz_mobile_simple_form", source, ""))!;
+                Assert.True(saved["ok"]!.GetValue<bool>(), saved.ToJsonString());
+
+                var pool = JsonNode.Parse(api.GetCardPool())!;
+                var card = pool["cards"]!.AsArray().FirstOrDefault(c => c?["cardId"]?.GetValue<string>() == "zz_mobile_simple_form");
+                Assert.NotNull(card);
+                Assert.Equal("简易表单单位", card!["name"]!.GetValue<string>());
+                Assert.Equal("unit", card["type"]!.GetValue<string>());
+                Assert.Equal("infantry", card["unitType"]?.GetValue<string>());
+                Assert.Equal(1, card["operationCost"]?.GetValue<int>());
+                Assert.Equal(3, card["attack"]?.GetValue<int>());
+                Assert.Equal(4, card["defense"]?.GetValue<int>());
+                Assert.Equal("简易表单卡", card["text"]!.GetValue<string>());
+            });
+        }
+        finally
+        {
+            if (root.Length > 0 && Directory.Exists(root)) { Directory.Delete(root, recursive: true); }
+        }
+    }
+
+    [Fact]
     public async Task Mobile_host_decks_and_triggers_and_catalog()
     {
         var root = "";

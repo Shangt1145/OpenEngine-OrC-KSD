@@ -32,8 +32,48 @@
     }
     return Array.from(map.values());
   };
+  const toCollectionCard = (c, images, prev) => {
+    const id = String(c.cardId || c.id || '');
+    const type = c.type === 'order' ? 'order' : c.type === 'counter' ? 'counter' : 'unit';
+    return {
+      id,
+      name: c.name || id,
+      type,
+      faction: c.faction || '',
+      cost: c.cost == null ? 0 : c.cost,
+      op: c.operationCost == null ? null : c.operationCost,
+      unit: c.unitType || (prev && prev.unit) || null,
+      rarity: c.rarity || (prev && prev.rarity) || '',
+      traits: Array.isArray(c.keywords) ? c.keywords : ((prev && prev.traits) || []),
+      attack: c.attack == null ? null : c.attack,
+      defense: c.defense == null ? null : c.defense,
+      text: c.text || '',
+      set: c.set || (prev && prev.set) || '',
+      origin: c.origin || '',
+      art: Boolean((images && images[id]) || (prev && prev.art && c.origin === '官方')),
+    };
+  };
+  const mergeHostCards = base => {
+    const host = nativeHost();
+    if (!host || typeof host.getCardPool !== 'function') return base;
+    try {
+      const res = JSON.parse(String(host.getCardPool()));
+      if (!res || !res.ok || !Array.isArray(res.cards)) return base;
+      const images = base.images || {};
+      const byId = new Map((base.cards || []).map(c => [c.id, c]));
+      for (const raw of res.cards) {
+        const id = String(raw.cardId || raw.id || '');
+        if (!id) continue;
+        byId.set(id, toCollectionCard(raw, images, byId.get(id)));
+      }
+      const cards = Array.from(byId.values());
+      return Object.assign({}, base, { total: cards.length, cards });
+    } catch (_) {
+      return base;
+    }
+  };
   window.collectionStore = snapshot ? {
-    cards: async () => snapshot,
+    cards: async () => mergeHostCards(snapshot),
     decks: async () => {
       const local = read();
       const host = nativeHost();
