@@ -620,12 +620,12 @@ public sealed partial class StudioMainForm : Form
         string text;
         if (IsOrcMode)
         {
-            var pins = a.Pins.Where(p => p.Required).Select(p => $"{p.Name}: {PlaceholderFor(p, true)}").ToArray();
+            var pins = a.Pins.Where(p => p.Required).Select(p => $"{p.Name}: {PlaceholderFor(a.Op, p, true)}").ToArray();
             text = $"{OrcxOrcDocument.OpToCallName(a.Op)}({string.Join(", ", pins)});";
         }
         else
         {
-            var pins = a.Pins.Where(p => p.Required).Select(p => $"{p.Label}: {PlaceholderFor(p, false)}").ToArray();
+            var pins = a.Pins.Where(p => p.Required).Select(p => $"{p.Label}: {PlaceholderFor(a.Op, p, false)}").ToArray();
             text = pins.Length > 0 ? $"{a.Title}({string.Join(", ", pins)})" : a.Title;
         }
         _centerTabs.SelectedIndex = 0;
@@ -635,15 +635,8 @@ public sealed partial class StudioMainForm : Form
         _editor.Focus();
     }
 
-    private static string PlaceholderFor(OrcxActionPinInfo p, bool orcMode = false) => p.Type switch
-    {
-        "number" => "1",
-        "entity" => p.Name.Contains("seat", StringComparison.OrdinalIgnoreCase)
-            ? (orcMode ? "ownerSeat" : "$ownerSeat")
-            : (orcMode ? "self" : "$self"),
-        "bool" => "true",
-        _ => orcMode ? "\"\"" : "值",
-    };
+    private static string PlaceholderFor(string op, OrcxActionPinInfo p, bool orcMode = false)
+        => orcMode ? OrcxOrcIde.DefaultOrcArg(op, p) : OrcxOrcIde.DefaultPinValue(op, p);
 
     private void CopySelectedTrigger()
     {

@@ -160,7 +160,7 @@ internal sealed partial class FlowCanvas
                     options.Add(new("断开 · "+PinName(n,port),()=>Disconnect(n,port)));
                 }
                 foreach(var optional in Info(n)?.Pins.Where(x=>!n.Args.ContainsKey(x.Name))??[])
-                    options.Add(new("参数 · "+optional.Label,()=>{n.Args[optional.Name]=DefaultValue(optional);Commit();}));
+                    options.Add(new("参数 · "+optional.Label,()=>{n.Args[optional.Name]=DefaultValue(n.Op,optional);Commit();}));
             }
         }
         foreach(var action in Catalog){
@@ -171,11 +171,11 @@ internal sealed partial class FlowCanvas
         }
         ShowList(screen,data!=null?"接收 · "+LabelOf(ValueTypeOf(data.Op)):exec?"下一步":"创建节点",options);
     }
-    static string DefaultValue(OrcxActionPinInfo pin)=>PinType(pin) switch{"number"=>"1","seat"=>"$ownerSeat","entity"=>"$self","bool"=>"true",_=>"值"};
+    static string DefaultValue(string op,OrcxActionPinInfo pin)=>OrcxOrcIde.DefaultPinValue(op,pin);
     void CreateAt(string kind,string op,Point p,OrcxGraphNode? from=null,string key="",bool exec=false,OrcxGraphNode? after=null){
         if(!Graph.IsRepresentable)return;
         var n=new OrcxGraphNode{Id=Guid.NewGuid().ToString("N"),Kind=kind,Op=op,X=p.X,Y=p.Y};
-        if(kind=="action"&&Info(n) is {} info)foreach(var pin in info.Pins.Where(x=>x.Required))n.Args[pin.Name]=DefaultValue(pin);
+        if(kind=="action"&&Info(n) is {} info)foreach(var pin in info.Pins.Where(x=>x.Required))n.Args[pin.Name]=DefaultValue(op,pin);
         if(from!=null){
             n.Args[key]=from.Op;
             if(from.Id.Length>0)
@@ -215,7 +215,7 @@ internal sealed partial class FlowCanvas
         var src=inputs[(node.Id,key)];
         Graph.Edges.RemoveAll(e=>e.ToNodeId==node.Id&&e.ToPort==key);
         var pin=Info(node)?.Pins.FirstOrDefault(p=>p.Name==key);
-        node.Args[key]=src.Kind=="const"?src.Op:pin==null?"$self":DefaultValue(pin);
+        node.Args[key]=src.Kind=="const"?src.Op:pin==null?"$self":DefaultValue(node.Op,pin);
         RemoveOrphan(src);Commit();Pick(node);
     }
     void RemoveOrphan(OrcxGraphNode? src){

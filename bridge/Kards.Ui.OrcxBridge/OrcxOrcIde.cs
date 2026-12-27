@@ -399,6 +399,50 @@ public static class OrcxOrcIde
         return open >= lineStart;
     }
 
+    /// <summary>节点图/JSON 视图中动作引脚的默认值；进军等指定目标的动作不使用默认自指。</summary>
+    public static string DefaultPinValue(string op, OrcxActionPinInfo pin)
+    {
+        if ((op == "std.advance" || op == "std.grantEffect") && pin.Name == "target")
+        {
+            return "$select(side=friendly;type=unit;count=1;pick=player)";
+        }
+        if (op == "std.grantEffect" && pin.Name == "trigger") { return "advance"; }
+        if (op == "std.grantEffect" && pin.Name == "actions")
+        {
+            return "[{\"op\":\"std.attribute\",\"args\":{\"target\":\"$self\",\"attack\":1,\"defense\":1}}]";
+        }
+        return pin.Type switch
+        {
+            "number" => "1",
+            "bool" => "true",
+            "seat" => "$ownerSeat",
+            "entity" => pin.Name.Contains("seat", StringComparison.OrdinalIgnoreCase) ? "$ownerSeat" : "$self",
+            _ => "值",
+        };
+    }
+
+    /// <summary>Orc 代码补全/插入中动作参数的默认表达式。</summary>
+    public static string DefaultOrcArg(string op, OrcxActionPinInfo pin)
+    {
+        if ((op == "std.advance" || op == "std.grantEffect") && pin.Name == "target")
+        {
+            return "Select.FriendlyUnit(count: 1, pick: \"player\")";
+        }
+        if (op == "std.grantEffect" && pin.Name == "trigger") { return "\"advance\""; }
+        if (op == "std.grantEffect" && pin.Name == "actions")
+        {
+            return "\"[{\\\"op\\\":\\\"std.attribute\\\",\\\"args\\\":{\\\"target\\\":\\\"$self\\\",\\\"attack\\\":1,\\\"defense\\\":1}}]\"";
+        }
+        return pin.Type switch
+        {
+            "number" => "1",
+            "bool" => "true",
+            "seat" => "ownerSeat",
+            "entity" => pin.Name.Contains("seat", StringComparison.OrdinalIgnoreCase) ? "ownerSeat" : "self",
+            _ => "\"\"",
+        };
+    }
+
     private static string BuildActionSnippet(OrcxActionInfo a, bool withClass)
     {
         var call = OrcxOrcDocument.OpToCallName(a.Op);
@@ -412,13 +456,7 @@ public static class OrcxOrcIde
         for (var i = 0; i < required.Count; i++)
         {
             var p = required[i];
-            var def = p.Type switch
-            {
-                "number" => "1",
-                "bool" => "true",
-                "entity" => p.Name.Contains("seat", StringComparison.OrdinalIgnoreCase) ? "ownerSeat" : "self",
-                _ => "\"\"",
-            };
+            var def = DefaultOrcArg(a.Op, p);
             args.Add($"{p.Name}: ${i + 1}{{{def}}}");
         }
         return $"{call}({string.Join(", ", args)});";

@@ -163,7 +163,7 @@ internal sealed partial class FlowCanvas
                     if(inputs.ContainsKey(pair.Key))Disconnect(nodeAtPin,pair.Key.key);
                     else if(nodeAtPin.Args[pair.Key.key].StartsWith("$event.")){
                         var pin=Info(nodeAtPin)?.Pins.FirstOrDefault(x=>x.Name==pair.Key.key);
-                        if(pin!=null){nodeAtPin.Args[pair.Key.key]=DefaultValue(pin);Commit();}
+                        if(pin!=null){nodeAtPin.Args[pair.Key.key]=DefaultValue(nodeAtPin.Op,pin);Commit();}
                     }
                     Capture=false;return;
                 }

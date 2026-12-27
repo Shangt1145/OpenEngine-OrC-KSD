@@ -73,7 +73,7 @@ internal sealed partial class FlowCanvas : Panel
         if(!Graph.IsRepresentable||string.IsNullOrWhiteSpace(op))return;
         var n=new OrcxGraphNode{Id=Guid.NewGuid().ToString("N"),Kind=kind,Op=op};
         if(kind=="action" && Catalog.FirstOrDefault(x=>x.Op==op) is {} info)
-            foreach(var pin in info.Pins.Where(x=>x.Required)) n.Args[pin.Name]=DefaultValue(pin);
+            foreach(var pin in info.Pins.Where(x=>x.Required)) n.Args[pin.Name]=DefaultValue(op,pin);
         Graph.Nodes.Add(n);Pick(n);Commit();
         Reveal(n);
     }
