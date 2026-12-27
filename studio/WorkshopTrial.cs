@@ -39,7 +39,14 @@ public sealed partial class StudioMainForm
             psi.CreateNoWindow=true;
             var p=Process.Start(psi)??throw new IOException("无法启动游戏");
             if(!verify){
-                p.Exited+=(_,_)=>{_service.CleanupRuntimePack(pack);p.Dispose();};
+                p.Exited+=(_,_)=>{
+                    var proc=p;
+                    _=Task.Run(async()=>{
+                        await Task.Delay(TimeSpan.FromSeconds(60));
+                        try{_service.CleanupRuntimePack(pack);}catch{}
+                        proc.Dispose();
+                    });
+                };
                 p.EnableRaisingEvents=true;
             }
             Note("试打已启动 · "+_trials.Text);return p;
