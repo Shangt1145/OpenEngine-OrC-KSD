@@ -31,6 +31,7 @@ public class MainActivity : Activity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+        HookCrashLogging();
         Window?.SetStatusBarColor(Android.Graphics.Color.Rgb(15, 25, 27));
         Window?.SetNavigationBarColor(Android.Graphics.Color.Rgb(15, 25, 27));
 
@@ -59,6 +60,40 @@ public class MainActivity : Activity
         {
             Task.Run(RunSelfTest);
         }
+    }
+
+    internal static void LogCrash(string tag, Exception? ex)
+    {
+        try
+        {
+            var root = Android.App.Application.Context?.FilesDir?.AbsolutePath;
+            if (string.IsNullOrEmpty(root)) { return; }
+            var line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {tag}: {ex}{System.Environment.NewLine}";
+            System.IO.File.AppendAllText(Path.Combine(root, "crash.log"), line);
+            Android.Util.Log.Error("OrcCrash", tag + ": " + ex);
+        }
+        catch { /* ignore logging failure */ }
+    }
+
+    private void HookCrashLogging()
+    {
+        try
+        {
+            Android.Runtime.AndroidEnvironment.UnhandledExceptionRaiser += (_, e) => LogCrash("Unhandled", e.Exception);
+            AppDomain.CurrentDomain.UnhandledException += (_, e) => LogCrash("AppDomain", e.ExceptionObject as Exception);
+            TaskScheduler.UnobservedTaskException += (_, e) => LogCrash("Task", e.Exception);
+        }
+        catch { /* ignore */ }
+    }
+
+    public string ReadCrashLog()
+    {
+        try
+        {
+            var path = Path.Combine(FilesDir!.AbsolutePath, "crash.log");
+            return System.IO.File.Exists(path) ? System.IO.File.ReadAllText(path) : "";
+        }
+        catch { return ""; }
     }
 
     private OrcxV5ContentService Service
@@ -415,9 +450,20 @@ public class MainActivity : Activity
             _activity = activity;
         }
 
+        private static string Safe(Func<string> action)
+        {
+            try { return action(); }
+            catch (Exception ex)
+            {
+                LogCrash("HostBridge", ex);
+                var message = ex.Message.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", " ").Replace("\n", " ");
+                return "{\"ok\":false,\"error\":\"" + message + "\"}";
+            }
+        }
+
         [JavascriptInterface]
         [Export("validateOrc")]
-        public string ValidateOrc(string source) => _activity.ValidateOrc(source);
+        public string ValidateOrc(string source) => Safe(() => _activity.ValidateOrc(source));
 
         [JavascriptInterface]
         [Export("saveFile")]
@@ -479,78 +525,82 @@ public class MainActivity : Activity
 
         [JavascriptInterface]
         [Export("listDiyCards")]
-        public string ListDiyCards() => _activity.ListDiyCards();
+        public string ListDiyCards() => Safe(() => _activity.ListDiyCards());
 
         [JavascriptInterface]
         [Export("saveDiyCard")]
-        public string SaveDiyCard(string? id, string? source, string? oldId) => _activity.SaveDiyCard(id, source, oldId);
+        public string SaveDiyCard(string? id, string? source, string? oldId) => Safe(() => _activity.SaveDiyCard(id, source, oldId));
 
         [JavascriptInterface]
         [Export("deleteDiyCard")]
-        public string DeleteDiyCard(string? id) => _activity.DeleteDiyCard(id);
+        public string DeleteDiyCard(string? id) => Safe(() => _activity.DeleteDiyCard(id));
 
         [JavascriptInterface]
         [Export("getCardPool")]
-        public string GetCardPool() => _activity.GetCardPool();
+        public string GetCardPool() => Safe(() => _activity.GetCardPool());
 
         [JavascriptInterface]
         [Export("getDecks")]
-        public string GetDecks() => _activity.GetDecks();
+        public string GetDecks() => Safe(() => _activity.GetDecks());
 
         [JavascriptInterface]
         [Export("saveDeck")]
-        public string SaveDeck(string? name, string? cardIdsJson) => _activity.SaveDeck(name, cardIdsJson);
+        public string SaveDeck(string? name, string? cardIdsJson) => Safe(() => _activity.SaveDeck(name, cardIdsJson));
 
         [JavascriptInterface]
         [Export("deleteDeck")]
-        public string DeleteDeck(string? filePath) => _activity.DeleteDeck(filePath);
+        public string DeleteDeck(string? filePath) => Safe(() => _activity.DeleteDeck(filePath));
 
         [JavascriptInterface]
         [Export("startMatch")]
-        public string StartMatch(string? playerDeckJson, string? opponentDeckJson) => _activity.StartMatch(playerDeckJson, opponentDeckJson);
+        public string StartMatch(string? playerDeckJson, string? opponentDeckJson) => Safe(() => _activity.StartMatch(playerDeckJson, opponentDeckJson));
 
         [JavascriptInterface]
         [Export("matchState")]
-        public string MatchState() => _activity.MatchState();
+        public string MatchState() => Safe(() => _activity.MatchState());
 
         [JavascriptInterface]
         [Export("matchTick")]
-        public string MatchTick(double delta) => _activity.MatchTick(delta);
+        public string MatchTick(double delta) => Safe(() => _activity.MatchTick(delta));
 
         [JavascriptInterface]
         [Export("matchCommand")]
-        public string MatchCommand(string? cmdJson) => _activity.MatchCommand(cmdJson);
+        public string MatchCommand(string? cmdJson) => Safe(() => _activity.MatchCommand(cmdJson));
 
         [JavascriptInterface]
         [Export("matchAnswerChoice")]
-        public string MatchAnswerChoice(string? idsJson) => _activity.MatchAnswerChoice(idsJson);
+        public string MatchAnswerChoice(string? idsJson) => Safe(() => _activity.MatchAnswerChoice(idsJson));
 
         [JavascriptInterface]
         [Export("matchCancelChoice")]
-        public string MatchCancelChoice() => _activity.MatchCancelChoice();
+        public string MatchCancelChoice() => Safe(() => _activity.MatchCancelChoice());
 
         [JavascriptInterface]
         [Export("matchDispose")]
-        public string MatchDispose() => _activity.MatchDispose();
+        public string MatchDispose() => Safe(() => _activity.MatchDispose());
 
         [JavascriptInterface]
         [Export("getActionCatalog")]
-        public string GetActionCatalog() => _activity.GetActionCatalog();
+        public string GetActionCatalog() => Safe(() => _activity.GetActionCatalog());
 
         [JavascriptInterface]
         [Export("getTriggers")]
-        public string GetTriggers() => _activity.GetTriggers();
+        public string GetTriggers() => Safe(() => _activity.GetTriggers());
 
         [JavascriptInterface]
         [Export("orcToGraph")]
-        public string OrcToGraph(string? source) => _activity.OrcToGraph(source);
+        public string OrcToGraph(string? source) => Safe(() => _activity.OrcToGraph(source));
 
         [JavascriptInterface]
         [Export("compileGraph")]
-        public string CompileGraph(string? graphJson) => _activity.CompileGraph(graphJson);
+        public string CompileGraph(string? graphJson) => Safe(() => _activity.CompileGraph(graphJson));
 
         [JavascriptInterface]
         [Export("applyGraphToOrc")]
-        public string ApplyGraphToOrc(string? source, string? graphJson) => _activity.ApplyGraphToOrc(source, graphJson);
+        public string ApplyGraphToOrc(string? source, string? graphJson) => Safe(() => _activity.ApplyGraphToOrc(source, graphJson));
+
+        [JavascriptInterface]
+        [Export("getCrashLog")]
+        public string GetCrashLog() => Safe(() => _activity.ReadCrashLog());
     }
 }

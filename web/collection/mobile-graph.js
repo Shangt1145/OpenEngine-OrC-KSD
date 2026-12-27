@@ -666,38 +666,47 @@
       toast('当前宿主不支持节点图（需要 .NET Android 宿主）');
       return;
     }
-    loadCatalog();
-    let res;
     try {
-      res = JSON.parse(String(host.orcToGraph(options.getSource())));
+      loadCatalog();
+      let res;
+      try {
+        res = JSON.parse(String(host.orcToGraph(options.getSource())));
+      } catch (e) {
+        toast('读取节点图失败：' + e.message);
+        return;
+      }
+      if (!res || !res.ok) {
+        toast('读取节点图失败：' + ((res && res.error) || '未知错误'));
+        return;
+      }
+      graph = normalizeGraph(res.graph);
+      if (graph.nodes.length && graph.nodes.every(n => !n.x && !n.y)) autoLayout();
+      selectedNodeId = null;
+      const active = document.activeElement;
+      if (active && typeof active.blur === 'function') active.blur();
+      const editor = $('editor');
+      if (editor) editor.scrollTop = 0;
+      try { window.scrollTo(0, 0); } catch (_) { }
+      $('graphPanel').hidden = false;
+      $('nodeSheet').hidden = true;
+      $('actionPicker').hidden = true;
+      $('graphTrigger').textContent = '触发：' + (graph.on || 'deploy') + (graph.oncePerTurn ? '（每回合一次）' : '');
+      const status = $('graphStatus');
+      if (res.representable === false) {
+        status.textContent = '仅代码可编辑：' + (res.reason || '无法无损转图');
+        status.className = 'graph-tag bad';
+      } else {
+        status.textContent = '就绪';
+        status.className = 'graph-tag';
+      }
+      renderGraph();
+      $('graphCanvas').scrollLeft = 0;
+      $('graphCanvas').scrollTop = 0;
+      runCompile();
     } catch (e) {
-      toast('读取节点图失败：' + e.message);
-      return;
+      $('graphPanel').hidden = true;
+      toast('打开节点图失败：' + (e && e.message ? e.message : e));
     }
-    if (!res || !res.ok) {
-      toast('读取节点图失败：' + ((res && res.error) || '未知错误'));
-      return;
-    }
-    graph = normalizeGraph(res.graph);
-    if (graph.nodes.length && graph.nodes.every(n => !n.x && !n.y)) autoLayout();
-    selectedNodeId = null;
-    $('graphPanel').hidden = false;
-    $('nodeSheet').hidden = true;
-    $('actionPicker').hidden = true;
-    $('graphTrigger').textContent = '触发：' + (graph.on || 'deploy') + (graph.oncePerTurn ? '（每回合一次）' : '');
-    const status = $('graphStatus');
-    if (res.representable === false) {
-      status.textContent = '仅代码可编辑：' + (res.reason || '无法无损转图');
-      status.className = 'graph-tag bad';
-    } else {
-      status.textContent = '就绪';
-      status.className = 'graph-tag';
-    }
-    try { window.scrollTo(0, 0); } catch (_) { }
-    renderGraph();
-    $('graphCanvas').scrollLeft = 0;
-    $('graphCanvas').scrollTop = 0;
-    runCompile();
   }
 
   bindUi();

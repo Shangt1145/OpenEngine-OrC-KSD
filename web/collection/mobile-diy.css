@@ -1,6 +1,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { margin: 0; min-height: 100%; background: #0f191b; color: #e6e2d2; font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif; }
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; max-width: 100%; overflow-x: hidden; min-height: 100%; background: #0f191b; color: #e6e2d2; font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif; }
 button, input, select, textarea { font: inherit; }
 .diy-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #142225; border-bottom: 1px solid #2c4245; }
 .diy-back { color: #f0c36a; text-decoration: none; padding: 8px 10px; border: 1px solid #4d5f5f; border-radius: 8px; background: #1c2c2e; white-space: nowrap; }
@@ -13,9 +14,9 @@ button, input, select, textarea { font: inherit; }
 .diy-hint code { color: #f0c36a; }
 .diy-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .diy-count { margin-left: auto; color: #9fb0a6; font-size: 13px; }
-.diy-list { display: grid; gap: 10px; }
-.diy-card { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid #33494c; border-radius: 10px; background: #172629; }
-.diy-card-main { flex: 1; min-width: 0; cursor: pointer; }
+.diy-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.diy-card { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; padding: 12px; border: 1px solid #33494c; border-radius: 10px; background: #172629; }
+.diy-card-main { flex: 1; min-width: 0; overflow: hidden; cursor: pointer; }
 .diy-card-name { font-weight: 700; color: #f2e8c8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diy-card-sub { margin-top: 4px; color: #9fb0a6; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diy-card-actions { display: flex; gap: 6px; }
@@ -40,7 +41,7 @@ button, input, select, textarea { font: inherit; }
 .diy-toast { position: fixed; left: 50%; bottom: 28px; z-index: 30; transform: translateX(-50%); max-width: 86vw; padding: 10px 14px; border-radius: 10px; background: #263b3d; color: #fff4d8; border: 1px solid #6c8c83; box-shadow: 0 6px 24px #000a; }
 .diy-graph-entry { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .diy-graph-hint { color: #8fa49c; font-size: 12px; }
-.graph-panel { position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 20; display: flex; flex-direction: column; overflow: hidden; background: #0d1719; }
+.graph-panel { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; overflow: hidden; background: #0d1719; }
 .graph-top { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #142225; border-bottom: 1px solid #2c4245; }
 .graph-title { flex: 1; text-align: center; font-weight: 700; color: #f4d28a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .graph-meta { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 12px; background: #101d1f; border-bottom: 1px solid #223639; }
