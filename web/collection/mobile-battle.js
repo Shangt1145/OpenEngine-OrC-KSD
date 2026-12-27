@@ -36,7 +36,12 @@
     $('battleMsg').textContent = text || '';
   }
 
+  function obscured(card) {
+    return !!(card && snapshot?.actions?.fogged && (card.ownerSide === 'enemy' || card.zone === 'frontline'));
+  }
+
   function cardName(card) {
+    if (obscured(card)) return '战争迷雾';
     if (!card) return '未知卡牌';
     const d = card.definition || {};
     if (d.name) return d.name;
@@ -51,6 +56,7 @@
   }
 
   function cardStats(card) {
+    if (obscured(card)) return '不可见';
     if (!card) return '';
     if (card.isHq) return '耐久 ' + (card.health != null ? card.health : '?');
     const parts = [];
@@ -402,7 +408,7 @@
     if (opts.selected) cls += ' selected';
     if (opts.attackable) cls += ' attackable';
     if (card.isCounterArmed) cls += ' armed';
-    el.className = cls;
+    el.className = cls + (opts.fog ? ' obscured' : '');
     el.title = cardName(card) + (card.definition && card.definition.text ? '：' + card.definition.text : '');
 
     const top = document.createElement('div');
@@ -473,10 +479,13 @@
     if (opts.onClick) {
       el.addEventListener('click', ev => { ev.stopPropagation(); opts.onClick(); });
     }
+    if (opts.fog) { el.replaceChildren(); el.style.backgroundImage="none"; el.title="战争迷雾"; }
     return el;
   }
 
   function renderBoard(view, actions, snap) {
+    const fog=!!actions.fogged && view.phase!=='over';
+    document.querySelector('.bt-board').classList.toggle('fogged',fog);
     const enemyHqWrap = $('enemyHq');
     const selfHqWrap = $('selfHq');
     const enemyLine = $('enemyLine');
@@ -487,7 +496,7 @@
     selfLine.replaceChildren();
 
     if (view.enemyHq) {
-      enemyHqWrap.append(cardEl(view.enemyHq, { enemy: true, onClick: () => onEnemyClick(view.enemyHq) }));
+      enemyHqWrap.append(cardEl(view.enemyHq, { fog, enemy: true, onClick: () => onEnemyClick(view.enemyHq) }));
     }
     if (view.selfHq) {
       selfHqWrap.append(cardEl(view.selfHq, {}));
@@ -500,7 +509,7 @@
 
     for (const card of view.enemyLine || []) {
       enemyLine.append(cardEl(card, {
-        field: true,
+        field: true, fog,
         enemy: true,
         attackable: attackable.has(card.uid),
         onClick: () => onEnemyClick(card),
@@ -508,7 +517,7 @@
     }
     for (const card of view.selfLine || []) {
       selfLine.append(cardEl(card, {
-        field: true,
+        field: true, fog: fog && (card.ownerSide === "enemy" || card.zone === "frontline"),
         selected: selectedUnitUid === card.uid,
         onClick: () => onUnitClick(card),
       }));
@@ -601,7 +610,7 @@
           btn.type = 'button';
           btn.className = 'bt-btn';
           const cost = p.totalOpCost != null ? '，行动费 ' + p.totalOpCost : '';
-          btn.textContent = '攻击 ' + (target ? cardName(target) : p.defenderUid)
+          btn.textContent = obscured(target) ? '攻击雾中目标 ' + (previews.indexOf(p)+1) + cost : '攻击 ' + (target ? cardName(target) : p.defenderUid)
             + '（伤害 ' + (p.damageToDefender != null ? p.damageToDefender : '?')
             + ' / 反击 ' + (p.damageToAttacker != null ? p.damageToAttacker : '?') + cost + '）';
           btn.onclick = () => sendCommand({ type: 'attack', attackerUid: unit.uid, defenderUid: p.defenderUid });
@@ -844,7 +853,7 @@
       if (resultShown) return;
       resultShown = true;
       $('resultTitle').textContent = view.resultTitle || '对局结束';
-      const reason = view.resultReason === 'concede' ? '（认输）' : '';
+      const reason = view.resultReason === 'mutual-surrender' ? '（双方投降）' : view.resultReason === 'concede' ? '（认输）' : '';
       $('resultDetail').textContent = '第 ' + (view.finalTurn != null ? view.finalTurn : view.turn) + ' 回合 · 我方总部 '
         + (view.selfHq && view.selfHq.health != null ? view.selfHq.health : 0) + ' / 敌方总部 '
         + (view.enemyHq && view.enemyHq.health != null ? view.enemyHq.health : 0) + reason;

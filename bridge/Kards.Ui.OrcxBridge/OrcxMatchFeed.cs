@@ -68,6 +68,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
     private string? _preselectedTargetUid;
     private string? _denyReason;
     private int _concededSeat = -1;
+    private bool mutualSurrender;
     private int _executingSeat;
     private string? _lastRefusalReason;
     private int _pendingTargetSeat = -1;
@@ -194,6 +195,11 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
         Runtime = new OrcxRuntime().LoadPack(_options.RuntimePackDir);
         Runtime.MiniGameHost ??= MiniGameHost ?? new OrcxAutoMiniGameHost();
         Kernel = new GameKernel(seed: _options.Seed);
+        mutualSurrender=false;
+        Kernel.Subscribe("match.surrender", _=>{
+            mutualSurrender=true;
+            return Task.CompletedTask;
+        });
         if (SequenceReady != null || SeatPublished != null)
         {
             foreach (var signalName in new[]{"unit.deployed","unit.summoned","unit.mustered","order.requested","countermeasure.triggered"})
@@ -829,7 +835,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
         Kernel.SetField(seat, "resources", (long)slots);
     }
 
-    private bool GameOver() => (int)Num(Kernel.GetField(_matchEntity, "winner")) >= 0;
+    private bool GameOver() => mutualSurrender || (int)Num(Kernel.GetField(_matchEntity, "winner")) >= 0;
 
     private EntityId SeatEntity(int seatIndex)
         => Kernel.Query(kind: "seat").First(s => (int)Num(Kernel.GetField(s, "seatIndex")) == seatIndex);
@@ -1324,7 +1330,7 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
         var activeSeat = (int)Num(Kernel.GetField(_matchEntity, "activeSeat"));
         var turn = (int)Num(Kernel.GetField(_matchEntity, "turn"));
         var winner = (int)Num(Kernel.GetField(_matchEntity, "winner"));
-        var over = winner >= 0;
+        var over = mutualSurrender || winner >= 0;
         var selfSeat = SeatEntity(viewerSeat);
         var enemySeat = SeatEntity(1 - viewerSeat);
 
@@ -1475,15 +1481,17 @@ public sealed class OrcxMatchFeed : IMatchFeed, IDisposable
             EnemyHq = HqView(1 - viewerSeat),
             FrontLineSlotCount = LineCapacity(),
             SupportLineSlotCount = LineCapacity(),
-            ResultTitle = over ? (winner == viewerSeat ? "胜利" : "失败") : null,
-            ResultReason = over ? (_concededSeat >= 0 ? "concede" : "hq-zero") : null,
-            Outcome = over ? (winner == viewerSeat ? UiMatchOutcome.Win : UiMatchOutcome.Lose) : UiMatchOutcome.None,
+            ResultTitle = mutualSurrender ? "平局 · 双方投降" : over ? (winner == viewerSeat ? "胜利" : "失败") : null,
+            ResultReason = mutualSurrender ? "mutual-surrender" : over ? (_concededSeat >= 0 ? "concede" : "hq-zero") : null,
+            Outcome = over && !mutualSurrender ? (winner == viewerSeat ? UiMatchOutcome.Win : UiMatchOutcome.Lose) : UiMatchOutcome.None,
             ConcedingSide = over && _concededSeat >= 0 ? (winner == viewerSeat ? UiConcedingSide.Enemy : UiConcedingSide.Self) : UiConcedingSide.None,
             FinalTurn = over ? turn : null,
         };
 
         var actions = new UiBattleActions
         {
+            Fogged = !over && Num(Kernel.GetField(_matchEntity,"fogSeat") ?? -1L)==viewerSeat
+                && Kernel.GetField(_matchEntity,"fogTurn") is {} fogTurn && Num(fogTurn)<=turn,
             PlayableUids = playable,
             HandPlayabilityKnown = true,
             Moves = moves,

@@ -31,4 +31,7 @@
     <EmbeddedResource Include="OrcBrand.ico" LogicalName="OrcBrand.ico" />
   </ItemGroup>
   <Import Project="Wardrobe.targets" />
+  <ItemGroup>
+    <Content Include="SpecialArt/*.png" Link="art/kards/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

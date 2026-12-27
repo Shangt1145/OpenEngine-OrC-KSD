@@ -75,3 +75,7 @@ button, input, select, textarea { font: inherit; }
 .bt-insignia { display:flex; flex-wrap:wrap; gap:1px; pointer-events:none }
 .bt-insignia img { width:21px; height:21px; object-fit:contain }
 .bt-insignia img.spent { opacity:.5; filter:grayscale(1) }
+
+.fogged #enemyHq,.fogged #enemyLine,.bt-card.obscured { background:radial-gradient(ellipse at 30% 40%,#929e9f,#505b61); position:relative }
+.fogged #enemyHq>*,.fogged #enemyLine>*,.bt-card.obscured>* { opacity:0 }
+.fogged #enemyLine::after,.bt-card.obscured::after {content:'战争迷雾';position:absolute;inset:0;display:grid;place-items:center;color:#eee;pointer-events:none}

@@ -208,6 +208,7 @@ internal static class Program
         string[] units = ["1_infantry_regiment","12th_uan","146th_infantry_regiment",
             "104_panzergrenadier","3_7cm_flak_37","152mm_howitzer_gun",
             "20th_infantry_regiment","32nd_infantry_regiment","41st_bicycle_regiment","1st_yokosuka"];
+        bool hotfix=args.Contains("--verify-hotfix");
         bool keyword=args.Contains("--verify-keywords") || args.Contains("--probe-keywords");
         bool combined=args.Contains("--verify-combined");
         if (!args.Contains("--verify-mixed")) units=CombinedCheck.Units;
@@ -216,6 +217,7 @@ internal static class Program
             : Enumerable.Range(0, 4).SelectMany(i => i==3 && !combined && !args.Contains("--verify-mixed")
                 ? units[..6].Concat(new[]{"bloody_sickle","bloody_sickle","careless_talk","careless_talk"})
                 : units).ToArray();
+        if(hotfix) deck=HotfixCheck.Deck(0);
         if(keyword) deck=KeywordCheck.Deck(0);
         else if(args.Length==0) deck=KeywordCheck.StandardDeck();
         using var feed = new OrcxMatchFeed(options ?? new OrcxMatchOptions
@@ -223,7 +225,8 @@ internal static class Program
             RuntimePackDir = OrcxV5ContentService.ResolveBasePackRoot(),
             ArtLookup = CardFaces.FindArt,
             PlayerDeckCardIds = deck,
-            OpponentDeckCardIds = keyword?KeywordCheck.Deck(1):deck,
+            ManualOpponent=hotfix, RemoteHumanSeats=hotfix?[1]:null, OpeningHandSize=hotfix?6:4,
+            OpponentDeckCardIds = hotfix?HotfixCheck.Deck(1):keyword?KeywordCheck.Deck(1):deck,
             OpponentStepSeconds=combined || keyword ? .06 : .75,
             Seed = deck.Length == 20 ? 42 : 2
         });
@@ -421,6 +424,7 @@ internal static class Program
             if (args.Contains("--verify-window") || args.Contains("--verify-mixed") || args.Contains("--verify-advance"))
                 WindowCheck.Attach(window,feed,board,args.Contains("--verify-mixed"),timeline,args.Contains("--verify-advance"));
             if (combined) CombinedCheck.Attach(window,feed,timeline,board,Ready,Send);
+            if(hotfix) HotfixCheck.Attach(window,feed,timeline);
             if(keyword) KeywordCheck.Attach(window,feed,board,timeline,Ready,Send);
             try { if (showReport == null) Application.Run(window); else window.ShowDialog(); }
             finally

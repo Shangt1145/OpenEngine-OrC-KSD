@@ -113,6 +113,7 @@ internal sealed partial class DeploymentBoard
         var color=Blocked!=null?Danger:Displayed!=null?Sand:Gold;
         if(target.Card!=null) Corners(target.Bounds,color);
         Vector(new(r.X+56,r.Y+75),target.Card==null?advancePoint??Pointer:new(target.Bounds.X+56,target.Bounds.Y+75),color,lockOn:target.Card!=null || advancePoint!=null);
+        if(actions.Fogged && Pointer.Y<440)return;
         if(Displayed is {} p)
         {
             Plate(DeskPrint.Forecast,new(1080,579,180,117));

@@ -93,7 +93,7 @@ internal sealed partial class DeploymentBoard
         Fill(new(640-width,413,width*2,1),ink);
         if(reveal<.65f) return;
         Text(view.ResultTitle??"对局结束",640,342,35,ink,reveal);
-        Text($"第 {view.Turn} 回合   ·   "+(view.ResultReason=="concede"?"投降":view.EnemyHq?.Health<=0?"敌方总部被摧毁":view.SelfHq?.Health<=0?"我方总部被摧毁":"战斗结束"),640,386,17,Paper);
+        Text($"第 {view.Turn} 回合   ·   "+(view.ResultReason=="mutual-surrender"?"双方签署停战协议":view.ResultReason=="concede"?"投降":view.EnemyHq?.Health<=0?"敌方总部被摧毁":view.SelfHq?.Health<=0?"我方总部被摧毁":"战斗结束"),640,386,17,Paper);
         if(reveal>=1) MotionShown?.Invoke("finale");
     }
 }

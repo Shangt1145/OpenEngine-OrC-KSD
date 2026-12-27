@@ -16,6 +16,7 @@ public sealed record UiCombatResolution(string MatchId, UiCardView Attacker, UiC
     int DamageToDefender, int DamageToAttacker, UiCardView? AttackerAfter, UiCardView? DefenderAfter, UiMatchView After);
 public sealed record UiBattleActions
 {
+    public bool Fogged { get; init; }
     public IReadOnlyList<string> PlayableUids { get; init; } = Array.Empty<string>();
     /// <summary>False means PlayableUids is a legacy attemptable set, not a confirmed legality query.</summary>
     public bool HandPlayabilityKnown { get; init; } = true;

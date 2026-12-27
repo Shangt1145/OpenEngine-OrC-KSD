@@ -214,3 +214,10 @@ Windows 客户端随附 Scenes/fps_cage.orcx。Orc 指令牌调用原有小游�
 - 按官方帮助中心词条识别说明重绘，守护与受守护用不同军衔、伏击交叉线、重甲等级盾、烟幕双云、狂怒闪电。桌面和手机战斗页共享 21 项图标。未使用官方原图。
 - 桌面候选包关键词窗口 22 回合 159 cues。最终 ZIP 解压后 --verify-match 24 回合、Studio --verify-backend、--verify-ui-init 和 --verify-keywords --verify-front-gaps 全通过。
 - Android 调试构建 26 警告、0 错误。修正打包时临时脚本引用版本不一致，最终 APK 通过签名校验、API 35 x86_64 模拟器自检、DIY 保存、图编译和应用、卡池、上场和第三回合。未验证 ARM 实机。打包注意事项已交接 Trae。
+
+## 2026-12-27 · v3.0.0-alpha.2.hotfix.1 双端测试候选
+- 本次按用户授权改动对局桥接和回归测试。match.surrender 关闭双方指令，Phase=over、ResultReason=mutual-surrender、Outcome=None，按投降信号区分 winner=-1 的两种含义。Fogged 按座位读取 fogSeat/fogTurn，标记变化或终局时解除，仅视觉遮蔽，不裁剪协议数据。
+- 新增 SpecialArt 五张定制卡图，Client.exe --verify-hotfix 真实窗口两轮（Release、ZIP 解压版），T4 清前线、T8 马奇诺、T10 战争迷雾、T13 第18师、T15 平局。T8 邻兵消失而第 2/30 步兵营仍剩 1 防，目标移除与亡计需规则侧查验，已通知 Trae 和 WorkBuddy。
+- 反向座位 FogAndSurrenderTests 方法直接调用通过，VSTest 宿主访问父进程 Win32 5。引擎全量串行 156/163，7 个数量断言失败（91→99、92→100、1746→1751）。Godot 兼容构建通过。移动 JS 遮蔽与结算模拟 DOM 检查通过。
+- Windows 自包含 ZIP 与 Android Debug APK（versionCode=3）校验通过，三份移动 HTML 和基础包文件逐字节一致（桌面生成缓存除外），1751 卡、822 效果。新包独立路径，不修改旧包。
+- ZIP 解压版普通对战 24 回合，Studio 后端及初始化通过。APK v2/v3 签名与 x86_64 模拟器自检通过，覆盖 DIY、节点编译、牌池和部署至 T3。未覆盖 ARM 真机或移动端完整五卡局。

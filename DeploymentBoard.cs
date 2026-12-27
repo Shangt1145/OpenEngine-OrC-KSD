@@ -585,6 +585,7 @@ internal sealed partial class DeploymentBoard
         if (held == null)
         {
             var hover=Hit();
+            if(actions.Fogged && !hover.Hand && hover.Bounds.Y<440)hover=default;
             var next = hover.Card is { IsHq:false } ? hover.Card.Uid : null;
             if (next != inspected)
             {
@@ -639,7 +640,7 @@ internal sealed partial class DeploymentBoard
                 Card(held,start.X,start.Y,true,0,true);
                 Vector(new(start.X+72,start.Y+25),valid?new(dest.Bounds.X+56,dest.Bounds.Y+75):Pointer,
                     valid?Sand:dest.Card==null?Gold:Danger,lockOn:valid);
-                Text(valid?dest.Card!.Definition.Name:"选择一个单位",640,250,18,Gold);
+                Text(valid?(actions.Fogged && dest.Bounds.Y<440?"已选中目标":dest.Card!.Definition.Name):"选择一个单位",640,250,18,Gold);
                 return;
             }
             if(held.Definition.CardType=="counter") Text(held.IsCounterArmed?"解除反制":"武装反制",640,250,18,Gold);
@@ -724,10 +725,14 @@ internal sealed partial class DeploymentBoard
         if(!finished && string.IsNullOrEmpty(status)) TurnRibbon(self,front.Length>0);
         RenderLanding();
         DrawStrikes();
-        DrawRecent();
-        Feedback();
+        if(!actions.Fogged)DrawRecent();
+        if(!actions.Fogged || held!=null && !fromHand)Feedback();
         DrawCue();
         Intent();
+        if(actions.Fogged && !finished){
+            DrawFog();
+            if(held==null || fromHand) Feedback();
+        }
         origin=fixedOrigin;
         DrawChoice();
         Panels();
