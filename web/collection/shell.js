@@ -8,6 +8,7 @@
   document.body.append(shell);
   const send=value=>window.chrome.webview.postMessage(value);
   const icons={
+    wardrobe:'M2 7L12 2L22 7V18L12 23L2 18Z M2 7L12 12L22 7 M12 12V23 M7 5L17 10',
     battle:'M5 3L21 12 5 21Z M9 10L13 12 9 14Z',
     library:'M8 4H20V21H8Z M5 17L2 4 6 3 M14 8V16 M10 12H18',
     studio:'M3 21L8 20 21 7 17 3 4 16Z M14 6L18 10 M5 3L2 6 7 11 M13 17L18 22 22 18 17 13',
@@ -121,7 +122,62 @@
     populate();
     find('#pick'+chosen)?.scrollIntoView({block:'nearest'});
   }
+  const cardTexture=k=>k==='default'?'https://table.orc.local/card-back-v2.png':'desk-'+k+'.jpg';
+  const deskTexture=k=>k==='default'?'https://table.orc.local/tabletop-v2.png':k+'.jpg';
+  function wardrobe(){
+    let draft={...state.appearance}, saving=false;
+    const dialog=document.createElement('dialog');
+    dialog.id='appearanceDialog';
+    dialog.setAttribute('aria-label','战场装扮');
+    dialog.innerHTML=`<div class="lookPreview"><div class="lookFan"><i></i><i></i><i></i></div>
+      <small>卡背与桌面预览</small></div>
+      <section><h2>战场装扮</h2><label>我的卡背</label><div class="backs"></div>
+      <label>桌面材质</label><div class="desks"></div>
+      <label>立体桌饰</label><div class="props"></div>
+      <p role="status">保存后从下一场对战生效</p>
+      <footer></footer></section>`;
+    shell.append(dialog);
+    const q=sel=>dialog.querySelector(sel);
+    function update(){
+      q('.lookPreview').style.backgroundImage='linear-gradient(#13100a22,#100b0777),url("'+deskTexture(draft.Desk)+'")';
+      dialog.style.setProperty('--chosen-back','url("'+cardTexture(draft.Back)+'")');
+      for(const b of dialog.querySelectorAll('[data-key]'))
+        b.setAttribute('aria-pressed',String(draft[b.dataset.key])===b.dataset.value);
+    }
+    for(const [key,group,items] of [
+      ['Back','.backs',{default:'原版',star:'星徽',stripe:'条纹',crown:'王冠',red:'赤金'}],
+      ['Desk','.desks',{default:'深胡桃',wood:'浅木纹',felt:'毛毡'}]]){
+      for(const [value,name] of Object.entries(items)){
+        const b=add(q(group),key.toLowerCase()+'-'+value,name,()=>{draft[key]=value;update();});
+        b.dataset.key=key;b.dataset.value=value;
+        b.style.setProperty('--swatch','url("'+(key==='Back'?cardTexture:deskTexture)(value)+'")');
+      }
+    }
+    for(const [key,title] of [['Helmet','左下 · 钢盔'],['Knife','右上 · 军刀']]){
+      const b=add(q('.props'),'toggle'+key,title,()=>{draft[key]=!draft[key];update();});
+      b.dataset.key=key;b.dataset.value='true';
+    }
+    function close(){if(!saving){dialog.close();dialog.remove();delete window.orcAppearanceSaved;}}
+    dialog.oncancel=e=>{e.preventDefault();close();};
+    const footer=q('footer');
+    add(footer,'resetLook','恢复默认',()=>{draft={Back:'default',Desk:'default',Helmet:true,Knife:true};update();});
+    add(footer,'cancelLook','取消',close);
+    add(footer,'applyLook','保存装扮',()=>{
+      saving=true;
+      dialog.querySelectorAll('button').forEach(b=>b.disabled=true);
+      send('appearance:'+JSON.stringify(draft));
+    });
+    window.orcAppearanceSaved=ok=>{
+      saving=false;
+      if(ok){state.appearance=draft;close();return;}
+      dialog.querySelectorAll('button').forEach(b=>b.disabled=false);
+      q('[role=status]').textContent='保存失败，请检查装扮资源和目录权限';
+    };
+    update();dialog.showModal();
+  }
   function renderHome(){
+    if(!mobile && state.appearance)add(find('header'),'wardrobe','装扮',wardrobe);
+
     const board=find('.board');
     add(board,'battle','进入作战室',()=>show('room'));
     add(board,'library','收藏与组牌',()=>openLibrary(false));
@@ -135,15 +191,25 @@
     pending=true;
     button.disabled=true;
     button.textContent='正在准备对战…';
-    send(message);
+    const stage=document.createElement('dialog');
+    stage.id='march';
+    stage.setAttribute('aria-label','正在准备对战');
+    stage.innerHTML='<div class="lookFan"><i></i><i></i><i></i></div><h2></h2><p role="status">正在准备对战</p><div class="marchTrack"></div>';
+    stage.querySelector('h2').textContent=decks[chosen]?.name||'作战室';
+    stage.style.setProperty('--chosen-back','url("'+cardTexture(state.appearance?.Back||'default')+'")');
+    stage.oncancel=e=>e.preventDefault();
+    document.body.append(stage);stage.showModal();
+    requestAnimationFrame(()=>requestAnimationFrame(()=>send(message)));
   }
   window.orcMatchFinished=report=>{
+    document.getElementById('march')?.remove();
     pending=false;
     if(!report){show('room');return;}
     state.report=report;
     show('report');
   };
   window.orcMatchFailed=message=>{
+    document.getElementById('march')?.remove();
     pending=false;
     const button=find('#start')||find('#again');
     if(button){button.disabled=false;button.textContent=button.id==='start'?'开始对战':'再来一局';}

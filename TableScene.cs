@@ -26,6 +26,12 @@ internal static class TableScene
 
     public static Action Build(Engine engine, GameWindow3D window, DeploymentBoard board)
     {
+        board.LoadAppearance();
+        if(Environment.GetCommandLineArgs().Contains("--verify-launcher"))
+            window.Shown+=async (_,_)=>{
+                await Task.Delay(650);
+                if(!window.IsDisposed) window.CaptureFrame(Path.Combine(AppContext.BaseDirectory,"wardrobe-battle.png"));
+            };
         var sound=board.Sound=new BattleSound();
         window.Disposed+=(_,_)=>sound.Dispose();
         window.Camera = new Camera3D { Position = new Vector3(0, 13.5f, 8.8f), FieldOfViewDegrees = 43 }
@@ -36,7 +42,7 @@ internal static class TableScene
         var textures=engine.Context.Service<TextureLibrary>("textures");
         // Use the clear wood area so painted props do not duplicate the 3D ones. Subdividing along
         // view depth keeps plank seams straight without repeating the baked corners.
-        using var desk=new Bitmap(BattleFiles.PathOf("tabletop-v2.png"));
+        using var desk=new Bitmap(board.Appearance.DeskPath);
         textures.Add("grain",BattleFiles.TextureOf(desk));
         library.AddMaterial(new Material("desk",new(184,201,214),TextureId:"grain",Roughness:.82f));
         const int strips=48;
@@ -104,8 +110,8 @@ internal static class TableScene
             };
             world.AddComponent(entity,new MeshRenderer(id,id));
         }
-        Prop(Helmet);
-        Prop(Knife);
+        if(board.Appearance.Helmet) Prop(Helmet);
+        if(board.Appearance.Knife) Prop(Knife);
         world.AddComponent(world.CreateEntity(), new DirectionalLight(new Vector3(.36f,-.84f,.405f),
             new Rgba(255,236,206), 1.28f));
         world.AddComponent(world.CreateEntity(), new AmbientLight(new Rgba(133,139,146)));

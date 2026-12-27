@@ -156,7 +156,7 @@ internal sealed partial class DeploymentBoard
         {
             PaperShadow(origin.X+1215*scale,origin.Y+698*scale,136*scale,190*scale,.70f,10);
             for(int i=0;i<4;i++)
-                gpu?.Draw(BattleArt.Back,origin.X+(1215+i*2)*scale,origin.Y+(698-i*2)*scale,136*scale,190*scale,.70f);
+                gpu?.Draw(OwnBack,origin.X+(1215+i*2)*scale,origin.Y+(698-i*2)*scale,136*scale,190*scale,.70f);
         }
         Text($"{v.SelfDeckCount}",1245,663,17,Paper);
         FrontSeam(frontSide);

@@ -1032,3 +1032,45 @@ body[data-layout="compact"] .saved-decks { max-height: 70px; }
  #app .deck-row .d-name{font-size:clamp(10px,1.3vw,14px)}
  #app .topbar{gap:.6vw;padding:0 .8vw}
 }
+
+/* Local equipment locker and match preparation */
+#command #wardrobe{order:1;display:flex;align-items:center;justify-content:center;gap:.5em;width:auto;padding:0 2%;white-space:nowrap}
+#command #wardrobe svg{width:1.2em;height:1.2em;stroke:currentColor;stroke-width:1.5;fill:none}
+#command:has(#wardrobe) #exit{order:2;margin-left:0}
+#command #wardrobe{margin-left:auto}
+#command #appearanceDialog,#march{position:fixed;inset:0;margin:auto;padding:0;overflow:hidden;color:#ede3cd;background:#22231f;border:1px solid #b39c6c;box-shadow:0 15px 70px #000b;font:400 clamp(12px,1.24vw,22px) OrcSans,"Microsoft YaHei",sans-serif}
+#command #appearanceDialog::backdrop{background:#0d0b09aa;backdrop-filter:blur(4px)}
+#command #appearanceDialog[open]{display:grid;grid-template-columns:46% 54%;width:min(88vw,145vh);height:min(84vh,54vw);max-height:94vh;animation:enter .2s ease-out}
+#command #appearanceDialog section{display:flex;flex-direction:column;gap:.55em;background:linear-gradient(135deg,#343630dd,#191a18f5),url(felt.jpg);padding:5% 6%;overflow:auto;height:auto;max-height:none;width:auto;text-align:left}
+#appearanceDialog h2,#march h2{font-size:1.65em;margin:0 0 .25em;letter-spacing:.09em}
+#appearanceDialog label{font-weight:600;color:#d2bb90;font-size:.92em}
+#appearanceDialog .lookPreview{position:relative;display:grid;place-items:center;background-size:cover;background-position:center;box-shadow:inset 0 0 5em #0008}
+#appearanceDialog small{position:absolute;bottom:6%;letter-spacing:.12em;text-shadow:0 1px 4px #000}
+.lookFan{position:relative;width:30%;aspect-ratio:5/7}
+.lookFan i{position:absolute;inset:0;border-radius:4%;background:var(--chosen-back) center/100% 100%;box-shadow:0 .8em 1.4em #0009;transform-origin:50% 95%;animation:fanOpen .4s both;--tilt:0deg}
+.lookFan i:first-child{--tilt:-23deg;left:-33%;right:33%}
+.lookFan i:nth-child(2){--tilt:23deg;left:33%;right:-33%}
+.lookFan i:last-child{top:-11%;bottom:11%}
+@keyframes fanOpen{from{opacity:.3;transform:translateY(15%)}to{opacity:1;transform:rotate(var(--tilt))}}
+#appearanceDialog :is(.backs,.desks,.props,footer){display:flex;gap:.65em}
+#command #appearanceDialog button{padding:.46em .25em;flex:1;font-size:.9em;min-height:2.3em;border:1px solid #837354;background:#282925;color:#eee6d5}
+#command #appearanceDialog button[aria-pressed=true]{border-color:#f7d080;box-shadow:0 0 0 1px #f7d080;color:#ffd68c;background:#4b402c}
+#appearanceDialog :is(.backs,.desks) button:before{content:"";display:block;margin:0 auto .3em;background:var(--swatch) center/cover;width:85%;height:2.7em}
+#appearanceDialog .backs button:before{height:5.45em;width:auto;aspect-ratio:5/7}
+#appearanceDialog .props button:before{content:'◇  '}
+#appearanceDialog .props [aria-pressed=true]:before{content:'◆  '}
+#appearanceDialog [role=status]{font-size:.82em;color:#ccc0a6;margin:auto 0 0}
+#command #appearanceDialog #applyLook{background:#ddae61;color:#231d14;text-shadow:none;font-weight:bold}
+#march[open]{width:100vw;height:100vh;max-height:none;max-width:none;display:flex;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(ellipse,#2e261bb0,#0f0f0efa),url(felt.jpg) center/cover;border:0;animation:marchFade .17s ease-out}
+#march::backdrop{background:#161614}
+#march .lookFan{width:min(9vw,14vh);margin-bottom:7vh}
+#march .lookFan i{animation:marchFloat 1.65s ease-in-out infinite;animation-delay:-.44s}
+#march .lookFan i:nth-child(2){animation-delay:0s}
+#march .lookFan i:last-child{animation-delay:-.22s}
+#march p{margin:.35em 0 1.2em;color:#d9c6a7;letter-spacing:.14em}
+.marchTrack{width:min(21vw,39vh);height:2px;background:#736448;overflow:hidden}
+.marchTrack:before{content:"";display:block;width:28%;height:100%;background:#ffdb8d;animation:marchLine 1.1s ease-in-out alternate infinite}
+@keyframes marchFade{from{opacity:0}}
+@keyframes marchLine{to{transform:translateX(258%)}}
+@keyframes marchFloat{0%,100%{transform:rotate(var(--tilt))}50%{transform:rotate(var(--tilt)) translateY(-9%)}}
+@media(prefers-reduced-motion:reduce){#march .lookFan i,.lookFan i{animation:none;transform:rotate(var(--tilt))}}

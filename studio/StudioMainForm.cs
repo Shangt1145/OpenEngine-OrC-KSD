@@ -55,8 +55,12 @@ public sealed partial class StudioMainForm : Form
     private readonly ListBox _actionList = new() { Dock = DockStyle.Fill };
     private readonly ListBox _triggerList = new() { Dock = DockStyle.Fill };
 
+    private static readonly Icon EngineIcon = new(
+        typeof(StudioMainForm).Assembly.GetManifestResourceStream("OpenEngine.ico")!, 32, 32);
+
     public StudioMainForm(string? initialProjectDir = null, string? initialFile = null)
     {
+        Icon = EngineIcon;
         _initialProjectDir = initialProjectDir;
         _initialFile = initialFile;
         var basePack = OrcxV5ContentService.ResolveBasePackRoot();

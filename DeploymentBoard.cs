@@ -280,8 +280,8 @@ internal sealed partial class DeploymentBoard
         var slot = Hit();
         if(slot.Card==null)
         {
-            if(TableScene.Helmet.Hit(Pointer)) DecorationClicked?.Invoke(TableScene.Helmet);
-            if(TableScene.Knife.Hit(Pointer)) DecorationClicked?.Invoke(TableScene.Knife);
+            if(Appearance.Helmet && TableScene.Helmet.Hit(Pointer)) DecorationClicked?.Invoke(TableScene.Helmet);
+            if(Appearance.Knife && TableScene.Knife.Hit(Pointer)) DecorationClicked?.Invoke(TableScene.Knife);
         }
         if (slot.Card is { OwnerSide: "self", IsHq: false } card && (!slot.Hand || card.CanPlayCard))
         {
@@ -387,7 +387,7 @@ internal sealed partial class DeploymentBoard
         }
         if (flip<0)
         {
-            gpu?.Draw(BattleArt.Back,cx,cy,w,h,angle);
+            gpu?.Draw(card.OwnerSide=="self"?OwnBack:BattleArt.Back,cx,cy,w,h,angle);
         }
         else
         {
@@ -661,7 +661,7 @@ internal sealed partial class DeploymentBoard
         slots.Clear();
         if (view == null)
         {
-            Text(status ?? "正在加载对局…",640,360,24,Paper);
+            LoadingTable(status);
             return;
         }
         var self = view.ActivePlayerSide == "self";

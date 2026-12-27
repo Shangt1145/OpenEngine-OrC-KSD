@@ -361,6 +361,14 @@ internal sealed partial class CollectionWebPrototype
             DefaultBackgroundColor = Color.FromArgb(15, 25, 27),
         };
         form.Controls.Add(webView);
+        using var boot=new MenuLoading();
+        form.Controls.Add(boot);
+        form.Load+=(_,_)=>boot.BringToFront();
+        webView.NavigationCompleted+=(_,_)=>boot.Visible=false;
+        string appearancePath=menu?.VerifyNavigation==true
+            ? BattleAppearance.ProbePath
+            : BattleAppearance.ProfilePath;
+        if(menu?.VerifyNavigation==true) form.Disposed+=(_,_)=>File.Delete(appearancePath);
 
         form.Load += async (_, _) =>
         {
@@ -412,13 +420,27 @@ internal sealed partial class CollectionWebPrototype
                 core.NavigationCompleted += OnNav;
                 if(menu!=null)
                 {
-                    var state=JsonSerializer.Serialize(new { presets=MatchDecks.Presets(),selected=menu.Selected,report=menu.Report,intro=menu.ShowIntro,persistent=menu.RunMatch!=null });
+                    core.SetVirtualHostNameToFolderMapping("table.orc.local", BattleFiles.PathOf(""), CoreWebView2HostResourceAccessKind.Allow);
+                    var state=JsonSerializer.Serialize(new { appearance=BattleAppearance.Load(appearancePath),presets=MatchDecks.Presets(),selected=menu.Selected,report=menu.Report,intro=menu.ShowIntro,persistent=menu.RunMatch!=null });
                     await core.AddScriptToExecuteOnDocumentCreatedAsync("window.orcMenu="+state);
                     core.NavigationStarting+=(_,e)=>e.Cancel=e.Uri!="https://orc.local/index.html";
                     bool launching = false;
                     core.WebMessageReceived+=async (_,e)=>{
                         if(e.Source!="https://orc.local/index.html") return;
                         var msg=e.TryGetWebMessageAsString();
+                        if(msg.StartsWith("appearance:",StringComparison.Ordinal))
+                        {
+                            bool saved=false;
+                            try
+                            {
+                                if(msg.Length>512) throw new InvalidDataException();
+                                BattleAppearance.Parse(msg[11..]).Save(appearancePath);
+                                saved=true;
+                            }
+                            catch(Exception ex){System.Diagnostics.Trace.TraceError("Appearance save failed: "+ex);}
+                            await core.ExecuteScriptAsync("window.orcAppearanceSaved("+JsonSerializer.Serialize(saved)+")");
+                            return;
+                        }
                         if(msg.StartsWith("intro:"))
                         {
                             if(msg == "intro:OpenEngine playing" && !webView.ContainsFocus && Form.ActiveForm == form)
@@ -438,6 +460,11 @@ internal sealed partial class CollectionWebPrototype
                             launching=true;
                             try
                             {
+                                if(menu.VerifyNavigation)
+                                {
+                                    await Task.Delay(260);
+                                    await CaptureAsync(webView,Path.Combine(AppContext.BaseDirectory,"sortie-loading.png"));
+                                }
                                 await menu.PrepareMatch(selection);
                                 if(form.IsDisposed) return;
                                 await Task.Yield();
@@ -489,6 +516,21 @@ internal sealed partial class CollectionWebPrototype
                         await EvalAsync(webView, $"document.getElementById('{id}').click()");
                     }
                     await EvalAsync(webView, "window.launcherProbeIdentity = 42");
+                    await ClickOnce("wardrobe");
+                    await ClickOnce("back-star");
+                    await ClickOnce("desk-felt");
+                    await ClickOnce("toggleKnife");
+                    await Task.Delay(300);
+                    await CaptureAsync(webView,Path.Combine(AppContext.BaseDirectory,"wardrobe.png"));
+                    await ClickOnce("applyLook");
+                    if(!await WaitUntilAsync(webView,"!document.querySelector('#appearanceDialog')",4000) ||
+                        BattleAppearance.Load(appearancePath)!=new BattleAppearance("star","felt",true,false))
+                        throw new Exception("Appearance round trip failed");
+                    await ClickOnce("wardrobe");
+                    await ClickOnce("resetLook");
+                    await ClickOnce("cancelLook");
+                    if(BattleAppearance.Load(appearancePath).Back!="star") throw new Exception("Cancelled change persisted");
+                    Console.WriteLine("APPEARANCE_OK save, reopen, cancel");
                     for (int i=0; i<3; i++)
                     {
                         await ClickOnce("battle");

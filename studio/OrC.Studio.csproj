@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <ApplicationIcon>OpenEngine.ico</ApplicationIcon>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
@@ -10,6 +11,7 @@
     <RootNamespace>OrC.Studio</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="OpenEngine.ico" LogicalName="OpenEngine.ico" />
     <Content Include="../../OrC-KSD.Godot/proto/assets/cardface/astral/*.png" Link="Astral/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\bridge\Kards.Ui.OrcxBridge\Kards.Ui.OrcxBridge.csproj" />
   </ItemGroup>
