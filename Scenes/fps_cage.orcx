@@ -1,0 +1,239 @@
+// base-sha256 CC8ED29EBFC9AAF50DB644DB21F6CCB8EF629F99093DB1A88C519CCDBC5DFC3A
+// Orcx · 八角笼死斗。右手坐标，Y 向上，局部前方为 -Z。
+// oe.mesh(id, shape, rgb, x,y,z, w,h,d, yaw,pitch,roll)
+// shape 位 0 为球体，位 1 关闭投影。颜色位 24 为自发光。
+void Part(OrcxMiniGameContext c,int id,int color,float x,float y,float z,
+          float w,float h,float d,float yaw=0,float pitch=0,float roll=0,int shape=0)
+{
+    var put=(Action<int,int,int,float,float,float,float,float,float,float,float,float>)c.State["oe.mesh"];
+    put(id,shape,color,x,y,z,w,h,d,yaw,pitch,roll);
+}
+
+void Arena(OrcxMiniGameContext c)
+{
+    int id=100;
+    const int steel=0x263540, yellow=0x1ff6829, light=0x1c1efff;
+    Part(c,id++,0x455563,0,-.11f,0,26,.22f,26);
+    for(int i=-7;i<=7;i++)
+    {
+        Part(c,id++,steel,i,.002f,0,.011f,.002f,16,shape:2);
+        Part(c,id++,steel,0,.002f,i,16,.002f,.011f,shape:2);
+    }
+    for(int i=0;i<8;i++)
+    {
+        float a=i*MathF.PI/4, sn=MathF.Sin(a), cs=MathF.Cos(a);
+        void Beam(float along,float y,float radius,float w,float h,float d,int color,float roll=0,int shape=0)
+            => Part(c,id++,color,cs*along+sn*radius,y,-sn*along+cs*radius,w,h,d,a,0,roll,shape);
+        Beam(0,3,11,9.2f,7,.35f,0x142433);
+        Beam(3.25f,4,10.6f,.35f,4,.56f,steel);
+        Beam(0,4.62f,10.55f,8.8f,.16f,.4f,steel);
+        for(int j=-3;j<=3;j++)
+            Beam(j*.7f,3.85f,10.55f,.38f,.88f,.22f,j==0?yellow:0x2b424e,-.38f,2);
+        Beam(0,2.9f,10.75f,7,.14f,.1f,light);
+        Beam(0,1.4f,7.48f,6.24f,2.8f,.08f,0x35424b,0,2);
+        Beam(0,1.65f,7.41f,6.18f,2.06f,.06f,0x182733,0,2);
+        for(int j=-10;j<=10;j++)
+        {
+            float u=j*.28f;
+            // Diagonal steel lattice clipped to the panel edges.
+            for(int sign=-1;sign<=1;sign+=2)
+            {
+                float lo=MathF.Max(-1.02f,-3.04f-u),hi=MathF.Min(1.02f,3.04f-u);
+                Beam(u+(hi+lo)*.5f,1.65f+sign*(hi+lo)*.5f,7.34f,(hi-lo)*1.4142f,.018f,.018f,0x51636c,sign*.785398f,2);
+            }
+        }
+        Beam(3.05f,1.61f,7.34f,.27f,3.22f,.3f,steel);
+        Beam(3.05f,1.74f,7.17f,.09f,2.04f,.03f,yellow);
+        Beam(0,.54f,7.32f,6.15f,.09f,.09f,i%2==0?yellow:light);
+        Beam(0,2.78f,7.32f,6.18f,.16f,.16f,steel);
+        Beam(0,2.93f,7.32f,4.8f,.06f,.09f,light);
+        Beam(0,4.7f,5,4.16f,.24f,.3f,steel);
+        Beam(0,4.55f,5,3.3f,.08f,.27f,light);
+        Beam(0,.005f,6.85f,5.7f,.004f,.065f,0xede4cc,0,2);
+        Beam(0,.008f,2.5f,2.1f,.004f,.09f,yellow,0,2);
+        Beam(0,.007f,2.32f,1.94f,.004f,.035f,0xe5e1ce,0,2);
+        for(int j=-2;j<=2;j++) Beam(j*.36f,.009f,6.59f,.16f,.005f,.26f,0xe3b55a,0,2);
+    }
+    Part(c,id++,0x13212a,0,6,0,28,.1f,28,shape:2);
+}
+
+// A sphere swept against the eight inward half spaces. The same boundary
+// applies to both combatants, including the corners.
+void Confine(ref float x,ref float z)
+{
+    for(int i=0;i<8;i++)
+    {
+        float a=i*MathF.PI/4,nx=MathF.Sin(a),nz=MathF.Cos(a);
+        float outside=MathF.Max(0,x*nx+z*nz-6.8f);
+        x-=nx*outside; z-=nz*outside;
+    }
+}
+
+void Fighter(OrcxMiniGameContext c,float x,float z,float facing,float phase,float hit,float shot)
+{
+    int id=0;
+    float sn=MathF.Sin(facing),cs=MathF.Cos(facing),stride=MathF.Sin(phase);
+    void Body(float right,float y,float front,float w,float h,float d,int color,float pitch=0,int sphere=0)
+        => Part(c,id++,color,x+cs*right-sn*front,y,z-sn*right-cs*front,w,h,d,facing,pitch,0,sphere);
+    Body(0,.014f,0,1.2f,.008f,.86f,0x36424a,0,3);
+    Body(0,.02f,0,.86f,.008f,.65f,0x26343a,0,3);
+    const int dark=0x202731,red=0xc33d26,visor=0x1ffac44;
+    for(int side=-1;side<=1;side+=2)
+    {
+        float gait=side*stride;
+        Body(side*.146f,.66f,gait*.09f,.215f,.47f,.245f,dark,gait*.43f);
+        Body(side*.16f,.29f,gait*.18f,.19f,.45f,.21f,0x484e56,-gait*.12f);
+        Body(side*.16f,.1f,gait*.2f+.04f,.2f,.18f,.34f,dark);
+        Body(side*.16f,.48f,gait*.18f+.095f,.17f,.18f,.1f,red);
+        Body(side*.325f,1.36f,.045f,.22f,.29f,.32f,red,0,1);
+        Body(side*.29f,1.19f,.17f,.15f,.36f,.18f,dark,.8f);
+    }
+    Body(0,.95f,0,.49f,.29f,.34f,dark);
+    Body(0,1.25f,0,.52f,.51f,.34f,hit>0?0x1ffded2:red);
+    Body(0,1.3f,.172f,.39f,.35f,.08f,0x5c3232);
+    Body(0,1.62f,0,.405f,.46f,.42f,dark,0,1);
+    Body(0,1.73f,0,.45f,.31f,.49f,red,0,1);
+    Body(0,1.52f,.16f,.2f,.09f,.12f,0x4b5256);
+    Body(0,1.7f,.16f,.391f,.04f,.21f,dark);
+    Body(0,1.62f,.195f,.33f,.087f,.06f,visor);
+    Body(-.10f,1.23f,.37f,.38f,.125f,.18f,0x414954);
+    Body(.18f,1.22f,.26f,.17f,.14f,.31f,0x343f48);
+    Body(.09f,1.33f,.41f,.15f,.17f,.69f,dark);
+    Body(.09f,1.34f,.86f,.09f,.09f,.26f,0x455462);
+    Body(.09f,1.34f,1.04f,shot>0?.19f:0,.19f,.32f,0x1ffcb54,0,1);
+}
+
+void Weapon(OrcxMiniGameContext c,float x,float y,float z,float yaw,float pitch,float recoil,float walk)
+{
+    int id=40;
+    float sn=MathF.Sin(yaw),cs=MathF.Cos(yaw),sp=MathF.Sin(pitch),cp=MathF.Cos(pitch);
+    void Piece(float r,float u,float f,float w,float h,float d,int color,int shape=2)
+    {
+        r+=.148f+.009f*walk;
+        u+=-.161f+.017f*recoil+.005f*MathF.Abs(walk);
+        f-=.055f*recoil;
+        float dist=f*cp-u*sp;
+        Part(c,id++,color,x+sn*dist+cs*r,y+sp*f+cp*u,z-cs*dist+sn*r,w,h,d,-yaw,pitch,0,shape);
+    }
+    Piece(0,0,.38f,.089f,.105f,.36f,0x273340);
+    Piece(0,.052f,.4f,.064f,.021f,.29f,0x101822);
+    Piece(0,.078f,.29f,.054f,.037f,.05f,0x303b44);
+    Piece(0,.08f,.263f,.026f,.009f,.006f,0x163ecdb);
+    Piece(0,.013f,.62f,.063f,.072f,.2f,0x475668);
+    Piece(0,.013f,.745f,.043f,.044f,.115f,0x111820);
+    Piece(0,0,.535f,.093f,.11f,.024f,0x1ff6a2d);
+    for(int j=0;j<7;j++)Piece(0,.066f,.345f+j*.025f,.069f,.008f,.011f,0x475563);
+    Piece(0,.022f,.20f,.082f,.012f,.024f,0x4b5865);
+    Piece(0,.012f,.196f,.059f,.01f,.023f,0x121a24);
+    Piece(-.046f,.015f,.37f,.009f,.023f,.14f,0x68747e);
+    Piece(-.052f,.015f,.411f,.015f,.018f,.026f,0x18252c);
+    Piece(-.091f,-.139f,.49f,.112f,.216f,.107f,0x344139,3);
+    Piece(-.073f,-.072f,.55f,.112f,.064f,.116f,0x151d23);
+    Piece(-.033f,-.043f,.598f,.093f,.117f,.111f,0x1c2227,3);
+    Piece(0,.014f,.84f,recoil>.7f?.089f:0,.094f,.21f,0x1ffc252,3);
+}
+
+void Overlay(OrcxMiniGameContext c,float hp,float enemy,float hit,float hurt,float seconds)
+{
+    float x=c.Width*.5f,y=c.Height*.5f,s=MathF.Min(x/640,y/360);
+    int white=c.Rgb(242,239,219),orange=c.Rgb(255,95,46);
+    if(hurt>0)c.DrawRect(0,0,c.Width,c.Height,c.Rgb(234,37,18,(int)(hurt*80)));
+    for(int i=-1;i<=1;i+=2)
+    {
+        float left=i<0?32*s:c.Width-254*s;
+        c.DrawRect(left,33*s,222*s,16*s,c.Rgb(10,16,22,218));
+        float fill=i<0?hp:enemy;
+        for(int j=0;j<10;j++)
+            c.DrawRect(left+(3+j*22)*s,36*s,18*s*Math.Clamp(fill/10-j,0,1),10*s,
+                i<0?c.Rgb(86,226,217):orange);
+        c.DrawLine(x+i*5*s,y,x+i*13*s,y,2*s,white);
+        c.DrawLine(x,y+i*5*s,x,y+i*13*s,2*s,white);
+        if(hit>0)for(int j=-1;j<=1;j+=2)
+            c.DrawLine(x+i*7*s,y+j*7*s,x+i*15*s,y+j*15*s,3*s,orange);
+    }
+    c.DrawRect(x-1.5f*s,y-1.5f*s,3*s,3*s,white);
+    float span=MathF.Max(0,1-seconds/75)*75*s;
+    c.DrawRect(x-span,39*s,span*2,3*s,white);
+}
+
+mod.AddMiniGame(id:"fps_cage",onStart:c=>{
+    Arena(c);
+    ((Action)c.State["oe.freeze"])();
+    c.Set("hp0",100); c.Set("hp1",100);
+    c.Set("px",-4); c.Set("ex",4); c.Set("yaw",MathF.PI*.5f);
+    c.Set("rng",2463534242.0); c.Set("aiCd",.6f);
+},onTick:(c,delta)=>{
+    float Read(string key)=>(float)c.GetNumber(key);
+    float dt=Math.Clamp((float)delta,.001f,.05f),time=Read("time")+dt;
+    float px=Read("px"),pz=Read("pz"),ex=Read("ex"),ez=Read("ez");
+    float hp=Read("hp0"),enemy=Read("hp1");
+    float cool=Read("fireCd")-dt,ai=Read("aiCd")-dt;
+    float hit=Read("hit")-dt,hurt=Read("hurt")-dt;
+    float Axis(string plus,string minus)=>(c.KeyDown(plus)?1:0)-(c.KeyDown(minus)?1:0);
+    float yaw=Read("yaw")+Axis("Right","Left")*dt*2.4f;
+    float pitch=Read("pitch")+Axis("Up","Down")*dt*1.6f;
+    if(time>.12f)
+    {
+        yaw+=Math.Clamp((float)c.MouseDeltaX,-100,100)*.0026f;
+        pitch-=Math.Clamp((float)c.MouseDeltaY,-100,100)*.0026f;
+    }
+    pitch=Math.Clamp(pitch,-1.22f,1.22f);
+    float sx=MathF.Sin(yaw),cz=MathF.Cos(yaw);
+    float f=Axis("W","S"),r=Axis("D","A"),speed=3.6f*dt/MathF.Max(1,MathF.Sqrt(f*f+r*r));
+    px+=(sx*f+cz*r)*speed; pz+=(-cz*f+sx*r)*speed;
+    Confine(ref px,ref pz);
+    float dx=ex-px,dz=ez-pz,dist=MathF.Sqrt(dx*dx+dz*dz);
+    float nx=dist>.001f?dx/dist:1,nz=dist>.001f?dz/dist:0;
+    float approach=dist>3.8f?2.25f:0,orbit=dist>3.8f?0:MathF.CopySign(2,MathF.Sin(time*1.35f));
+    ex+=(nz*orbit-nx*approach)*dt; ez+=(-nx*orbit-nz*approach)*dt;
+    // Resolve both capsules against the walls, even when one is pinned.
+    for(int i=0;i<4;i++)
+    {
+        Confine(ref ex,ref ez); Confine(ref px,ref pz);
+        dx=ex-px; dz=ez-pz; dist=MathF.Sqrt(dx*dx+dz*dz);
+        if(dist>=1.3f)break;
+        if(dist>.001f){nx=dx/dist;nz=dz/dist;}
+        float push=(1.3f-dist)*.5f;
+        ex+=nx*push; ez+=nz*push; px-=nx*push; pz-=nz*push;
+    }
+    Confine(ref ex,ref ez); Confine(ref px,ref pz);
+    dx=ex-px; dz=ez-pz; dist=MathF.Sqrt(dx*dx+dz*dz);
+    float walk=f==0 && r==0?0:MathF.Sin(time*11);
+    float eye=1.45f+.016f*walk;
+    if(ai<=0 && dist<13)
+    {
+        ai=.95f;
+        double rng=(c.GetNumber("rng")*1103515245.0+12345.0)%2147483647.0;
+        c.Set("rng",rng);
+        if(rng/2147483647.0<.5){hp-=16;hurt=.19f;}
+    }
+    if(c.MouseDown("MouseLeft") && cool<=0)
+    {
+        cool=.27f;
+        // Transform the centre ray into target-local space. Test head, torso,
+        // and legs separately, including elevation and grazing shots.
+        float vx=sx*MathF.Cos(pitch),vy=MathF.Sin(pitch),vz=-cz*MathF.Cos(pitch);
+        bool Ray(float y,float radius,float halfHeight)
+        {
+            float ax=dx/radius,ay=(y-eye)/halfHeight,az=dz/radius;
+            float bx=vx/radius,by=vy/halfHeight,bz=vz/radius;
+            float t=Math.Clamp((ax*bx+ay*by+az*bz)/(bx*bx+by*by+bz*bz),0,16);
+            ax-=t*bx;ay-=t*by;az-=t*bz;
+            return ax*ax+ay*ay+az*az<=1;
+        }
+        if(Ray(1.66f,.22f,.24f)||Ray(1.21f,.36f,.46f)||Ray(.53f,.255f,.57f))
+        {enemy-=34;hit=.135f;}
+    }
+    c.Set("px",px); c.Set("pz",pz); c.Set("ex",ex); c.Set("ez",ez);
+    c.Set("yaw",yaw); c.Set("pitch",pitch); c.Set("time",time);
+    c.Set("hp0",hp); c.Set("hp1",enemy); c.Set("fireCd",cool); c.Set("aiCd",ai);
+    c.Set("hit",hit); c.Set("hurt",hurt);
+    var camera=(Action<float,float,float,float,float,float>)c.State["oe.camera"];
+    camera(px,eye,pz,-yaw,pitch,64);
+    Fighter(c,ex,ez,MathF.Atan2(dx,dz),time*9,hit,ai-.88f);
+    Weapon(c,px,eye,pz,yaw,pitch,Math.Clamp((cool-.14f)/.13f,0,1),walk);
+    Overlay(c,hp,enemy,hit,hurt/.19f,time);
+    if(hp<=0)c.Finish(1,"player_down");
+    else if(enemy<=0)c.Finish(0,"enemy_down");
+    else if(time>75)c.Finish(hp>enemy?0:1,"timeout");
+});

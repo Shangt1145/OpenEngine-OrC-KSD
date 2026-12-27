@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OpenEngine.Gpu;
 using OpenEngine.Input;
 using OpenEngine.Render;
@@ -16,12 +17,18 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
     private TaskCompletionSource<OrcxMiniGameResult>? _tcs;
     private CancellationTokenRegistration _ctRegistration;
     private volatile bool _active;
-    private InputFrame _input = InputFrame.Empty;
-    private double _dt = 1.0 / 60.0;
+    private readonly MiniGameScene _scene;
+    private readonly MiniGameSpriteSurface _surface = new();
+    private readonly string _pack;
+    private readonly Dictionary<string,OrcxRuntime> _variants = new();
+    internal OrcxMiniGameContext? ActiveContext => _session?.Context;
+    public int MeshCount => _scene.Count;
 
-    public MiniGameHost(GameWindow3D window)
+    public MiniGameHost(GameWindow3D window, OpenEngine.Engine engine, string pack)
     {
         _window = window;
+        _scene = new(engine,window);
+        _pack = pack;
     }
 
     public bool Active => _active;
@@ -31,7 +38,59 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
         if (_active) { Complete(new OrcxMiniGameResult(1, "disposed")); }
     }
 
+    // A desktop scene can upgrade only a known stock script. Leave modified packs
+    // and user registrations alone. Never mutate the shared runtime or pack files.
     public Task<OrcxMiniGameResult> RunAsync(OrcxMiniGameSession session, CancellationToken ct)
+    {
+        string id=session.Kind;
+        if(_variants.TryGetValue(id,out var cached)) return cached.RunMiniGameAsync(id,session.Args,ct);
+        string file=id+".orcx";
+        if(Path.GetFileName(file)==file && id.All(c=>char.IsAsciiLetterOrDigit(c)||c=='_'))
+        {
+            string variant=Path.Combine(AppContext.BaseDirectory,"Scenes",file);
+            string source=Path.Combine(_pack,"actions",file);
+            if(File.Exists(variant) && File.Exists(source))
+            {
+                string script=File.ReadAllText(variant);
+                string original=File.ReadAllText(source).ReplaceLineEndings("\n");
+                string hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(original)));
+                if(script.StartsWith("// base-sha256 "+hash,StringComparison.Ordinal) &&
+                   !HasPossibleOverride())
+                {
+                    var runtime=new OrcxRuntime {MiniGameHost=new SceneHost(this)};
+                    runtime.LoadScript(script,"client.scenes",file);
+                    _variants[id]=runtime;
+                    return runtime.RunMiniGameAsync(id,session.Args,ct);
+                }
+            }
+        }
+        return Start(session,ct);
+    }
+
+    private bool HasPossibleOverride()
+    {
+        var marker=Path.Combine(_pack,"diy-pack.json");
+        var mods=Path.Combine(_pack,"mods");
+        if(!File.Exists(marker) || !Directory.Exists(mods))return false;
+        try
+        {
+            using var doc=JsonDocument.Parse(File.ReadAllText(marker));
+            return doc.RootElement.TryGetProperty("allowModOverride",out var flag) &&
+                flag.ValueKind==JsonValueKind.True &&
+                Directory.EnumerateFiles(mods,"*.orcx",SearchOption.AllDirectories)
+                    .Any(path=>File.ReadAllText(path).Contains("AddMiniGame",StringComparison.Ordinal));
+        }
+        catch(JsonException){return true;}
+    }
+
+    private sealed class SceneHost(MiniGameHost owner) : IOrcxMiniGameHost
+    {
+        public Task<OrcxMiniGameResult> RunAsync(OrcxMiniGameSession session,CancellationToken ct)
+            => owner.Start(session,ct);
+    }
+
+    private Task<OrcxMiniGameResult> Start(OrcxMiniGameSession session, CancellationToken ct)
     {
         var tcs = new TaskCompletionSource<OrcxMiniGameResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
@@ -44,14 +103,14 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
 
             _session = session;
             _tcs = tcs;
+            session.BindSurface(_surface);
             _active = true;
-            _input = InputFrame.Empty;
-            _dt = 1.0 / 60.0;
         }
 
         void Activate()
         {
-            _window.ReleaseMouse();
+            if(!_active) return;
+            _window.InputBackend.Release("MouseLeft");
             _window.MouseLook = true;
             _window.Focus();
         }
@@ -79,9 +138,9 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
     public void CaptureInput(double dt)
     {
         if (!_active) { return; }
-        _dt = dt;
-        _input = _window.InputBackend.Poll();
-        foreach (var key in _input.Pressed)
+
+        var input = _window.InputBackend.Poll();
+        foreach (var key in input.Pressed)
         {
             if (string.Equals(key, "Escape", StringComparison.OrdinalIgnoreCase))
             {
@@ -89,26 +148,27 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
                 return;
             }
         }
-    }
-
-    /// <summary>SpriteDraw 阶段调用：用当前帧的 SpritePass 作为 orcx 小游戏绘制表面并推进一帧。</summary>
-    public void Render(SpritePass sprites)
-    {
-        if (!_active) { return; }
+        // Tick before OE collects the world. Replay only screen-space draws in SpriteDraw.
         OrcxMiniGameSession? session;
         lock (_gate) { session = _session; }
-        if (session is null) { return; }
-
-        var surface = new MiniGameSpriteSurface(sprites, _input);
-        session.BindSurface(surface);
-        session.Tick(_dt);
+        if (session is null) return;
+        if(!session.Started) _scene.Bind(session.Context);
+        _surface.Begin(_window.ClientSize,input);
+        try { session.Tick(dt); }
+        catch(Exception error)
+        {
+            Complete(new OrcxMiniGameResult(1,"script-error"),error);
+            return;
+        }
         if (session.Finished)
         {
             Complete(new OrcxMiniGameResult(session.WinnerSeat, session.FinishReason));
         }
     }
 
-    private void Complete(OrcxMiniGameResult result)
+    public void Render(SpritePass sprites) => _surface.Flush(sprites);
+
+    private void Complete(OrcxMiniGameResult result,Exception? error=null)
     {
         TaskCompletionSource<OrcxMiniGameResult>? tcs;
         CancellationTokenRegistration registration;
@@ -123,36 +183,45 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
             _ctRegistration = default;
         }
 
-        registration.Dispose();
+        registration.Unregister();
         try
         {
             if (!_window.IsDisposed)
             {
-                if (_window.IsHandleCreated) _window.BeginInvoke(() => _window.ReleaseMouse());
-                else _window.ReleaseMouse();
+                void Restore()
+                {
+                    _window.MouseLook=false;
+                    _window.InputBackend.Release("MouseLeft");
+                    _window.InputBackend.Release("MouseRight");
+                    _scene.Restore();
+                }
+                if (_window.InvokeRequired) _window.Invoke(Restore);
+                else Restore();
             }
         }
-        catch
-        {
-            // 窗口正在关闭，忽略恢复鼠标失败
-        }
+        catch(Exception restoreError) { error??=restoreError; }
 
-        tcs?.TrySetResult(result);
+        if(error!=null)tcs?.TrySetException(error);
+        else tcs?.TrySetResult(result);
     }
 
     private sealed class MiniGameSpriteSurface : IOrcxMiniGameSurface
     {
-        private readonly SpritePass _sprites;
-        private readonly InputFrame _input;
-
-        public MiniGameSpriteSurface(SpritePass sprites, InputFrame input)
+        private InputFrame _input=InputFrame.Empty;
+        private readonly List<(float X,float Y,float W,float H,float Angle,Rgba Color)> draws=new();
+        public int Width {get;private set;}
+        public int Height {get;private set;}
+        public void Begin(Size size,InputFrame input)
         {
-            _sprites = sprites;
-            _input = input;
+            Width=Math.Max(1,size.Width);
+            Height=Math.Max(1,size.Height);
+            _input=input;
+            draws.Clear();
         }
-
-        public int Width => _sprites.Width;
-        public int Height => _sprites.Height;
+        public void Flush(SpritePass sprites)
+        {
+            foreach(var d in draws) sprites.Draw(null,d.X,d.Y,d.W,d.H,d.Angle,d.Color);
+        }
 
         public bool IsKeyDown(string key)
             => _input.Pressed.Any(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
@@ -169,8 +238,8 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
         public void DrawRect(float x, float y, float width, float height, int argb, float angleDegrees = 0f)
         {
             if (width <= 0f || height <= 0f) { return; }
-            _sprites.Draw(null, x + width * 0.5f, y + height * 0.5f, width, height,
-                angleDegrees * MathF.PI / 180f, ToRgba(argb));
+            draws.Add((x + width * 0.5f, y + height * 0.5f, width, height,
+                angleDegrees * MathF.PI / 180f, ToRgba(argb)));
         }
 
         public void DrawLine(float x1, float y1, float x2, float y2, float thickness, int argb)
@@ -180,8 +249,8 @@ internal sealed class MiniGameHost : IOrcxMiniGameHost, IDisposable
             var length = MathF.Sqrt(dx * dx + dy * dy);
             if (length <= 0.001f) { return; }
             var angle = MathF.Atan2(dy, dx);
-            _sprites.Draw(null, (x1 + x2) * 0.5f, (y1 + y2) * 0.5f, length,
-                MathF.Max(1f, thickness), angle, ToRgba(argb));
+            draws.Add(((x1 + x2) * 0.5f, (y1 + y2) * 0.5f, length,
+                MathF.Max(1f, thickness), angle, ToRgba(argb)));
         }
 
         private static Rgba ToRgba(int argb)

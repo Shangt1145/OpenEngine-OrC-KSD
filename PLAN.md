@@ -129,3 +129,9 @@ Studio 改为 WinExe，Debug / Release / dist 已重建。根目录启动Studio.
 
 ## 2026-12-27 · 3.ver 游戏标识
 Windows Client 已接入多尺寸 ICO、窗口图标、总部入口及 OE 原片后的 2.2 秒矢量开屏。Debug、Release、Release/win-x64 和 dist/OrC-KSD 实窗检查覆盖自然结束、空格逐段跳过与按住防连跳。既有 alpha.1 归档未替换。宣传片节奏稿放在工作区 OrC-Brand-3V/trailer-v2，连锁与八角笼长镜头待实录。
+## 2026-12-27 · 八角笼 3D 与 Orcx 游戏接口
+
+Windows 客户端随附 Scenes/fps_cage.orcx。Orc 指令牌调用原有小游戏入口，Orcx 定义场景、相机、角色、移动、AI、命中、HUD 和结果。客户端仅提供通用输入、OE 网格/相机、批处理、屏幕绘制和场景恢复。oe.camera、oe.mesh、oe.remove、oe.freeze 目前通过上下文 State 提供，尚非跨端标准接口。脚本只升级与头部指纹相符的原版脚本。启用允许覆盖的 Mod 包并有 AddMiniGame 注册时，保守使用包内实现。
+实窗 --verify-minigame 和 --verify-minigame --aim-check 覆盖 AI 及玩家胜利、抬枪未命中、总部扣血、实体回收及鼠标释放。Windows Debug/Release、win-x64 本地分发已更新。未改引擎、共享包、Android 和已归档压缩包。
+
+拟议下一步（未实装）为按包寻址的 GLB 模型/纹理、动画和音频资源，Orcx 独立场景试运行，同窗口预热与双向动画。需与 Trae 统一资源清单、平台能力、会话生命周期及失败回滚，替换临时客户端指纹适配。测量冷/热切换帧时间；丢失资源不得按玩家战败结算。

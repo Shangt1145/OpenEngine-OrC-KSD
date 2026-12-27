@@ -262,7 +262,7 @@ internal static class Program
                 Icon = GameBrand.Icon,
                 MinimumSize = new Size(820,500), CaptureMouseLookOnClick = false
             };
-            using var miniGame = new MiniGameHost(window);
+            using var miniGame = new MiniGameHost(window,engine,options?.RuntimePackDir ?? OrcxV5ContentService.ResolveBasePackRoot());
             feed.MiniGameHost = miniGame;
             var animateDesk=TableScene.Build(engine,window,board);
             var timeline=new BattleTimeline();
@@ -276,6 +276,7 @@ internal static class Program
             int navigation=0;
             bool check=args.Contains("--verify-entry");
             bool miniPlayed=false;
+            var sceneProbe=miniCheck?new MiniGameCheck(args.Contains("--aim-check")):null;
             using var launcherProbe = new System.Windows.Forms.Timer { Interval = 1200 };
             if(args.Contains("--verify-launcher-battle"))
             {
@@ -304,7 +305,9 @@ internal static class Program
             {
                 if (miniGame.Active)
                 {
+                    sceneProbe?.Input(window,miniGame);
                     miniGame.CaptureInput(dt);
+                    sceneProbe?.Observe(window,miniGame);
                     return;
                 }
                 animateDesk();
@@ -318,8 +321,8 @@ internal static class Program
                 if(miniCheck && !finishing && !miniGame.Active && feed.CurrentView is {Phase:"over"} mv)
                 {
                     finishing=true;
-                    bool ok=mv.SelfHq?.Health==0;
-                    if(ok) Console.WriteLine($"MINIGAME_SMOKE OK card=octagon_cage selfHq={mv.SelfHq?.Health} winner=ai");
+                    bool ok=sceneProbe!.Passed(window,miniGame,mv.SelfHq?.Health,mv.EnemyHq?.Health);
+                    if(ok) Console.WriteLine($"MINIGAME_SMOKE OK card=octagon_cage selfHq={mv.SelfHq?.Health} enemyHq={mv.EnemyHq?.Health} winner={(mv.SelfHq?.Health==0?"ai":"player")}");
                     else Console.Error.WriteLine($"MINIGAME_SMOKE FAIL phase={mv.Phase} selfHq={mv.SelfHq?.Health} enemyHq={mv.EnemyHq?.Health} turn={mv.Turn} played={miniPlayed} host={feed.Runtime.MiniGameHost?.GetType().Name} err={Volatile.Read(ref error) ?? pending.Exception?.GetBaseException().Message ?? feed.LastRejectionReason}");
                     navigation=ok?0:1;
                     window.BeginInvoke(window.Close);
